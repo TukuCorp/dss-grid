@@ -58,7 +58,7 @@ outputs/
 
 # Throwaway report-generation helpers (template token-fillers)
 .make_report.py
-.report_phase*.py
+.report_*.py
 
 # Throwaway exploration scripts
 .probe.py

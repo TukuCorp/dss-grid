@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final Report :: dss-grid: Replicating &amp; Extending the UDICO Hosting-Capacity Study</title>
+  <meta name="color-scheme" content="dark light">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) {
+        return;
+      }
+
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'base',
+        securityLevel: 'loose',
+        themeVariables: {
+          primaryColor: '#f3ead9',
+          primaryTextColor: '#1f1912',
+          primaryBorderColor: '#9d6b37',
+          lineColor: '#3b6f76',
+          secondaryColor: '#efe4d0',
+          tertiaryColor: '#ffffff',
+          background: '#fbf7f1',
+          mainBkg: '#fbf7f1',
+          nodeBorder: '#9d6b37',
+          clusterBkg: '#f7efdf',
+          clusterBorder: '#3b6f76',
+          edgeLabelBackground: '#fbf7f1'
+        }
+      });
+
+      await mermaid.run({ nodes: blocks });
+    }
+
+    const run = () => initMermaid().catch((error) => console.error('Mermaid render failed', error));
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run, { once: true });
+    } else {
+      run();
+    }
+  </script>
+  <style>
+    :root {
+      --paper: #fbf7f1;
+      --paper-strong: #fffdf9;
+      --ink: #1f1912;
+      --ink-soft: #5f564c;
+      --line: #dccdb6;
+      --line-strong: #bfa37d;
+      --accent: #9d6b37;
+      --accent-soft: #efe4d0;
+      --accent-2: #3b6f76;
+      --shadow: 0 18px 40px rgba(49, 33, 16, 0.08);
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --radius-sm: 12px;
+      --page-width: 1040px;
+      --display-font: Georgia, "Times New Roman", serif;
+      --body-font: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --mono-font: "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(157, 107, 55, 0.09), transparent 26%),
+        radial-gradient(circle at 88% 10%, rgba(59, 111, 118, 0.08), transparent 22%),
+        linear-gradient(180deg, #f7f1e7 0%, #fbf7f1 28%, #f6efe5 100%);
+      font-family: var(--body-font);
+      line-height: 1.65;
+      letter-spacing: 0.01em;
+    }
+
+    a {
+      color: var(--accent-2);
+    }
+
+    code,
+    pre,
+    .technical,
+    .meta-chip,
+    .section-index,
+    .eyebrow,
+    .stat-label,
+    .stat-value,
+    .mermaid {
+      font-family: var(--mono-font);
+    }
+
+    .page-shell {
+      width: min(var(--page-width), calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 56px;
+    }
+
+    .hero {
+      padding: 34px;
+      border: 1px solid rgba(159, 123, 79, 0.28);
+      border-radius: 30px;
+      background:
+        linear-gradient(135deg, rgba(157, 107, 55, 0.1), transparent 34%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.86)),
+        var(--paper-strong);
+      box-shadow: var(--shadow);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr);
+      gap: 24px;
+      align-items: end;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .title {
+      margin: 0;
+      max-width: 12ch;
+      font-family: var(--display-font);
+      font-size: clamp(2.8rem, 5vw, 4.8rem);
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      text-wrap: balance;
+    }
+
+    .lede {
+      margin: 18px 0 0;
+      max-width: 60ch;
+      color: var(--ink-soft);
+      font-size: 1rem;
+    }
+
+    .takeaway {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-left: 4px solid var(--accent-2);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      background: rgba(59, 111, 118, 0.08);
+      color: #20373a;
+      font-size: 1.02rem;
+    }
+
+    .meta-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .meta-card,
+    .section,
+    .subcard,
+    .empty-state {
+      border: 1px solid rgba(95, 72, 46, 0.12);
+      background: rgba(255, 253, 249, 0.88);
+      box-shadow: var(--shadow);
+    }
+
+    .meta-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+    }
+
+    .meta-label {
+      color: var(--ink-soft);
+      font-size: 0.76rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .meta-chip {
+      margin-top: 8px;
+      color: var(--accent);
+      font-size: 1rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .section {
+      margin-top: 22px;
+      padding: 24px;
+      border-radius: var(--radius-lg);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px 18px;
+      align-items: end;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-index {
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .section-title {
+      margin: 0;
+      font-family: var(--display-font);
+      font-size: clamp(1.45rem, 2vw, 2rem);
+      line-height: 1.05;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .stat-grid,
+    .appendix-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .appendix-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .subcard {
+      padding: 18px;
+      border-radius: var(--radius-md);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .subcard h3,
+    .subcard h4 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      line-height: 1.2;
+    }
+
+    .subcard p:first-child,
+    .subcard ul:first-child,
+    .subcard ol:first-child {
+      margin-top: 0;
+    }
+
+    .stat-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 16px;
+    }
+
+    .stat {
+      padding: 14px 16px;
+      border: 1px solid rgba(59, 111, 118, 0.16);
+      border-radius: var(--radius-sm);
+      background: rgba(59, 111, 118, 0.06);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .stat-label {
+      color: var(--ink-soft);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      margin-top: 8px;
+      color: var(--accent-2);
+      font-size: 1.18rem;
+      font-weight: 700;
+    }
+
+    .narrative,
+    .chart-frame,
+    .technical-frame,
+    .diagram-frame,
+    .viz-frame {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.54);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .diagram-frame {
+      overflow-x: auto;
+      overflow-y: auto;
+      overscroll-behavior-x: contain;
+      overscroll-behavior-y: contain;
+      max-height: min(70vh, 720px);
+    }
+
+    .chart-frame,
+    .viz-frame {
+      overflow: hidden;
+    }
+
+    .mermaid {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      color: var(--ink);
+    }
+
+    .mermaid svg {
+      display: block;
+      width: auto !important;
+      min-width: 100%;
+      max-width: none !important;
+      height: auto !important;
+    }
+
+    .diagram-frame.compact-diagram {
+      padding: 12px;
+      max-height: min(62vh, 560px);
+    }
+
+    .diagram-frame.compact-diagram .mermaid {
+      min-width: 900px;
+    }
+
+    .chart-frame canvas,
+    .technical-frame > canvas,
+    .viz-frame canvas,
+    canvas.report-chart {
+      display: block;
+      width: 100% !important;
+      max-width: 100%;
+      height: 300px !important;
+      min-height: 300px;
+      max-height: 300px;
+    }
+
+    .technical-frame table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    .technical-frame th,
+    .technical-frame td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    .technical-frame th {
+      color: var(--accent);
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .empty-state {
+      padding: 20px;
+      border-radius: var(--radius-md);
+      text-align: center;
+      color: var(--ink-soft);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .empty-state strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--accent);
+      font-size: 0.84rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    ul,
+    ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    p:last-child,
+    li:last-child {
+      margin-bottom: 0;
+    }
+
+    .footer-note {
+      margin-top: 18px;
+      color: rgba(95, 86, 76, 0.74);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-align: right;
+    }
+
+    @media (max-width: 920px) {
+      .hero-grid,
+      .summary-grid,
+      .dual-grid,
+      .phase-grid,
+      .stat-grid,
+      .appendix-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .title {
+        max-width: none;
+      }
+
+    }
+
+    @media (max-width: 640px) {
+      .page-shell {
+        width: min(100vw - 20px, var(--page-width));
+        padding-top: 16px;
+        padding-bottom: 36px;
+      }
+
+      .hero,
+      .section {
+        padding: 18px;
+        border-radius: 20px;
+      }
+
+      .title {
+        font-size: clamp(2.1rem, 12vw, 3.2rem);
+      }
+
+    }
+
+    @media print {
+      :root {
+        --paper: #ffffff;
+        --paper-strong: #ffffff;
+        --ink: #111111;
+        --ink-soft: #444444;
+        --line: #d6d1c8;
+      }
+
+      @page {
+        size: A4;
+        margin: 14mm;
+      }
+
+      body {
+        background: #ffffff;
+      }
+
+      .page-shell {
+        width: 100%;
+        max-width: none;
+        padding: 0;
+      }
+
+      .hero,
+      .meta-card,
+      .section,
+      .subcard,
+      .narrative,
+      .chart-frame,
+      .technical-frame,
+      .diagram-frame,
+      .viz-frame,
+      .empty-state,
+      .stat {
+        background: #ffffff;
+        box-shadow: none;
+      }
+
+      .hero,
+      .section {
+        margin-top: 0;
+        margin-bottom: 10mm;
+      }
+
+      .diagram-frame {
+        overflow: visible;
+        max-height: none;
+      }
+
+      .diagram-frame.compact-diagram .mermaid {
+        min-width: 0;
+      }
+
+      .section-header,
+      .takeaway {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero" id="title-hero">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">Final Report / Shareable Analysis Artifact</p>
+          <h1 class="title">dss-grid: Replicating &amp; Extending the UDICO Hosting-Capacity Study</h1>
+          <p class="lede">
+            A presentation-ready synthesis of a multi-phase analysis, written for readers who need context, judgment, and a clear path forward.
+          </p>
+          <div class="takeaway">Faithfully reproduces the partner analysis (≤1e-4), adds the PV hosting-capacity sweep it lacked, and validates itself to &lt;0.5% against an independent engine.</div>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="meta-label">Project</div>
+            <div class="meta-chip">dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Repository</div>
+            <div class="meta-chip">tah-allotrope/dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Date</div>
+            <div class="meta-chip">2026-05-30</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="executive-summary">
+      <div class="section-header">
+        <div>
+          <div class="section-index">01 / Executive Summary</div>
+          <h2 class="section-title">Executive Summary</h2>
+        </div>
+      </div>
+      <div class="summary-grid">
+        
+<p><strong>dss-grid is a feature-complete, open-source re-implementation of the UDICO 22 kV
+hosting-capacity study</strong> originally delivered by a technical partner as a single
+916-line script. It reproduces every number the partner produced — to within 1e-4 — and then
+goes further: it adds the PV hosting-capacity sweep the partner code could not perform, an
+interactive reporting layer, a natural-language agent, and an independent power-flow
+cross-check that confirms the results to better than 0.5%.</p>
+<p>The headline engineering finding is concrete and actionable: of the two feeders at Tuy Ha
+substation, <strong>feeder 475 has zero PV hosting capacity</strong> — it is already overloaded at
+base case and needs reinforcement before any new solar can connect — while <strong>feeder 477
+can host on the order of 100–150% PV penetration</strong>, where added generation first relieves its
+transformer before reverse flow eventually re-stresses it. The recommendation: prioritise PV
+interconnection studies and DER onboarding on 477, and schedule upstream reinforcement for 475.</p>
+
+      </div>
+    </section>
+
+    <section class="section" id="background-objective">
+      <div class="section-header">
+        <div>
+          <div class="section-index">02 / Background &amp; Objective</div>
+          <h2 class="section-title">Background &amp; Objective</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        
+<p>A partner delivered a violations study of the 22 kV distribution network around the Tuy Ha
+substation (KCN Nhon Trach, Vietnam): OpenDSS models for two feeders plus Python drivers that
+flag voltage, transformer, and line violations and dump CSVs. The work was correct but hard to
+reuse — hard-coded paths, positional <code>sys.argv</code> config, no tests, no CLI, and no
+interpretation layer.</p>
+<p>The objective of this effort was to <strong>own the analysis</strong>: rebuild it as a modular,
+tested, open-source package that (1) reproduces the partner results faithfully, (2) adds a PV
+hosting-capacity capability, (3) exposes everything through one CLI, (4) can be driven by an
+LLM agent from a plain-language goal, and (5) validates itself against an independent engine.</p>
+
+      </div>
+    </section>
+
+    <section class="section" id="inputs-scope">
+      <div class="section-header">
+        <div>
+          <div class="section-index">03 / Inputs &amp; Scope</div>
+          <h2 class="section-title">Inputs &amp; Scope</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        
+<ul>
+  <li><strong>Inputs:</strong> the partner OpenDSS models for <code>TuyHaStation3T</code> feeders 475
+  (17 industrial loads, ~18.6 MVA, 2 rooftop PV) and 477 (1 load + reactor switches), their
+  driver scripts, and their output CSVs as the regression target.</li>
+  <li><strong>In scope:</strong> snapshot violation analysis, multi-feeder discovery + parallel
+  solve, PV hosting-capacity sweep, HTML + markdown reporting, an agent layer, and a pandapower
+  cross-check — all built on free/open-source tooling.</li>
+  <li><strong>Out of scope (by design):</strong> NREL SMART-DS timeseries/parquet ingestion,
+  model importers for CYME/PSS-E/GridLAB-D, a GUI, and DER-siting optimization.</li>
+</ul>
+
+      </div>
+    </section>
+
+    <section class="section" id="assumptions-constraints">
+      <div class="section-header">
+        <div>
+          <div class="section-index">04 / Assumptions &amp; Constraints</div>
+          <h2 class="section-title">Assumptions &amp; Constraints</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        
+<ul>
+  <li><strong>Snapshot, single irradiance.</strong> The hosting-capacity sweep evaluates a
+  worst-case midday-PV vs peak-load operating point, not a full time series.</li>
+  <li><strong>Balanced positive-sequence cross-check.</strong> The pandapower validation collapses
+  the 3-phase model to its positive sequence — valid for these balanced wye feeders.</li>
+  <li><strong>Partner CSV unit anomaly</strong> exists only in the station-level combined output
+  (missing <code>Set Voltagebases</code>); the per-feeder models — the regression targets — are
+  genuine per-unit and were reproduced faithfully.</li>
+  <li><strong>Runtime constraint:</strong> the OpenDSS Python backend ships wheels for 3.11–3.12,
+  not 3.14, so the project runs on a Python 3.12 environment.</li>
+</ul>
+
+      </div>
+    </section>
+
+    <section class="section" id="methodology">
+      <div class="section-header">
+        <div>
+          <div class="section-index">05 / Methodology</div>
+          <h2 class="section-title">Methodology</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        
+<p>The work followed a seven-phase plan, each phase delivered as its own commit, test suite, and
+HTML report. Two principles governed throughout:</p>
+<ul>
+  <li><strong>Faithful first, then new.</strong> Phase 1 was held to a strict bar — byte-comparable
+  CSVs to within 1e-4 of the partner — before any new capability was layered on. The partner's
+  violation logic was ported as <em>pure functions</em> that take the OpenDSS handle as an argument,
+  so they can be unit-tested with a fake engine.</li>
+  <li><strong>Trust but verify.</strong> Every numeric result is checked two ways: against the
+  partner CSVs (fidelity) and against an independent pandapower power flow (correctness). A
+  consistency anchor ties it together — feeder 475 at 100% PV re-derives the Phase 1 snapshot exactly.</li>
+</ul>
+<p>The engine choice (OpenDSS via <code>opendssdirect.py</code>) was kept identical to the partner's
+so results stay comparable; everything around it — config, CLI, discovery, parallelism, reporting,
+and the agent — was rebuilt with modern, dependency-light tooling and no heavyweight frameworks.</p>
+
+      </div>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-label">Orientation</div>
+          <div class="stat-value">multi-phase</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Audience</div>
+          <div class="stat-value">stakeholder-safe</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Evidence Rule</div>
+          <div class="stat-value">no invented data</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="phase-analysis">
+      <div class="section-header">
+        <div>
+          <div class="section-index">06 / Phase-by-Phase Analysis</div>
+          <h2 class="section-title">Phase-by-Phase Analysis</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        
+<div class="subcard"><h3>1 · Snapshot</h3><p>Ported the four violation checks + snapshot solver as
+pure functions; reproduced feeder 475/477 CSVs to ≤1e-4 (losses 1687.2 kW, min bus 0.820 p.u.).</p></div>
+<div class="subcard"><h3>2 · Discovery + batch</h3><p>Tree walk that classifies leaf feeders vs station
+rollups, plus a process-per-feeder parallel solver (OpenDSS is not thread-safe).</p></div>
+<div class="subcard"><h3>3 · Hosting capacity</h3><p>The new capability: scale or synthesize PV across
+penetration levels and score violations. 475 → 0%; 477 → 100–150%.</p></div>
+<div class="subcard"><h3>4 · Reporting</h3><p>Interactive Plotly dashboard (incl. a new
+distance-vs-voltage scatter) + a Jinja2 markdown narrative.</p></div>
+<div class="subcard"><h3>5 · Agent</h3><p>A JSON-schema tool registry + provider-agnostic loop
+(deterministic / Claude / OpenAI-compatible) that plans and runs a study from a one-line goal.</p></div>
+<div class="subcard"><h3>6 · Cross-check</h3><p>An independent pandapower NR power flow agreeing with
+OpenDSS to 0.017% (477) and 0.427% (475).</p></div>
+<div class="subcard"><h3>7 · Polish</h3><p>CI on 3.11/3.12, mypy + ruff clean, a bundled synthetic
+feeder for CI, and an MIT license.</p></div>
+
+      </div>
+      
+<div class="diagram-frame">
+  <div class="mermaid">
+flowchart LR
+  D[discover] --> S[solve snapshot]
+  S --> CK[violation checks]
+  S --> HC[PV hosting-capacity sweep]
+  CK --> R[Plotly + markdown report]
+  HC --> R
+  S --> XC[pandapower cross-check]
+  D & S & HC & R & XC --> AG[agent: goal -> plan -> report]
+  </div>
+</div>
+
+    </section>
+
+    <section class="section" id="findings-recommendation">
+      <div class="section-header">
+        <div>
+          <div class="section-index">07 / Findings &amp; Recommendation</div>
+          <h2 class="section-title">Findings &amp; Recommendation</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        
+<p><strong>Finding 1 — Feeder 475 is reinforcement-limited, not PV-limited.</strong> At base case it
+already shows 31 undervoltage buses, 15 overloaded transformers, and 4 overloaded feeder-head lines,
+sagging to 0.82 p.u. at its 13 km tail. Adding PV lifts voltages and trims line loading but never
+clears the thermal violations — hosting capacity is 0% until the feeder head is reinforced.</p>
+<p><strong>Finding 2 — Feeder 477 has real, quantifiable headroom.</strong> Its single transformer is
+marginally overloaded at base case; synthesized PV offloads it through ~100–150% penetration (a
+violation-free band) before reverse power flow re-overloads it. This non-monotonic "PV helps, then
+hurts" arc is the kind of insight the raw CSV pipeline could not surface.</p>
+<p><strong>Finding 3 — The results are trustworthy.</strong> Two independent engines agree to under
+half a percent, and the rebuild reproduces the partner deliverable to 1e-4. <strong>Recommendation:</strong>
+adopt dss-grid as the analysis tool of record; route near-term PV interconnection onto 477 and plan
+475 reinforcement; use the agent + report commands to make each future study self-documenting.</p>
+
+      </div>
+      
+<div class="chart-frame"><canvas id="hc"></canvas></div>
+<div class="chart-frame"><canvas id="xc"></canvas></div>
+<script>
+  new Chart(document.getElementById('hc'), {
+    type:'bar',
+    data:{labels:['Feeder 475','Feeder 477'], datasets:[{label:'PV hosting capacity (%)', data:[0,150], backgroundColor:['#c0563b','#3b6f76']}]},
+    options:{plugins:{legend:{display:false}, title:{display:true, text:'PV hosting capacity by feeder'}}, scales:{y:{beginAtZero:true, title:{display:true,text:'% penetration'}}}}
+  });
+  new Chart(document.getElementById('xc'), {
+    type:'bar',
+    data:{labels:['Feeder 477','Feeder 475'], datasets:[{label:'max |ΔV| vs pandapower (%)', data:[0.017,0.427], backgroundColor:['#3b6f76','#9d6b37']}]},
+    options:{plugins:{legend:{display:false}, title:{display:true, text:'OpenDSS vs pandapower agreement (gate 0.50%)'}}, scales:{y:{beginAtZero:true, suggestedMax:0.6, title:{display:true,text:'% voltage difference'}}}}
+  });
+</script>
+
+    </section>
+
+    <section class="section" id="implementation-path">
+      <div class="section-header">
+        <div>
+          <div class="section-index">08 / Implementation Path</div>
+          <h2 class="section-title">Implementation Path</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        
+<div class="subcard"><h3>Use it now</h3><p><code>pip install -e ".[dev,report]"</code> on Python 3.12,
+then <code>dss-grid batch &lt;tree&gt;</code> / <code>hca</code> / <code>report</code> /
+<code>crosscheck</code>.</p></div>
+<div class="subcard"><h3>Operationalize</h3><p>Confirm the GitHub Actions run is green; add a
+credentialed smoke test for the LLM agent behind an opt-in marker.</p></div>
+<div class="subcard"><h3>Extend when needed</h3><p>3-phase unbalanced cross-check, HC threshold
+bisection, and SMART-DS timeseries ingestion are the natural next increments.</p></div>
+<div class="subcard"><h3>Grid actions</h3><p>Engineering: schedule 475 head reinforcement; fast-track
+PV interconnection on 477 with an export cap study near its 100–150% inflection.</p></div>
+
+      </div>
+    </section>
+
+    <section class="section" id="risks-open-questions">
+      <div class="section-header">
+        <div>
+          <div class="section-index">09 / Risks / Open Questions</div>
+          <h2 class="section-title">Risks / Open Questions</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        
+<ul>
+  <li><strong>CI does not run the partner regression</strong> (ref/ is git-ignored); the bundled
+  mini-feeder covers the engine path, but partner-fidelity is a local-only guarantee.</li>
+  <li><strong>Snapshot scope</strong> means seasonal/diurnal extremes aren't yet modeled; a
+  time-series mode would refine the hosting-capacity numbers.</li>
+  <li><strong>LLM agent paths are wired and type-checked but unexecuted in CI</strong> (need keys).</li>
+  <li><strong>Open question:</strong> whether to "fix" the station-level combined model to true
+  per-unit or keep it partner-faithful behind a compatibility flag.</li>
+</ul>
+
+      </div>
+    </section>
+
+    <section class="section" id="appendices-evidence">
+      <div class="section-header">
+        <div>
+          <div class="section-index">10 / Appendices / Evidence Notes</div>
+          <h2 class="section-title">Appendices / Evidence Notes</h2>
+        </div>
+      </div>
+      <div class="appendix-grid">
+        
+<p><strong>Verification snapshot (feeder 475, base case):</strong> total power 17,856.2 kW; real
+losses 1,687.2 kW (9.45%); 31 undervoltage buses; 15 transformer + 4 line overloads; min/max bus
+0.820 / 1.000 p.u. — all matching the partner CSVs to ≤1e-4.</p>
+<p><strong>Cross-check:</strong> max |ΔV| OpenDSS vs pandapower — 477: 0.017%, 475: 0.427% (gate 0.50%).</p>
+<p><strong>Quality gates:</strong> 37 pytest tests pass; ruff + mypy clean; CI on Python 3.11 &amp; 3.12.</p>
+<p><strong>Artifacts:</strong> per-phase reports in <code>reports/</code>; plan in
+<code>plans/2026-05-25_dss-grid-replication.md</code>; commits 8e43dc7 → 9894167 on
+<code>tah-allotrope/dss-grid</code>.</p>
+
+      </div>
+      <div class="footer-note">designed for html first, printable without reconstruction</div>
+    </section>
+  </main>
+  <script>
+    (function() {
+      const chartCanvases = document.querySelectorAll('canvas');
+      chartCanvases.forEach((canvas) => {
+        canvas.classList.add('report-chart');
+        const parent = canvas.parentElement;
+        if (parent && parent.classList.contains('technical-frame') && !parent.classList.contains('chart-frame')) {
+          parent.classList.add('chart-frame');
+        }
+      });
+    })();
+
+    if (window.Chart) {
+      Chart.defaults.devicePixelRatio = 1;
+      Chart.defaults.animation = false;
+      Chart.defaults.resizeDelay = 150;
+      Chart.defaults.normalized = true;
+      Chart.defaults.maintainAspectRatio = false;
+      Chart.defaults.responsive = true;
+      window.__REPORT_CHART_DEFAULTS__ = {
+        animation: false,
+        resizeDelay: 150,
+        normalized: true,
+        maintainAspectRatio: false,
+        responsive: true
+      };
+    }
+  </script>
+</body>
+</html>
