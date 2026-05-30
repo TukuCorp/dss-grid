@@ -165,6 +165,55 @@ def hca(
 
 
 @app.command()
+def crosscheck(
+    master_file: Path, tol: float = 0.005, output_dir: Path = Path("runs/crosscheck")
+) -> None:
+    """Independent pandapower power-flow cross-check of OpenDSS bus voltages."""
+    import pandas as pd
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.crosscheck import solve_pandapower
+
+    console = Console()
+    result = solve_pandapower(master_file)
+    if not result.converged:
+        console.print("[red]pandapower power flow did not converge[/red]")
+        raise typer.Exit(1)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {"Bus": b, "OpenDSS p.u.": o, "pandapower p.u.": p, "abs diff": d}
+        for b, (o, p, d) in sorted(result.comparison.items(), key=lambda kv: -kv[1][2])
+    ]
+    csv_path = output_dir / "crosscheck.csv"
+    pd.DataFrame(rows).to_csv(csv_path, index=False)
+
+    exceed = result.exceedances(tol)
+    table = Table(title=f"pandapower cross-check (top diffs): {master_file}")
+    table.add_column("Bus")
+    table.add_column("OpenDSS p.u.", justify="right")
+    table.add_column("pandapower p.u.", justify="right")
+    table.add_column("abs diff", justify="right")
+    for r in rows[:8]:
+        table.add_row(
+            r["Bus"],
+            f"{r['OpenDSS p.u.']:.4f}",
+            f"{r['pandapower p.u.']:.4f}",
+            f"{r['abs diff']:.5f}",
+        )
+    console.print(table)
+    console.print(f"Max abs diff: {result.max_abs_diff*100:.3f}%")
+    if exceed:
+        console.print(f"[yellow]{len(exceed)} bus(es) exceed the {tol*100:.2f}% tolerance[/yellow]")
+    else:
+        console.print(
+            f"[green]All buses agree within {tol*100:.2f}% — models are consistent[/green]"
+        )
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def report(run_dir: Path, llm: bool = False) -> None:
     """Render Plotly HTML + markdown report for a completed run."""
     from rich.console import Console

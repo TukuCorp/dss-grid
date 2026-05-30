@@ -32,7 +32,11 @@ Built on a Python 3.12 venv (`.venv/`, git-ignored) — 3.14 lacks OpenDSS backe
       plan needs no API key), `narrate_run`, `dss-grid agent` CLI. Worked example ranks
       477 (HC 150%) over 475 (HC 0%). 29 tests pass, ruff clean.
       Report: `reports/2026-05-30-phase-5-agent.html`.
-- [ ] Phase 6 — pandapower cross-check
+- [x] **Phase 6 — pandapower cross-check** (commit pending). `crosscheck.solve_pandapower`
+      builds a positive-sequence pandapower net from the OpenDSS circuit and diffs per-bus
+      p.u. voltages; `dss-grid crosscheck` CLI. Agreement: 477 → 0.017%, 475 → 0.427% (both
+      < 0.5% gate). 33 tests pass, ruff clean.
+      Report: `reports/2026-05-30-phase-6-crosscheck.html`.
 - [ ] Phase 7 — polish (CI, mypy, IEEE 13-bus)
 
 ## Phase 0 scope (prior session)

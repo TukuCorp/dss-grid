@@ -194,9 +194,12 @@ def solve_timeseries(master_file: Path, n_steps: int) -> list[SolveResult]:
     raise NotImplementedError("Out of scope for v1 — see plans/ §8 (SMART-DS timeseries)")
 
 
-def solve_pandapower(master_file: Path) -> SolveResult:
-    """Convert the circuit, run pandapower NR power flow, return matching result."""
-    # Implemented in Phase 6 (dss_grid.crosscheck).
+def solve_pandapower(master_file: Path):
+    """Convert the circuit, run pandapower NR power flow, return a cross-check.
+
+    Thin alias for :func:`dss_grid.crosscheck.solve_pandapower` (returns a
+    ``CrossCheckResult``).
+    """
     from dss_grid.crosscheck import solve_pandapower as _impl
 
     return _impl(master_file)
