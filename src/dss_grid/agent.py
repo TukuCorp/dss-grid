@@ -195,9 +195,9 @@ def build_default_registry() -> ToolRegistry:
 
 
 class Agent:
-    def __init__(self, registry: ToolRegistry | None = None, provider: Provider = "none") -> None:
+    def __init__(self, registry: ToolRegistry | None = None, provider: str = "none") -> None:
         self.registry = registry or build_default_registry()
-        self.provider = provider
+        self.provider: str = provider
 
     def run(
         self, goal: str, root: Path | None = None, output_dir: Path = Path("runs/agent")

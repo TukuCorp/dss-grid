@@ -37,7 +37,25 @@ Built on a Python 3.12 venv (`.venv/`, git-ignored) — 3.14 lacks OpenDSS backe
       p.u. voltages; `dss-grid crosscheck` CLI. Agreement: 477 → 0.017%, 475 → 0.427% (both
       < 0.5% gate). 33 tests pass, ruff clean.
       Report: `reports/2026-05-30-phase-6-crosscheck.html`.
-- [ ] Phase 7 — polish (CI, mypy, IEEE 13-bus)
+- [x] **Phase 7 — polish** (commit pending). LICENSE (MIT), GitHub Actions CI
+      (ruff + mypy + pytest on 3.11/3.12), mypy clean, bundled synthetic feeder
+      (`tests/fixtures/mini`) for ref-free engine coverage, README updated to
+      feature-complete. 37 tests pass, ruff + mypy clean.
+      Report: `reports/2026-05-30-phase-7-polish.html`.
+
+## Review / results (2026-05-30)
+
+All 7 phases implemented, tested, and pushed — one commit + HTML report per phase.
+
+- **Fidelity:** feeders 475 & 477 reproduce the partner CSVs to ≤1e-4 (losses, voltages,
+  transformer/line overloads). 475 @ 100% PV exactly re-derives the Phase 1 snapshot.
+- **New capability:** PV hosting-capacity sweep (475 → 0%, 477 → 100–150%) that the
+  partner code could not do; provider-agnostic agent; Plotly + markdown reports.
+- **Validation:** independent pandapower NR power flow agrees with OpenDSS to 0.017% (477)
+  and 0.427% (475), both under the 0.5% gate.
+- **Quality:** 37 tests pass, ruff + mypy clean, GitHub Actions CI on 3.11/3.12, MIT LICENSE.
+- **Out of scope (tracked, not built):** SMART-DS timeseries ingestion, ditto importers,
+  web UI, DER-siting optimization, 3-phase unbalanced cross-check.
 
 ## Phase 0 scope (prior session)
 

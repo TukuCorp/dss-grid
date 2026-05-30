@@ -197,7 +197,7 @@ def crosscheck(
     table.add_column("abs diff", justify="right")
     for r in rows[:8]:
         table.add_row(
-            r["Bus"],
+            str(r["Bus"]),
             f"{r['OpenDSS p.u.']:.4f}",
             f"{r['pandapower p.u.']:.4f}",
             f"{r['abs diff']:.5f}",

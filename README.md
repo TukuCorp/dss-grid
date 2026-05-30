@@ -1,10 +1,16 @@
 # dss-grid
 
+[![CI](https://github.com/tah-allotrope/dss-grid/actions/workflows/ci.yml/badge.svg)](https://github.com/tah-allotrope/dss-grid/actions/workflows/ci.yml)
+
 Agentic, open-source replication of the **UDICO 22 kV hosting-capacity analysis** originally performed by a technical partner using OpenDSS + Python.
 
 This repository re-implements that workflow with a cleaner, modular, agent-friendly architecture so analyses can be re-run, parametrically swept, and interpreted with minimal human glue code.
 
-> **Status:** scaffold + plan only. No analyzer code is implemented yet — see [`plans/2026-05-25_dss-grid-replication.md`](plans/2026-05-25_dss-grid-replication.md) for the full multi-phase plan.
+> **Status:** feature-complete v1 — all seven plan phases implemented and tested
+> (snapshot, discovery + parallel batch, PV hosting-capacity sweep, Plotly + markdown
+> reporting, provider-agnostic agent, and an independent pandapower cross-check that
+> agrees with OpenDSS to <0.5%). See [`plans/2026-05-25_dss-grid-replication.md`](plans/2026-05-25_dss-grid-replication.md)
+> and the per-phase reports under [`reports/`](reports/).
 
 ---
 
@@ -31,9 +37,9 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 | Feeder discovery | manual paths | `discover.py` walks any tree, finds `Master.dss`, builds a feeder graph |
 | Parallelism | raw `multiprocessing.Pool` | `concurrent.futures` with progress (rich) and per-scenario isolation |
 | Reporting | CSVs + matplotlib PNGs | CSVs + matplotlib PNGs + Plotly HTML dashboard + LLM-written markdown narrative |
-| CLI | none | `dss-grid` Typer CLI: `discover`, `solve`, `hca`, `report`, `agent` |
+| CLI | none | `dss-grid` Typer CLI: `discover`, `solve`, `batch`, `hca`, `report`, `agent`, `crosscheck` |
 | Agentic layer | none | `agent.py` orchestrator: plans scenario sweeps, calls tools, summarizes findings (provider-agnostic — Claude API, local model via OpenAI-compatible endpoint, or no LLM) |
-| Tests | none | `pytest` smoke tests against a tiny IEEE test feeder |
+| Tests | none | `pytest` unit + a bundled synthetic feeder + ref-gated partner-CSV regression; ruff + mypy + GitHub Actions CI |
 
 ## Open-source stack (all free)
 
@@ -44,43 +50,60 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 - Optional: [`plotly`](https://plotly.com/python/) for interactive HTML dashboards
 - Optional agent providers: Anthropic Claude API or any OpenAI-compatible local model (e.g. via `ollama`/`vllm`) — neither required for the core analyzer
 
-## Quick start (planned — not yet implemented)
+## Quick start
+
+> **Note:** install on Python 3.11–3.12; the OpenDSS backend wheels do not yet
+> cover 3.14.
 
 ```bash
-# install
-uv sync                                  # or: pip install -e ".[dev,report]"
+# install (use a 3.11/3.12 virtual env)
+pip install -e ".[dev,report]"
 
 # discover feeders under any directory of OpenDSS models
 dss-grid discover ./models
 
-# run a snapshot solve + violation checks on one feeder
-dss-grid solve ./models/TuyHaStation3T/Master.dss
+# run a snapshot solve + violation checks on one feeder (writes partner-compatible CSVs)
+dss-grid solve ./models/TuyHaStation3T/475/Master.dss --output-dir runs/475
+
+# solve every feeder under a tree in parallel
+dss-grid batch ./models/TuyHaStation3T --output-dir runs/batch
 
 # run a PV hosting-capacity sweep (0%, 25%, 50%, 100%, 150% penetration)
-dss-grid hca ./models/TuyHaStation3T/Master.dss --sweep 0,25,50,100,150
+dss-grid hca ./models/TuyHaStation3T/475/Master.dss --sweep 0,25,50,100,150
 
-# generate an HTML + markdown report
-dss-grid report ./runs/<run-id>
+# generate an interactive Plotly HTML + markdown report for a completed run
+dss-grid report runs/475
 
-# let an agent plan the whole study from a one-line goal
-dss-grid agent "compare hosting capacity of feeder 475 vs 477 with 30% PV growth"
+# independently validate the power flow with pandapower
+dss-grid crosscheck ./models/TuyHaStation3T/475/Master.dss
+
+# let an agent plan the whole study from a one-line goal (deterministic; no API key)
+dss-grid agent "compare hosting capacity of feeders 475 and 477" \
+  --root ./models/TuyHaStation3T
+
+# ...or drive it with an LLM
+dss-grid agent "which feeder can host the most PV?" --root ./models --provider anthropic
 ```
 
 ## Repo layout
 
 ```
 dss-grid/
+├── .github/workflows/ci.yml            # ruff + mypy + pytest on 3.11 / 3.12
 ├── plans/                              # multi-phase implementation plan
-├── src/dss_grid/                       # source package (scaffolded, not implemented)
+├── reports/                            # per-phase HTML reports
+├── src/dss_grid/
 │   ├── config.py                       # Pydantic scenario / project config
 │   ├── discover.py                     # walk tree, find Master.dss, build feeder index
-│   ├── solver.py                       # OpenDSS solve wrapper (snapshot + timeseries)
+│   ├── solver.py                       # OpenDSS solve wrapper + multi-feeder orchestration
 │   ├── checks.py                       # voltage / xfmr / line violations + blown fuses
 │   ├── hosting_capacity.py             # PV penetration sweep
+│   ├── crosscheck.py                   # independent pandapower power-flow validation
 │   ├── reporter.py                     # CSV + Plotly HTML + markdown narrative
 │   ├── cli.py                          # Typer entry point
 │   └── agent.py                        # provider-agnostic agent orchestrator
-├── tests/                              # pytest smoke tests
+├── tests/                              # unit + bundled mini-feeder + ref-gated regression
+│   └── fixtures/mini/                  # synthetic feeder so CI needs no partner data
 ├── ref/                                # partner reference materials (gitignored)
 ├── REPORT.md                           # human-readable replication report
 ├── activeContext.md                    # session checklist (per CLAUDE.md convention)
@@ -89,7 +112,7 @@ dss-grid/
 
 ## License
 
-MIT — see [LICENSE](LICENSE) (to be added when first implementation lands).
+MIT — see [LICENSE](LICENSE).
 
 ## Provenance
 

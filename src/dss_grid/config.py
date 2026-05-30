@@ -27,7 +27,9 @@ class SnapshotConfig(BaseModel):
 class HostingCapacityConfig(BaseModel):
     master_file: Path
     output_dir: Path
-    penetrations_pct: list[float] = Field(default_factory=lambda: [0, 25, 50, 100, 150, 200])
+    penetrations_pct: list[float] = Field(
+        default_factory=lambda: [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+    )
     voltage: VoltageBounds = Field(default_factory=VoltageBounds)
     loading: LoadingBounds = Field(default_factory=LoadingBounds)
     # If a feeder has no PVSystem elements, synthesize one per load bus sized to
