@@ -181,12 +181,20 @@ def report(run_dir: Path, llm: bool = False) -> None:
 @app.command()
 def agent(
     goal: str,
+    root: Path = typer.Option(None, help="Model root dir (required for provider 'none')"),
     provider: str = typer.Option(
         "none", help="LLM provider: 'none' | 'anthropic' | 'openai-compatible'"
     ),
+    output_dir: Path = Path("runs/agent"),
 ) -> None:
     """Run the orchestrator agent: plan → execute tools → write report."""
-    raise NotImplementedError("Phase 5")
+    from rich.console import Console
+
+    from dss_grid.agent import Agent
+
+    console = Console()
+    report_path = Agent(provider=provider).run(goal, root=root, output_dir=output_dir)
+    console.print(f"[green]Agent report written to {report_path}[/green]")
 
 
 if __name__ == "__main__":

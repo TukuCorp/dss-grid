@@ -27,7 +27,11 @@ Built on a Python 3.12 venv (`.venv/`, git-ignored) — 3.14 lacks OpenDSS backe
       `write_markdown_report` (Jinja2 + deterministic narrative), `dss-grid report` CLI,
       new `bus_voltages.csv` (distance-annotated). 23 tests pass, ruff clean.
       Report: `reports/2026-05-30-phase-4-reporter.html`.
-- [ ] Phase 5 — agent layer
+- [x] **Phase 5 — agent layer** (commit pending). `ToolRegistry` + 4 JSON-schema'd
+      tools, `Agent` with `none`/`anthropic`/`openai-compatible` providers (deterministic
+      plan needs no API key), `narrate_run`, `dss-grid agent` CLI. Worked example ranks
+      477 (HC 150%) over 475 (HC 0%). 29 tests pass, ruff clean.
+      Report: `reports/2026-05-30-phase-5-agent.html`.
 - [ ] Phase 6 — pandapower cross-check
 - [ ] Phase 7 — polish (CI, mypy, IEEE 13-bus)
 
