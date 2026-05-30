@@ -2,36 +2,132 @@
 
 Pure-function ports of the partner's ``ip_feeder.py`` /
 ``run_opendss_analysys.py`` violation logic. Each function takes the
-``opendssdirect`` module as a dependency injection point so unit tests can
-substitute a fake.
+``opendssdirect`` module (or any object exposing the same surface) as a
+dependency-injection point so unit tests can substitute a fake. The numerical
+behaviour is intentionally identical to the partner code so that outputs match
+to within solver tolerance.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
 def check_voltage_violations(
     dss: Any, upper_pu: float = 1.05, lower_pu: float = 0.95
 ) -> tuple[dict[str, float], dict[str, float]]:
-    """Return ``(undervoltages, overvoltages)`` dicts keyed by bus name."""
-    raise NotImplementedError("Phase 1 — port from ref/.../ip_feeder.py:8-24")
+    """Return ``(undervoltages, overvoltages)`` dicts keyed by bus name.
+
+    Port of ``ip_feeder.py:8-24``. For each bus, the per-unit voltage magnitude
+    of every node is inspected; the bus is flagged if its max node voltage
+    exceeds ``upper_pu`` (overvoltage) or its min node voltage drops below
+    ``lower_pu`` (undervoltage).
+    """
+    undervoltages: dict[str, float] = {}
+    overvoltages: dict[str, float] = {}
+    for bus in dss.Circuit.AllBusNames():
+        dss.Circuit.SetActiveBus(bus)
+        vmag_ang = dss.Bus.puVmagAngle()
+        if not vmag_ang:
+            continue
+        magnitudes = vmag_ang[::2]
+        maxv = max(magnitudes)
+        minv = min(magnitudes)
+        if maxv > upper_pu:
+            overvoltages[bus] = maxv
+        if minv < lower_pu:
+            undervoltages[bus] = minv
+    return undervoltages, overvoltages
 
 
 def check_transformer_overloads(
     dss: Any, max_pu: float = 1.0
 ) -> tuple[dict[str, dict], dict[str, dict]]:
-    """Return ``(overloaded_xfmrs, unloaded_xfmrs)``."""
-    raise NotImplementedError("Phase 1 — port from ref/.../ip_feeder.py:26-74")
+    """Return ``(overloaded_xfmrs, unloaded_xfmrs)``.
+
+    Port of ``ip_feeder.py:26-74``. The per-phase ampacity limit is derived from
+    the transformer's high-side kV and kVA rating; loading is the ratio of peak
+    measured phase current to that limit.
+    """
+    overloaded: dict[str, dict] = {}
+    unloaded: dict[str, dict] = {}
+    dss.Circuit.SetActiveClass("Transformer")
+    flag = dss.ActiveClass.First()
+    while flag > 0:
+        name = dss.CktElement.Name()
+        hs_kv = float(dss.Properties.Value("kVs").split("[")[1].split(",")[0])
+        kva = float(dss.Properties.Value("kVA"))
+        n_phases = dss.CktElement.NumPhases()
+        if n_phases > 1:
+            limit_per_phase = kva / (hs_kv * math.sqrt(3))
+        else:
+            limit_per_phase = kva / hs_kv
+        primary_bus = dss.Properties.Value("buses").split("[")[1].split(",")[0]
+        currents = dss.CktElement.CurrentsMagAng()[: 2 * n_phases]
+        magnitudes = currents[::2]
+        loading = max(magnitudes) / limit_per_phase
+        if loading > max_pu:
+            overloaded[name] = {
+                "Bus": primary_bus,
+                "Loading (p.u.)": loading,
+                "kVA": kva,
+                "number_of_phases": n_phases,
+            }
+        elif loading == 0:
+            unloaded[name] = {
+                "Bus": primary_bus,
+                "kVA": kva,
+                "number_of_phases": n_phases,
+            }
+        flag = dss.ActiveClass.Next()
+    return overloaded, unloaded
 
 
 def check_line_overloads(
     dss: Any, max_pu: float = 1.0
 ) -> tuple[dict[str, dict], dict[str, dict]]:
-    """Return ``(overloaded_lines, unloaded_lines)``."""
-    raise NotImplementedError("Phase 1 — port from ref/.../ip_feeder.py:76-107")
+    """Return ``(overloaded_lines, unloaded_lines)``.
+
+    Port of ``ip_feeder.py:76-107``. Loading is peak measured phase current over
+    the line's ``NormalAmps`` rating.
+    """
+    overloaded: dict[str, dict] = {}
+    unloaded: dict[str, dict] = {}
+    dss.Circuit.SetActiveClass("Line")
+    flag = dss.ActiveClass.First()
+    while flag > 0:
+        name = dss.CktElement.Name()
+        bus1 = dss.Properties.Value("bus1")
+        bus2 = dss.Properties.Value("bus2")
+        limit_per_phase = dss.CktElement.NormalAmps()
+        # A line's Currents() vector holds [re, im] per node at both terminals;
+        # one quarter of its length is the phase count at a single terminal.
+        phase = int(0.25 * len(dss.CktElement.Currents()))
+        currents = dss.CktElement.CurrentsMagAng()[: 2 * phase]
+        magnitudes = currents[::2]
+        loading = max(magnitudes) / float(limit_per_phase)
+        if loading > max_pu:
+            overloaded[name] = {"Bus1": bus1, "Bus2": bus2, "Loading (p.u.)": loading}
+        elif loading == 0:
+            unloaded[name] = {"Bus1": bus1, "Bus2": bus2}
+        flag = dss.ActiveClass.Next()
+    return overloaded, unloaded
 
 
 def check_blown_fuses(dss: Any) -> list[str]:
-    """Return list of blown fuse names."""
-    raise NotImplementedError("Phase 1 — port from ref/.../run_opendss_analysys.py:27-37")
+    """Return list of blown fuse names.
+
+    Port of ``run_opendss_analysys.py:27-37``, guarded against circuits that
+    contain no fuses (the partner loop assumed at least one).
+    """
+    blown: list[str] = []
+    if dss.Fuses.Count() == 0:
+        return blown
+    dss.Fuses.First()
+    while True:
+        if dss.Fuses.IsBlown():
+            blown.append(dss.Fuses.Name())
+        if not dss.Fuses.Next() > 0:
+            break
+    return blown

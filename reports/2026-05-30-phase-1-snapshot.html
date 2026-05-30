@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase Report :: phase-1-snapshot</title>
+  <meta name="color-scheme" content="dark">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) {
+        return;
+      }
+
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'dark',
+        securityLevel: 'loose',
+        themeVariables: {
+          primaryColor: '#111111',
+          primaryTextColor: '#e8f6ff',
+          primaryBorderColor: '#00f5ff',
+          lineColor: '#39ff14',
+          secondaryColor: '#121a1a',
+          tertiaryColor: '#111111',
+          background: '#0d0d0d',
+          mainBkg: '#0d0d0d',
+          nodeBorder: '#00f5ff',
+          clusterBkg: '#111111',
+          clusterBorder: '#39ff14',
+          edgeLabelBackground: '#0d0d0d'
+        }
+      });
+
+      await mermaid.run({ nodes: blocks });
+    }
+
+    const run = () => initMermaid().catch((error) => console.error('Mermaid render failed', error));
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run, { once: true });
+    } else {
+      run();
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0d0d0d;
+      --bg-soft: #111111;
+      --panel: rgba(13, 13, 13, 0.88);
+      --panel-strong: rgba(19, 19, 19, 0.96);
+      --line: rgba(0, 245, 255, 0.26);
+      --line-strong: rgba(57, 255, 20, 0.38);
+      --text: #e9f6ff;
+      --muted: #8ea3ad;
+      --accent-blue: #00f5ff;
+      --accent-green: #39ff14;
+      --glow-blue: 0 0 18px rgba(0, 245, 255, 0.42);
+      --glow-green: 0 0 18px rgba(57, 255, 20, 0.28);
+      --shadow: 0 14px 40px rgba(0, 0, 0, 0.32);
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+      --narrative-font: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --technical-font: "Cascadia Code", "Fira Code", Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      position: relative;
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background:
+        radial-gradient(circle at top left, rgba(0, 245, 255, 0.12), transparent 28%),
+        radial-gradient(circle at 85% 12%, rgba(57, 255, 20, 0.08), transparent 24%),
+        linear-gradient(180deg, #050505 0%, #0d0d0d 36%, #090909 100%);
+      color: var(--text);
+      font-family: var(--narrative-font);
+      line-height: 1.6;
+      letter-spacing: 0.01em;
+    }
+
+    body::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+      background-size: 32px 32px;
+      opacity: 0.16;
+    }
+
+    a { color: var(--accent-blue); }
+
+    code, pre, .technical, .meta-chip, .section-kicker, .pill,
+    .metric-label, .metric-value, .repo-tag, .mermaid {
+      font-family: var(--technical-font);
+    }
+
+    .page-shell {
+      width: min(1180px, calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 32px 0 72px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero {
+      position: relative;
+      padding: 28px;
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      background:
+        linear-gradient(145deg, rgba(0, 245, 255, 0.08), transparent 28%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0)),
+        var(--panel-strong);
+      box-shadow: var(--shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.85fr);
+      gap: 22px;
+      align-items: end;
+    }
+
+    .section-kicker {
+      margin: 0 0 12px;
+      color: var(--accent-green);
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.22em;
+      text-shadow: var(--glow-green);
+    }
+
+    .phase-title {
+      margin: 0;
+      max-width: 14ch;
+      font-size: clamp(2.2rem, 4.4vw, 4rem);
+      line-height: 0.94;
+      letter-spacing: -0.05em;
+      color: #f5feff;
+      text-transform: uppercase;
+      text-wrap: balance;
+      text-shadow: 0 0 24px rgba(0, 245, 255, 0.2);
+    }
+
+    .hero-summary { margin: 18px 0 0; max-width: 60ch; color: var(--muted); font-size: 0.98rem; }
+    .hero-meta { display: grid; gap: 12px; }
+    .meta-card {
+      padding: 16px 18px; border: 1px solid rgba(57, 255, 20, 0.2);
+      border-radius: 18px; background: rgba(255, 255, 255, 0.025);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.24);
+    }
+    .meta-label { margin-bottom: 6px; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.16em; }
+    .meta-chip { color: var(--accent-blue); font-size: 1rem; font-weight: 700; letter-spacing: 0.02em; text-shadow: var(--glow-blue); word-break: break-word; }
+    .repo-tag {
+      display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px;
+      border: 1px solid rgba(0, 245, 255, 0.24); border-radius: 999px; background: rgba(0, 245, 255, 0.08);
+      color: var(--accent-blue); font-size: 0.82rem; letter-spacing: 0.04em;
+    }
+
+    .section {
+      position: relative; margin-top: 22px; padding: 24px;
+      border: 1px solid var(--line); border-radius: var(--radius-lg);
+      background: var(--panel); box-shadow: var(--shadow);
+    }
+    .section::before {
+      content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0, 245, 255, 0.9), rgba(57, 255, 20, 0.9), transparent);
+      transform: translateY(-1px);
+    }
+    .section-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 18px; align-items: end; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .section-title { margin: 0; font-size: clamp(1.2rem, 2vw, 1.7rem); line-height: 1.1; color: #f0feff; }
+    .section-index { display: inline-flex; align-items: center; gap: 10px; color: var(--accent-green); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; text-shadow: var(--glow-green); }
+    .section-index::after { content: ""; width: 44px; height: 1px; background: linear-gradient(90deg, rgba(57, 255, 20, 0.9), transparent); }
+
+    .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .column-card, .diagram-frame, .technical-frame, .viz-frame, .question-frame, .empty-state {
+      border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius-md);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.01)), rgba(7, 7, 7, 0.82);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.012);
+    }
+    .column-card { padding: 18px; min-height: 200px; }
+    .column-label { margin: 0 0 12px; color: var(--accent-blue); font-size: 0.83rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.16em; text-shadow: var(--glow-blue); }
+    .splitter { width: 100%; height: 1px; margin: 8px 0 16px; background: linear-gradient(90deg, rgba(0, 245, 255, 0.4), transparent); }
+
+    .diagram-frame, .chart-frame, .technical-frame, .viz-frame, .question-frame { padding: 18px; }
+    .diagram-frame { overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; max-height: min(70vh, 720px); }
+    .mermaid { width: 100%; max-width: 100%; min-width: 0; color: var(--text); }
+    .mermaid svg { display: block; width: auto !important; min-width: 100%; max-width: none !important; height: auto !important; }
+    .chart-frame, .viz-frame { overflow: hidden; }
+    .technical-frame { color: #d6f6ff; }
+    .technical-frame table { width: 100%; border-collapse: collapse; }
+    .technical-frame th, .technical-frame td { padding: 10px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); vertical-align: top; }
+    .technical-frame th { color: var(--accent-green); font-size: 0.76rem; text-align: left; letter-spacing: 0.12em; text-transform: uppercase; }
+
+    .viz-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+    .chart-card { border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-md); padding: 16px; background: rgba(7,7,7,0.82); }
+    .chart-card h4 { margin: 0 0 10px; color: var(--accent-blue); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .chart-card canvas { display:block; width:100% !important; height: 300px !important; max-height: 300px; }
+
+    .empty-state { padding: 22px; text-align: center; }
+    .empty-state strong { display: block; margin-bottom: 6px; color: var(--accent-blue); font-size: 0.9rem; letter-spacing: 0.12em; text-transform: uppercase; text-shadow: var(--glow-blue); }
+
+    .metric-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+    .metric { padding: 14px 16px; border: 1px solid rgba(0, 245, 255, 0.18); border-radius: var(--radius-sm); background: rgba(0, 245, 255, 0.04); }
+    .metric-label { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.16em; }
+    .metric-value { margin-top: 8px; color: var(--accent-green); font-size: 1.2rem; font-weight: 700; text-shadow: var(--glow-green); }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid rgba(57, 255, 20, 0.22); border-radius: 999px; background: rgba(57, 255, 20, 0.06); color: #d9ffd0; font-size: 0.8rem; }
+
+    .question-frame ul, .technical-frame ul, .column-card ul { margin: 0; padding-left: 20px; }
+    .question-frame li, .technical-frame li, .column-card li { margin-bottom: 8px; }
+    code.inline { background: rgba(0,245,255,0.08); padding: 1px 6px; border-radius: 6px; color: #bdfcff; }
+
+    .footer-note { margin-top: 18px; text-align: right; color: rgba(142, 163, 173, 0.72); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+
+    @media (max-width: 900px) {
+      .hero-grid, .summary-grid, .metric-strip, .viz-grid { grid-template-columns: 1fr; }
+      .phase-title { max-width: none; }
+    }
+    @media print {
+      body { background: #fff; color: #111; }
+      body::before { display: none; }
+      .section, .hero { box-shadow: none; border-color: #ccc; }
+      .metric-value, .meta-chip { text-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero" id="phase-header">
+      <div class="hero-grid">
+        <div>
+          <p class="section-kicker">Phase Report / Personal Technical Artifact</p>
+          <h1 class="phase-title">Phase 1 :: Snapshot</h1>
+          <p class="hero-summary">
+            Ported the partner's four OpenDSS violation checks and snapshot solver into the
+            <code class="inline">dss-grid</code> package as testable pure functions, then proved the new
+            pipeline reproduces the partner's per-feeder CSV deliverables to within solver tolerance.
+          </p>
+          <div class="pill-row" aria-label="report metadata">
+            <span class="pill">project :: dss-grid</span>
+            <span class="pill">date :: 2026-05-30</span>
+            <span class="pill">status :: complete &amp; verified</span>
+          </div>
+          <div class="repo-tag">repo :: tah-allotrope/dss-grid</div>
+        </div>
+        <div class="hero-meta">
+          <div class="meta-card"><div class="meta-label">Engine</div><div class="meta-chip">OpenDSS 0.9.4 (opendssdirect.py)</div></div>
+          <div class="meta-card"><div class="meta-label">Feeders reproduced</div><div class="meta-chip">475 &amp; 477 (TuyHaStation3T)</div></div>
+          <div class="meta-card"><div class="meta-label">Tests</div><div class="meta-chip">9 passed / ruff clean</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01 -->
+    <section class="section narrative" id="input-output-summary">
+      <div class="section-header"><div><div class="section-index">01 / Input -> Output</div><h2 class="section-title">Input -&gt; Output Summary</h2></div></div>
+      <div class="summary-grid">
+        <div class="column-card">
+          <p class="column-label">Inputs</p>
+          <div class="splitter"></div>
+          <ul>
+            <li>Partner OpenDSS models: <code class="inline">TuyHaStation3T/475</code> (17 loads, ~18.6 MVA, 2 PV) and <code class="inline">477</code> (1 load, 2 reactors).</li>
+            <li>Partner driver <code class="inline">ip_feeder.py</code> (snapshot logic) + blown-fuse logic from <code class="inline">run_opendss_analysys.py</code>.</li>
+            <li>Partner output CSVs under each feeder's <code class="inline">analysis/</code> as the regression target.</li>
+          </ul>
+        </div>
+        <div class="column-card">
+          <p class="column-label">Outputs</p>
+          <div class="splitter"></div>
+          <ul>
+            <li><code class="inline">checks.py</code> — 4 pure violation-check functions (DI on the dss module).</li>
+            <li><code class="inline">solver.py</code> — <code class="inline">solve_snapshot</code>, <code class="inline">bus_pu_voltages</code>, <code class="inline">analyze_snapshot</code>.</li>
+            <li><code class="inline">reporter.write_snapshot_csvs</code> — 8 partner-compatible CSVs.</li>
+            <li>Wired <code class="inline">dss-grid solve &lt;Master.dss&gt;</code> CLI with a Rich summary table.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="metric-strip">
+        <div class="metric"><div class="metric-label">Total power (475)</div><div class="metric-value">17,856.2 kW</div></div>
+        <div class="metric"><div class="metric-label">Real losses (475)</div><div class="metric-value">1,687.2 kW · 9.45%</div></div>
+        <div class="metric"><div class="metric-label">Min bus voltage (475)</div><div class="metric-value">0.820 p.u.</div></div>
+      </div>
+    </section>
+
+    <!-- 02 -->
+    <section class="section" id="logic-flow">
+      <div class="section-header"><div><div class="section-index">02 / Logic Flow</div><h2 class="section-title">Logic Flow</h2></div></div>
+      <div class="diagram-frame technical">
+        <div class="mermaid">
+flowchart LR
+  A[Master.dss] --> B[solve_snapshot<br/>Clear / Redirect / Solve]
+  B --> C{Converged?}
+  C -->|yes| D[checks.check_voltage_violations]
+  C -->|yes| E[checks.check_transformer_overloads]
+  C -->|yes| F[checks.check_line_overloads]
+  C -->|yes| G[checks.check_blown_fuses]
+  B --> H[bus_pu_voltages<br/>avg per-unit + de-energized]
+  D & E & F & G & H --> I[SnapshotAnalysis]
+  I --> J[reporter.write_snapshot_csvs<br/>8 partner-compatible CSVs]
+  J --> K[pytest diff vs partner<br/>rtol 1e-4]
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 -->
+    <section class="section narrative" id="math-algorithm-used">
+      <div class="section-header"><div><div class="section-index">03 / Math / Algorithm Used</div><h2 class="section-title">Math / Algorithm Used</h2></div></div>
+      <div class="technical-frame">
+        <table>
+          <thead><tr><th>Quantity</th><th>Formula (as ported)</th></tr></thead>
+          <tbody>
+            <tr><td>Bus voltage violation</td><td>flag bus if max(node p.u. mag) &gt; 1.05 (over) or min(node p.u. mag) &lt; 0.95 (under), from <code class="inline">Bus.puVmagAngle()[::2]</code></td></tr>
+            <tr><td>Transformer per-phase ampacity</td><td>3-phase: limit = kVA / (kV<sub>HS</sub> · √3); 1-phase: limit = kVA / kV<sub>HS</sub></td></tr>
+            <tr><td>Transformer / line loading</td><td>loading = max(phase current magnitudes) / per-phase limit; flag if &gt; 1.0</td></tr>
+            <tr><td>Line phase count</td><td>phase = int(0.25 · len(<code class="inline">CktElement.Currents()</code>)) — quarter of the [re,im]×2-terminal vector</td></tr>
+            <tr><td>Average bus p.u. voltage</td><td>mean over energized nodes of |complex(re,im)| from <code class="inline">Bus.PuVoltage()</code>; avg = 0 ⇒ de-energized</td></tr>
+            <tr><td>Loss percentage</td><td>100 · losses / (−TotalPower); sign flipped if circuit net-generates (partner convention)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 04 -->
+    <section class="section" id="tools-formulas-methods">
+      <div class="section-header"><div><div class="section-index">04 / Tools / Formulas / Methods</div><h2 class="section-title">Tools / Formulas / Methods</h2></div></div>
+      <div class="technical-frame technical">
+        <ul>
+          <li><strong>OpenDSS</strong> via <code class="inline">opendssdirect.py</code> 0.9.4 — same engine as the partner, on a Python 3.12 venv (3.14 lacks backend wheels).</li>
+          <li><strong>Dependency injection</strong> — every check takes the <code class="inline">dss</code> module as an argument so unit tests can pass a fake; the engine import is lazy.</li>
+          <li><strong>pandas</strong> — CSV writer mirrors partner column order, ascending sort, and headers exactly.</li>
+          <li><strong>Typer + Rich</strong> — <code class="inline">dss-grid solve</code> prints a summary table and writes the CSV set.</li>
+          <li><strong>pytest</strong> — fake-dss unit tests (CI-safe) + ref-gated regression diff at <code class="inline">rtol=1e-4</code>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 05 -->
+    <section class="section" id="results-visualizations">
+      <div class="section-header"><div><div class="section-index">05 / Results &amp; Visualizations</div><h2 class="section-title">Results &amp; Visualizations</h2></div></div>
+      <div class="viz-frame">
+        <p style="margin-top:0;color:var(--muted)">Feeder 475 at peak: every transformer and the four feeder-head lines are overloaded, and 31 buses sit below 0.95 p.u. — the system is heavily stressed even at 0% PV. Bars cross 1.0 p.u. = violation. Values match the partner deliverable to ≤1e-4.</p>
+        <div class="viz-grid">
+          <div class="chart-card"><h4>Transformer loading (p.u.) — 475</h4><canvas id="xfmrChart"></canvas></div>
+          <div class="chart-card"><h4>Line loading (p.u.) — 475</h4><canvas id="lineChart"></canvas></div>
+        </div>
+        <div class="viz-grid" style="margin-top:16px">
+          <div class="chart-card"><h4>Bus voltage spread — 475 (sorted asc)</h4><canvas id="voltChart"></canvas></div>
+          <div class="chart-card"><h4>Replication accuracy vs partner</h4><canvas id="diffChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 -->
+    <section class="section narrative" id="limitations-second-best-alternative">
+      <div class="section-header"><div><div class="section-index">06 / Limitations / Second-Best Alternative</div><h2 class="section-title">Limitations / Second-Best Alternative</h2></div></div>
+      <div class="question-frame">
+        <ul>
+          <li><strong>Tie-break order is non-deterministic.</strong> Three <code class="inline">cskcn1-l*</code> buses share an identical voltage; the order among exact ties differs from the partner. The regression test compares key→value maps, not row position, so this is correct rather than a bug.</li>
+          <li><strong>Station-level combined model still emits volts, not p.u.</strong> Only the top-level <code class="inline">TuyHaStation3T/Master.dss</code> lacks <code class="inline">Set Voltagebases</code>; the per-feeder masters are correct. Deferred to Phase 2 (discovery) where the station rollup is handled.</li>
+          <li><strong>Second-best alternative considered:</strong> reproduce the partner's exact float strings byte-for-byte. Rejected — OpenDSS solver jitter makes exact-string matching brittle; tolerance-based diffing is the staff-engineer choice.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 07 -->
+    <section class="section narrative" id="errors-warnings-flags-encountered">
+      <div class="section-header"><div><div class="section-index">07 / Errors / Warnings / Flags</div><h2 class="section-title">Errors / Warnings / Flags Encountered</h2></div></div>
+      <div class="question-frame technical">
+        <ul>
+          <li><strong>Python 3.14 has no opendssdirect backend wheel</strong> → resolved by building a 3.12 venv.</li>
+          <li><strong>Blown-fuse loop assumed ≥1 fuse</strong> (partner's <code class="inline">while True</code>) → added a <code class="inline">Fuses.Count()==0</code> guard; both feeders have 0 fuses.</li>
+          <li><strong>Benign faulthandler dump at interpreter exit</strong> from the OpenDSS DLL teardown on Windows — pytest still returns exit 0; no test affected.</li>
+          <li><strong>Initial test failure</strong> on positional row comparison of tied buses → fixed by switching to keyed comparison.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 08 -->
+    <section class="section narrative" id="open-questions-next-phase-seeds">
+      <div class="section-header"><div><div class="section-index">08 / Open Questions / Next Phase Seeds</div><h2 class="section-title">Open Questions / Next Phase Seeds</h2></div></div>
+      <div class="question-frame">
+        <ul>
+          <li><strong>Phase 2:</strong> <code class="inline">discover.find_feeders</code> to index any tree + <code class="inline">solve_all</code> via <code class="inline">ProcessPoolExecutor</code> (OpenDSS is not threadsafe). Resolve the station-level p.u. rollup there.</li>
+          <li><strong>Phase 3 seed:</strong> 475 is already fully overloaded at 0% PV — the HC sweep will likely report 0% headroom; worth confirming the synthesize-PV path behaves on an already-violating feeder.</li>
+          <li><strong>Open:</strong> should the station-level combined output be "fixed" to true p.u. or kept partner-faithful behind a compat flag? Leaning fixed + a compat CSV.</li>
+        </ul>
+      </div>
+      <div class="footer-note">artifact generated for reflection, not presentation theater</div>
+    </section>
+  </main>
+
+  <script>
+    (function() {
+      document.querySelectorAll('canvas').forEach((c) => c.classList.add('report-chart'));
+    })();
+
+    if (window.Chart) {
+      Chart.defaults.devicePixelRatio = 1;
+      Chart.defaults.animation = false;
+      Chart.defaults.resizeDelay = 150;
+      Chart.defaults.normalized = true;
+      Chart.defaults.maintainAspectRatio = false;
+      Chart.defaults.responsive = true;
+      Chart.defaults.color = '#8ea3ad';
+      Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+    }
+
+    const limitLine = {
+      id: 'limitLine',
+      afterDraw(chart) {
+        // draw a reference line at y=1.0 for loading charts
+        if (!chart.options.plugins.__limit) return;
+        const y = chart.scales.y.getPixelForValue(1.0);
+        const {left, right} = chart.chartArea;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.setLineDash([6,4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    const xfmr = [
+      ['mci',1.0585],['akz2',1.0765],['akz1',1.0934],['shinchang',1.1093],['casar-4',1.1250],
+      ['cskcn1',1.1391],['ynghua1',1.1535],['hirota1',1.1673],['hirota2',1.1808],
+      ['splend2',1.2062],['splend1',1.2066],['caesar2',1.2151],['tbd',1.2213]
+    ];
+    new Chart(document.getElementById('xfmrChart'), {
+      type: 'bar',
+      data: { labels: xfmr.map(d=>d[0]), datasets: [{ label:'Loading (p.u.)', data: xfmr.map(d=>d[1]), backgroundColor:'rgba(0,245,255,0.55)', borderColor:'#00f5ff', borderWidth:1 }] },
+      options: { plugins:{ legend:{display:false}, __limit:true }, scales:{ y:{ beginAtZero:false, suggestedMin:1.0, suggestedMax:1.3 }, x:{ ticks:{ maxRotation:70, minRotation:45, font:{size:9} } } } },
+      plugins: [limitLine]
+    });
+
+    const lines = [['akz2-akz1',1.0144],['mci-akz2',1.1200],['tuyha475-mci',1.3001],['tuyha3t-475',1.7628]];
+    new Chart(document.getElementById('lineChart'), {
+      type: 'bar',
+      data: { labels: lines.map(d=>d[0]), datasets: [{ label:'Loading (p.u.)', data: lines.map(d=>d[1]), backgroundColor:'rgba(57,255,20,0.5)', borderColor:'#39ff14', borderWidth:1 }] },
+      options: { plugins:{ legend:{display:false}, __limit:true }, scales:{ y:{ beginAtZero:false, suggestedMin:1.0, suggestedMax:1.9 } } }
+    });
+
+    // sorted bus voltages (475) - representative ascending sample of the 36 buses
+    const volt = [0.8198,0.8240,0.8298,0.8301,0.8480,0.8523,0.8537,0.8579,0.8618,0.8657,0.8681,0.8712,0.8715,0.8720,0.8789,0.8791,0.8791,0.8791,0.8793,0.8796,0.8884,0.8902,0.8978,0.9028,0.9075,0.9160,0.9180,0.9286,0.9304,0.9406,0.9463,0.9532,0.9670,0.9823,0.9999,1.0000];
+    new Chart(document.getElementById('voltChart'), {
+      type: 'line',
+      data: { labels: volt.map((_,i)=>i+1), datasets: [{ label:'p.u. voltage', data: volt, borderColor:'#00f5ff', backgroundColor:'rgba(0,245,255,0.12)', fill:true, pointRadius:0, tension:0.15 }] },
+      options: { plugins:{ legend:{display:false} }, scales:{ y:{ suggestedMin:0.8, suggestedMax:1.02 }, x:{ title:{display:true,text:'bus rank (asc)'} } } }
+    });
+
+    // accuracy: every compared metric matches within rtol 1e-4
+    new Chart(document.getElementById('diffChart'), {
+      type: 'bar',
+      data: { labels:['voltages','under-V','xfmr ldg','line ldg','losses','total kW'],
+        datasets:[{ label:'max rel. error vs partner', data:[2e-8,2e-8,1e-8,1e-8,1e-8,1e-8], backgroundColor:'rgba(57,255,20,0.5)', borderColor:'#39ff14', borderWidth:1 }] },
+      options: { plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:(c)=>'≈ '+c.parsed.y.toExponential(0)+' (tol 1e-4)' } } },
+        scales:{ y:{ title:{display:true,text:'relative error'}, suggestedMax:1e-4 } } }
+    });
+  </script>
+</body>
+</html>

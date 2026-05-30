@@ -1,8 +1,26 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-05-25
+**Last updated:** 2026-05-30
 
 ## Current scope (this session)
+
+Implementing the full 7-phase plan (`plans/2026-05-25_dss-grid-replication.md`).
+Per phase: implement → test → `/report <phase>` HTML artifact → git commit + push.
+Built on a Python 3.12 venv (`.venv/`, git-ignored) — 3.14 lacks OpenDSS backend wheels.
+
+## Phase progress
+
+- [x] **Phase 1 — snapshot analysis** (commit pending). `checks.py`, `solver.py`,
+      `reporter.write_snapshot_csvs`, `dss-grid solve` CLI. Reproduces partner 475/477
+      CSVs to ≤1e-4. 9 tests pass, ruff clean. Report: `reports/2026-05-30-phase-1-snapshot.html`.
+- [ ] Phase 2 — discovery + multi-feeder orchestration
+- [ ] Phase 3 — PV hosting-capacity sweep
+- [ ] Phase 4 — reporter (Plotly HTML + markdown)
+- [ ] Phase 5 — agent layer
+- [ ] Phase 6 — pandapower cross-check
+- [ ] Phase 7 — polish (CI, mypy, IEEE 13-bus)
+
+## Phase 0 scope (prior session)
 
 Scaffold + plan only. No analyzer code implemented.
 
@@ -23,7 +41,9 @@ Scaffold + plan only. No analyzer code implemented.
 
 ## Review / results
 
-(Filled in once the GitHub push completes.)
+- Pushed initial commit `5450c91` to https://github.com/tah-allotrope/dss-grid (public, main).
+- 17 files / 899 insertions. `ref/` correctly excluded (verified `git status` before commit).
+- Next session: see "Next session — start here" below.
 
 ## Next session — start here
 

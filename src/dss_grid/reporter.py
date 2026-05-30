@@ -3,17 +3,116 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from dss_grid.solver import SnapshotAnalysis
 
 
-def write_snapshot_csvs(result_dir: Path, /, **dataframes) -> None:
-    """Write the six partner-compatible CSVs into ``result_dir``.
+def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Path]:
+    """Write the partner-compatible snapshot CSVs into ``result_dir``.
 
-    Files: ``peak_voltages.csv``, ``peak_over_voltages.csv``,
-    ``peak_under_voltages.csv``, ``peak_transformer_overloads.csv``,
-    ``peak_line_overloads.csv``, ``Summary_data.csv``, ``de-energized_nodes.csv``,
-    ``blown_fuses.csv``.
+    Reproduces the column order, sort order, and headers of the partner's
+    ``ip_feeder.py`` / ``run_opendss_analysys.py`` output:
+    ``peak_voltages.csv``, ``peak_over_voltages.csv``, ``peak_under_voltages.csv``,
+    ``peak_transformer_overloads.csv``, ``peak_line_overloads.csv``,
+    ``Summary_data.csv``, ``de-energized_nodes.csv``, ``blown_fuses.csv``.
+
+    Returns the list of files written.
     """
-    raise NotImplementedError("Phase 1 — partner-compatible CSV writer")
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+
+    def _voltage_df(d: dict[str, float]) -> pd.DataFrame:
+        rows = [{"OpenDSS Value (p.u.)": v, "Bus": b} for b, v in d.items()]
+        df = pd.DataFrame(rows, columns=["OpenDSS Value (p.u.)", "Bus"])
+        return df.sort_values(by=["OpenDSS Value (p.u.)"]).reset_index(drop=True)
+
+    # Under / over voltages
+    for fname, data in (
+        ("peak_under_voltages.csv", analysis.undervoltages),
+        ("peak_over_voltages.csv", analysis.overvoltages),
+    ):
+        path = result_dir / fname
+        _voltage_df(data).to_csv(path, header=True, index=False)
+        written.append(path)
+
+    # Transformer overloads
+    xfmr_rows = [
+        {
+            "Loading (p.u.)": v["Loading (p.u.)"],
+            "Name": name,
+            "Bus and Phases": v["Bus"],
+            "kVA": v["kVA"],
+            "Number of Phases": v["number_of_phases"],
+        }
+        for name, v in analysis.transformer_overloads.items()
+    ]
+    xfmr_df = pd.DataFrame(
+        xfmr_rows,
+        columns=["Loading (p.u.)", "Name", "Bus and Phases", "kVA", "Number of Phases"],
+    ).sort_values(by=["Loading (p.u.)"]).reset_index(drop=True)
+    path = result_dir / "peak_transformer_overloads.csv"
+    xfmr_df.to_csv(path, header=True, index=False)
+    written.append(path)
+
+    # Line overloads
+    line_rows = [
+        {
+            "Loading (p.u.)": v["Loading (p.u.)"],
+            "Name": name,
+            "Bus1": v["Bus1"],
+            "Bus2": v["Bus2"],
+        }
+        for name, v in analysis.line_overloads.items()
+    ]
+    line_df = pd.DataFrame(
+        line_rows, columns=["Loading (p.u.)", "Name", "Bus1", "Bus2"]
+    ).sort_values(by=["Loading (p.u.)"]).reset_index(drop=True)
+    path = result_dir / "peak_line_overloads.csv"
+    line_df.to_csv(path, header=True, index=False)
+    written.append(path)
+
+    # Peak voltages (all energized buses, ascending)
+    pv_df = pd.DataFrame(
+        [{"OpenDSS Value (p.u.)": v, "Bus": b} for v, b in analysis.bus_voltages],
+        columns=["OpenDSS Value (p.u.)", "Bus"],
+    )
+    path = result_dir / "peak_voltages.csv"
+    pv_df.to_csv(path, header=True, index=False)
+    written.append(path)
+
+    # Summary
+    r = analysis.result
+    path = result_dir / "Summary_data.csv"
+    with open(path, "w", newline="") as fp:
+        fp.write(
+            "Total peak time real losses (kW),Total peak time circuit power (kW),"
+            "Percentage peak time real losses\n"
+        )
+        fp.write(f"{r.losses_kw},{r.total_power_kw},{r.pct_losses}\n")
+    written.append(path)
+
+    # De-energized nodes
+    path = result_dir / "de-energized_nodes.csv"
+    with open(path, "w", newline="") as fp:
+        fp.write("De-Energized Bus due to Open Switch (or Blown Fuse)\n")
+        for node in analysis.deenergized_buses:
+            fp.write(node + "\n")
+    written.append(path)
+
+    # Blown fuses
+    path = result_dir / "blown_fuses.csv"
+    with open(path, "w", newline="") as fp:
+        fp.write("Blown Fuse\n")
+        for fuse in analysis.blown_fuses:
+            fp.write(fuse + "\n")
+    written.append(path)
+
+    return written
 
 
 def write_html_report(run_dir: Path) -> Path:

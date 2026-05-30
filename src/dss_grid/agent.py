@@ -13,8 +13,9 @@ Pluggable backends (Phase 5):
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Literal
+from typing import Literal
 
 Provider = Literal["none", "anthropic", "openai-compatible"]
 
@@ -42,7 +43,7 @@ class ToolRegistry:
             for t in self._tools.values()
         ]
 
-    def call(self, name: str, **kwargs):  # noqa: ANN201
+    def call(self, name: str, **kwargs):
         return self._tools[name].fn(**kwargs)
 
 
