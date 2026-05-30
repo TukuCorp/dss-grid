@@ -60,6 +60,10 @@ outputs/
 .make_report.py
 .report_phase*.py
 
+# Throwaway exploration scripts
+.probe.py
+.xc.py
+
 # Secrets / env
 .env
 .env.*
