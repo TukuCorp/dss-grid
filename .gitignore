@@ -56,6 +56,10 @@ runs/
 outputs/
 *.log
 
+# Throwaway report-generation helpers (template token-fillers)
+.make_report.py
+.report_phase*.py
+
 # Secrets / env
 .env
 .env.*

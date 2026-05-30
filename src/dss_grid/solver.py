@@ -143,6 +143,44 @@ def analyze_snapshot(
     )
 
 
+def _analyze_one(args: tuple[Path, dict]) -> SnapshotAnalysis:
+    """Top-level worker for :func:`solve_all` (must be importable for spawn).
+
+    Each pool process owns its own OpenDSS singleton, which is why feeders are
+    farmed out to *processes* rather than threads.
+    """
+    master_file, kwargs = args
+    return analyze_snapshot(master_file, **kwargs)
+
+
+def solve_all(
+    feeders: list,
+    max_workers: int | None = None,
+    on_done=None,
+    **analyze_kwargs,
+) -> dict:
+    """Analyze many feeders in parallel, one OpenDSS process each.
+
+    ``feeders`` is a list of objects exposing a ``master_file`` attribute (e.g.
+    :class:`dss_grid.discover.FeederRef`). Returns ``{feeder: SnapshotAnalysis}``.
+    ``on_done(feeder)`` is invoked as each result lands (for progress bars).
+    """
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    results: dict = {}
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        futures = {
+            executor.submit(_analyze_one, (Path(f.master_file), analyze_kwargs)): f
+            for f in feeders
+        }
+        for future in as_completed(futures):
+            feeder = futures[future]
+            results[feeder] = future.result()
+            if on_done is not None:
+                on_done(feeder)
+    return results
+
+
 def solve_timeseries(master_file: Path, n_steps: int) -> list[SolveResult]:
     """Iterate the OpenDSS solution ``n_steps`` times."""
     raise NotImplementedError("Out of scope for v1 — see plans/ §8 (SMART-DS timeseries)")

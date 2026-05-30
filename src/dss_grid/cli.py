@@ -16,7 +16,72 @@ app = typer.Typer(
 @app.command()
 def discover(root: Path) -> None:
     """Walk ``root`` and list every discovered (station, feeder, master_file)."""
-    raise NotImplementedError("Phase 2")
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.discover import find_feeders
+
+    console = Console()
+    feeders = find_feeders(root)
+    if not feeders:
+        console.print(f"[yellow]No leaf feeders found under {root}[/yellow]")
+        return
+    table = Table(title=f"Feeders under {root}")
+    table.add_column("Station")
+    table.add_column("Feeder")
+    table.add_column("Master")
+    for f in feeders:
+        table.add_row(f.station, f.feeder, str(f.master_file))
+    console.print(table)
+    console.print(f"[green]{len(feeders)} feeder(s) discovered[/green]")
+
+
+@app.command()
+def batch(root: Path, output_dir: Path = Path("runs/batch"), workers: int = 0) -> None:
+    """Discover every feeder under ``root`` and solve them all in parallel."""
+    from rich.console import Console
+    from rich.progress import Progress
+    from rich.table import Table
+
+    from dss_grid.discover import find_feeders
+    from dss_grid.reporter import write_snapshot_csvs
+    from dss_grid.solver import solve_all
+
+    console = Console()
+    feeders = find_feeders(root)
+    if not feeders:
+        console.print(f"[yellow]No leaf feeders found under {root}[/yellow]")
+        return
+
+    with Progress(console=console) as progress:
+        task = progress.add_task("Solving feeders", total=len(feeders))
+        results = solve_all(
+            feeders,
+            max_workers=workers or None,
+            on_done=lambda _f: progress.advance(task),
+        )
+
+    table = Table(title=f"Batch results ({len(results)} feeders)")
+    table.add_column("Station")
+    table.add_column("Feeder")
+    table.add_column("Losses %", justify="right")
+    table.add_column("V-viol", justify="right")
+    table.add_column("Xfmr", justify="right")
+    table.add_column("Line", justify="right")
+    for f in feeders:
+        a = results[f]
+        write_snapshot_csvs(output_dir / f.station / f.feeder, a)
+        n_v = len(a.undervoltages) + len(a.overvoltages)
+        table.add_row(
+            f.station,
+            f.feeder,
+            f"{a.result.pct_losses:.2f}",
+            str(n_v),
+            str(len(a.transformer_overloads)),
+            str(len(a.line_overloads)),
+        )
+    console.print(table)
+    console.print(f"[green]Wrote per-feeder CSVs under {output_dir}[/green]")
 
 
 @app.command()

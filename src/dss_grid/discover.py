@@ -1,15 +1,21 @@
 """Walk a directory tree and index OpenDSS feeders.
 
-Discovers every ``Master.dss`` and infers a (station, feeder) hierarchy from
-parent/child relationships among masters (matches the partner's layout where
-``TuyHaStation3T/Master.dss`` redirects into ``475/Master.dss`` and
-``477/Master.dss``).
+Discovers every ``Master.dss`` and classifies each as a *leaf feeder* (a
+directory whose master is accompanied by load-bearing definitions) versus a
+*station rollup* (a master that only stitches child feeders together). This
+matches the partner's layout, where ``TuyHaStation3T/Master.dss`` is a station
+rollup and ``475/Master.dss`` / ``477/Master.dss`` are the leaf feeders, and it
+generalises to NREL SMART-DS trees.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+
+# A leaf feeder directory contains its own loads (or, for switch-only feeders
+# like the partner's 477, a reactor definition) alongside its Master.dss.
+_LEAF_MARKERS = {"loads.dss", "reactor.dss"}
 
 
 @dataclass(frozen=True)
@@ -19,10 +25,31 @@ class FeederRef:
     master_file: Path
 
 
+def _sibling_names_lower(directory: Path) -> set[str]:
+    return {p.name.lower() for p in directory.iterdir() if p.is_file()}
+
+
 def find_feeders(root: Path) -> list[FeederRef]:
     """Return every leaf feeder found under ``root``.
 
-    A "leaf" is a directory containing both ``Master.dss`` and ``Loads.dss``
-    (or ``Reactor.dss``, for switch-only feeders like the partner's 477).
+    A leaf is a directory containing ``Master.dss`` plus ``Loads.dss`` (or
+    ``Reactor.dss``). The station label is the leaf directory's parent name and
+    the feeder label is the leaf directory's own name. Results are sorted by
+    (station, feeder) for stable, reproducible ordering.
     """
-    raise NotImplementedError("Phase 2 — see plans/2026-05-25_dss-grid-replication.md")
+    root = Path(root)
+    refs: list[FeederRef] = []
+    for master in root.rglob("*.dss"):
+        if master.name.lower() != "master.dss":
+            continue
+        directory = master.parent
+        names = _sibling_names_lower(directory)
+        if names & _LEAF_MARKERS:
+            refs.append(
+                FeederRef(
+                    station=directory.parent.name,
+                    feeder=directory.name,
+                    master_file=master,
+                )
+            )
+    return sorted(refs, key=lambda r: (r.station, r.feeder))

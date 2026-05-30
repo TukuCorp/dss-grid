@@ -13,7 +13,10 @@ Built on a Python 3.12 venv (`.venv/`, git-ignored) — 3.14 lacks OpenDSS backe
 - [x] **Phase 1 — snapshot analysis** (commit pending). `checks.py`, `solver.py`,
       `reporter.write_snapshot_csvs`, `dss-grid solve` CLI. Reproduces partner 475/477
       CSVs to ≤1e-4. 9 tests pass, ruff clean. Report: `reports/2026-05-30-phase-1-snapshot.html`.
-- [ ] Phase 2 — discovery + multi-feeder orchestration
+- [x] **Phase 2 — discovery + multi-feeder orchestration** (commit pending).
+      `discover.find_feeders` (leaf-vs-station heuristic), `solver.solve_all` via
+      `ProcessPoolExecutor`, CLI `discover` + `batch` with Rich progress. 13 tests
+      pass, ruff clean. Report: `reports/2026-05-30-phase-2-discovery.html`.
 - [ ] Phase 3 — PV hosting-capacity sweep
 - [ ] Phase 4 — reporter (Plotly HTML + markdown)
 - [ ] Phase 5 — agent layer
