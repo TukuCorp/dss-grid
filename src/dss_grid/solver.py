@@ -36,6 +36,8 @@ class SnapshotAnalysis:
     # Sorted ascending list of (avg per-unit voltage, bus name) for energized buses.
     bus_voltages: list[tuple[float, str]] = field(default_factory=list)
     deenergized_buses: list[str] = field(default_factory=list)
+    # Bus electrical distance from the source (km), keyed by bus name.
+    bus_distances: dict[str, float] = field(default_factory=dict)
 
 
 def _load_dss() -> Any:
@@ -77,16 +79,20 @@ def solve_snapshot(master_file: Path, dss: Any | None = None) -> SolveResult:
     return SolveResult(converged, total_power_kw, losses_kw, pct_losses)
 
 
-def bus_pu_voltages(dss: Any) -> tuple[list[tuple[float, str]], list[str]]:
-    """Per-bus average per-unit voltage + de-energized buses.
+def bus_pu_voltages(
+    dss: Any,
+) -> tuple[list[tuple[float, str]], list[str], dict[str, float]]:
+    """Per-bus average per-unit voltage, de-energized buses, and distances.
 
     Port of ``ip_feeder.py:192-230``. For each bus the magnitude of every node's
     complex per-unit voltage is averaged over the energized nodes. A bus whose
     average is zero is treated as de-energized (open switch or blown fuse).
-    Returns the energized buses sorted ascending by voltage.
+    Returns ``(energized_sorted, deenergized, distances)`` where ``distances``
+    maps each energized bus to its electrical distance from the source.
     """
     energized: list[tuple[float, str]] = []
     deenergized: list[str] = []
+    distances: dict[str, float] = {}
     for name in dss.Circuit.AllBusNames():
         dss.Circuit.SetActiveBus(name)
         pus = dss.Bus.PuVoltage()
@@ -100,10 +106,11 @@ def bus_pu_voltages(dss: Any) -> tuple[list[tuple[float, str]], list[str]]:
         avg = 0.0 if count == 0 else total / count
         if avg > 0:
             energized.append((avg, name))
+            distances[name] = dss.Bus.Distance()
         else:
             deenergized.append(name)
     energized.sort()
-    return energized, deenergized
+    return energized, deenergized, distances
 
 
 def analyze_snapshot(
@@ -129,7 +136,7 @@ def analyze_snapshot(
     transformer_overloads, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
     line_overloads, _ = checks.check_line_overloads(dss, line_max_pu)
     blown_fuses = checks.check_blown_fuses(dss)
-    bus_voltages, deenergized = bus_pu_voltages(dss)
+    bus_voltages, deenergized, distances = bus_pu_voltages(dss)
     return SnapshotAnalysis(
         master_file=Path(master_file),
         result=result,
@@ -140,6 +147,7 @@ def analyze_snapshot(
         blown_fuses=blown_fuses,
         bus_voltages=bus_voltages,
         deenergized_buses=deenergized,
+        bus_distances=distances,
     )
 
 

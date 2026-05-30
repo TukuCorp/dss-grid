@@ -85,6 +85,22 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
     pv_df.to_csv(path, header=True, index=False)
     written.append(path)
 
+    # Distance-annotated voltages (dss-grid extension; feeds the report scatter)
+    bv_df = pd.DataFrame(
+        [
+            {
+                "Bus": b,
+                "Distance (km)": analysis.bus_distances.get(b, float("nan")),
+                "OpenDSS Value (p.u.)": v,
+            }
+            for v, b in analysis.bus_voltages
+        ],
+        columns=["Bus", "Distance (km)", "OpenDSS Value (p.u.)"],
+    )
+    path = result_dir / "bus_voltages.csv"
+    bv_df.to_csv(path, header=True, index=False)
+    written.append(path)
+
     # Summary
     r = analysis.result
     path = result_dir / "Summary_data.csv"
@@ -140,11 +156,286 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
     return path
 
 
+def _read_run_csvs(run_dir: Path) -> dict:
+    """Load whatever snapshot/HCA CSVs exist in ``run_dir`` into DataFrames."""
+    import pandas as pd
+
+    run_dir = Path(run_dir)
+    data: dict = {}
+    for key, fname in {
+        "peak_voltages": "peak_voltages.csv",
+        "bus_voltages": "bus_voltages.csv",
+        "under": "peak_under_voltages.csv",
+        "over": "peak_over_voltages.csv",
+        "xfmr": "peak_transformer_overloads.csv",
+        "line": "peak_line_overloads.csv",
+        "summary": "Summary_data.csv",
+        "hca": "hosting_capacity.csv",
+    }.items():
+        path = run_dir / fname
+        if path.exists():
+            try:
+                data[key] = pd.read_csv(path)
+            except pd.errors.EmptyDataError:
+                data[key] = pd.DataFrame()
+    return data
+
+
 def write_html_report(run_dir: Path) -> Path:
-    """Render a Plotly HTML dashboard and return its path."""
-    raise NotImplementedError("Phase 4 — Plotly HTML report")
+    """Render a self-contained Plotly HTML dashboard for a completed run.
+
+    Reads the CSVs produced by ``dss-grid solve`` / ``dss-grid hca`` and renders:
+    a bus p.u.-voltage histogram, a percentile curve, a distance-vs-voltage
+    scatter, and (when present) the hosting-capacity violations-vs-penetration
+    curve. Returns the path to ``report.html``.
+    """
+    import numpy as np
+    import plotly.graph_objects as go
+    from plotly.io import to_html
+
+    run_dir = Path(run_dir)
+    data = _read_run_csvs(run_dir)
+    figures: list[str] = []
+    include_js: str | bool = "cdn"
+
+    pv = data.get("peak_voltages")
+    if pv is not None and len(pv):
+        vals = pv["OpenDSS Value (p.u.)"].to_numpy()
+        hist = go.Figure(go.Histogram(x=vals, nbinsx=50, marker_color="#2a6fdb"))
+        hist.update_layout(
+            title="Bus p.u. voltage distribution",
+            xaxis_title="p.u. voltage",
+            yaxis_title="bus count",
+            template="plotly_white",
+        )
+        figures.append(to_html(hist, full_html=False, include_plotlyjs=include_js))
+        include_js = False
+
+        pct = np.percentile(vals, np.arange(0, 100))
+        pfig = go.Figure(go.Bar(x=list(range(100)), y=pct, marker_color="#2ca02c"))
+        pfig.update_layout(
+            title="Bus voltage percentiles",
+            xaxis_title="percentile",
+            yaxis_title="p.u. voltage",
+            template="plotly_white",
+        )
+        figures.append(to_html(pfig, full_html=False, include_plotlyjs=False))
+
+    bv = data.get("bus_voltages")
+    if bv is not None and len(bv) and "Distance (km)" in bv.columns:
+        sc = go.Figure(
+            go.Scatter(
+                x=bv["Distance (km)"],
+                y=bv["OpenDSS Value (p.u.)"],
+                mode="markers",
+                marker={"color": bv["OpenDSS Value (p.u.)"], "colorscale": "RdYlGn", "size": 9},
+                text=bv["Bus"],
+            )
+        )
+        sc.add_hline(y=0.95, line_dash="dash", line_color="red")
+        sc.update_layout(
+            title="Voltage vs distance from source",
+            xaxis_title="distance (km)",
+            yaxis_title="p.u. voltage",
+            template="plotly_white",
+        )
+        figures.append(to_html(sc, full_html=False, include_plotlyjs=False))
+
+    hca = data.get("hca")
+    if hca is not None and len(hca):
+        hfig = go.Figure()
+        for col, color in (
+            ("Overvoltages", "#d62728"),
+            ("Undervoltages", "#1f77b4"),
+            ("Transformer overloads", "#ff7f0e"),
+            ("Line overloads", "#9467bd"),
+        ):
+            if col in hca.columns:
+                hfig.add_trace(
+                    go.Scatter(
+                        x=hca["PV penetration (%)"],
+                        y=hca[col],
+                        mode="lines+markers",
+                        name=col,
+                        line={"color": color},
+                    )
+                )
+        hfig.update_layout(
+            title="Hosting capacity: violations vs PV penetration",
+            xaxis_title="PV penetration (%)",
+            yaxis_title="violation count",
+            template="plotly_white",
+        )
+        figures.append(to_html(hfig, full_html=False, include_plotlyjs=False))
+
+    body = "\n".join(f'<div class="fig">{f}</div>' for f in figures) or (
+        '<p class="empty">No plottable CSVs found in this run directory.</p>'
+    )
+    page = (
+        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        f"<title>dss-grid report :: {run_dir.name}</title>"
+        "<style>body{font-family:Segoe UI,Helvetica,Arial,sans-serif;margin:0;"
+        "background:#f4f6f8;color:#1b2733}h1{padding:24px 28px;margin:0;"
+        "background:#11314f;color:#fff}.wrap{max-width:1100px;margin:0 auto;padding:24px}"
+        ".fig{background:#fff;border:1px solid #dde3e8;border-radius:12px;margin:18px 0;"
+        "padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.05)}.empty{padding:40px;text-align:center}"
+        "</style></head><body>"
+        f"<h1>dss-grid run report &mdash; {run_dir.name}</h1>"
+        f"<div class='wrap'>{body}</div></body></html>"
+    )
+    out = run_dir / "report.html"
+    out.write_text(page, encoding="utf-8")
+    return out
 
 
 def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
-    """Render a markdown summary. If ``use_llm`` is True, prose is LLM-generated."""
-    raise NotImplementedError("Phase 4 — markdown report")
+    """Render a markdown summary of a completed run.
+
+    Values are filled from the run CSVs via a Jinja2 template. When ``use_llm``
+    is True the narrative paragraph is generated by the configured LLM provider
+    (see :mod:`dss_grid.agent`); otherwise a deterministic summary is used.
+    """
+    from jinja2 import Template
+
+    run_dir = Path(run_dir)
+    data = _read_run_csvs(run_dir)
+
+    summary = data.get("summary")
+    losses = power = pct = None
+    if summary is not None and len(summary):
+        row = summary.iloc[0]
+        losses = float(row.get("Total peak time real losses (kW)", float("nan")))
+        power = float(row.get("Total peak time circuit power (kW)", float("nan")))
+        pct = float(row.get("Percentage peak time real losses", float("nan")))
+
+    n_under = len(data.get("under", [])) if data.get("under") is not None else 0
+    n_over = len(data.get("over", [])) if data.get("over") is not None else 0
+    n_xfmr = len(data.get("xfmr", [])) if data.get("xfmr") is not None else 0
+    n_line = len(data.get("line", [])) if data.get("line") is not None else 0
+
+    pv = data.get("peak_voltages")
+    min_v = float(pv["OpenDSS Value (p.u.)"].min()) if pv is not None and len(pv) else None
+    max_v = float(pv["OpenDSS Value (p.u.)"].max()) if pv is not None and len(pv) else None
+
+    hca = data.get("hca")
+    hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
+    hosting = None
+    if hca_rows:
+        clean = [r["PV penetration (%)"] for r in hca_rows if r.get("Total violations", 1) == 0]
+        hosting = max(clean) if clean else 0.0
+
+    narrative = _narrative(
+        n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, use_llm=use_llm
+    )
+
+    # Precompute the variable-shape rows in Python to keep the template readable.
+    power_lines = ""
+    if power is not None:
+        power_lines = (
+            f"| Total circuit power | {power:.1f} kW |\n"
+            f"| Real losses | {losses:.1f} kW ({pct:.2f}%) |\n"
+        )
+    voltage_line = ""
+    if min_v is not None:
+        voltage_line = f"| Min / max bus voltage | {min_v:.3f} / {max_v:.3f} p.u. |\n"
+
+    hca_block = ""
+    if hca_rows:
+        rows = "".join(
+            "| {p:g} | {ov} | {uv} | {x} | {ln} | {mn:.3f} | {mx:.3f} |\n".format(
+                p=r["PV penetration (%)"],
+                ov=r["Overvoltages"],
+                uv=r["Undervoltages"],
+                x=r["Transformer overloads"],
+                ln=r["Line overloads"],
+                mn=r["Min p.u. voltage"],
+                mx=r["Max p.u. voltage"],
+            )
+            for r in hca_rows
+        )
+        hca_block = (
+            "## Hosting-capacity sweep\n\n"
+            "| PV % | Over-V | Under-V | Xfmr | Line | min p.u. | max p.u. |\n"
+            "|---:|---:|---:|---:|---:|---:|---:|\n"
+            f"{rows}\n"
+            f"**Hosting capacity: {hosting:g}%** (highest violation-free penetration).\n\n"
+        )
+
+    template = Template(
+        "# dss-grid run report — {{ run }}\n\n"
+        "## Snapshot summary\n\n"
+        "| Metric | Value |\n"
+        "|---|---|\n"
+        "{{ power_lines }}"
+        "| Undervoltage buses | {{ n_under }} |\n"
+        "| Overvoltage buses | {{ n_over }} |\n"
+        "| Transformer overloads | {{ n_xfmr }} |\n"
+        "| Line overloads | {{ n_line }} |\n"
+        "{{ voltage_line }}\n"
+        "{{ hca_block }}"
+        "## Interpretation\n\n"
+        "{{ narrative }}\n"
+    )
+    md = template.render(
+        run=run_dir.name,
+        power_lines=power_lines,
+        n_under=n_under,
+        n_over=n_over,
+        n_xfmr=n_xfmr,
+        n_line=n_line,
+        voltage_line=voltage_line,
+        hca_block=hca_block,
+        narrative=narrative,
+    )
+    out = run_dir / "REPORT.md"
+    out.write_text(md, encoding="utf-8")
+    return out
+
+
+def _narrative(
+    n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, *, use_llm: bool
+) -> str:
+    """Deterministic prose summary (LLM-backed prose lands in Phase 5)."""
+    if use_llm:
+        try:
+            from dss_grid.agent import narrate_run
+
+            return narrate_run(
+                n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting
+            )
+        except Exception:
+            pass  # fall back to deterministic prose
+
+    total = n_under + n_over + n_xfmr + n_line
+    if total == 0:
+        head = "The feeder meets all voltage and thermal limits at the analysed operating point."
+    else:
+        parts = []
+        if n_under:
+            parts.append(f"{n_under} undervoltage bus(es)")
+        if n_over:
+            parts.append(f"{n_over} overvoltage bus(es)")
+        if n_xfmr:
+            parts.append(f"{n_xfmr} overloaded transformer(s)")
+        if n_line:
+            parts.append(f"{n_line} overloaded line(s)")
+        head = (
+            "The feeder violates limits at the analysed operating point: "
+            + ", ".join(parts)
+            + "."
+        )
+    if min_v is not None:
+        head += f" Bus voltages span {min_v:.3f} to {max_v:.3f} p.u."
+    if hosting is not None:
+        if hosting > 0:
+            head += (
+                f" PV can be added up to {hosting:g}% penetration before any limit is breached "
+                "(hosting capacity)."
+            )
+        else:
+            head += (
+                " Because limits are already breached at the base case, the PV hosting capacity "
+                "is 0% — upstream reinforcement is required before new PV can be hosted."
+            )
+    return head

@@ -119,7 +119,7 @@ def sweep(
         under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
         xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
         line, _ = checks.check_line_overloads(dss, line_max_pu)
-        bus_v, _ = bus_pu_voltages(dss)
+        bus_v, _, _ = bus_pu_voltages(dss)
         min_v = bus_v[0][0] if bus_v else 0.0
         max_v = bus_v[-1][0] if bus_v else 0.0
         samples.append(

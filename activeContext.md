@@ -22,7 +22,11 @@ Built on a Python 3.12 venv (`.venv/`, git-ignored) — 3.14 lacks OpenDSS backe
       `dss-grid hca` CLI. 475 → HC 0% (already violating); 477 → HC 100% (PV offloads xfmr
       then reverse-flow onset). 19 tests pass, ruff clean.
       Report: `reports/2026-05-30-phase-3-hosting-capacity.html`.
-- [ ] Phase 4 — reporter (Plotly HTML + markdown)
+- [x] **Phase 4 — reporter** (commit pending). `write_html_report` (Plotly: voltage
+      histogram, percentiles, NEW distance-vs-voltage scatter, HC curve),
+      `write_markdown_report` (Jinja2 + deterministic narrative), `dss-grid report` CLI,
+      new `bus_voltages.csv` (distance-annotated). 23 tests pass, ruff clean.
+      Report: `reports/2026-05-30-phase-4-reporter.html`.
 - [ ] Phase 5 — agent layer
 - [ ] Phase 6 — pandapower cross-check
 - [ ] Phase 7 — polish (CI, mypy, IEEE 13-bus)
