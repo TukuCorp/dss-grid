@@ -115,6 +115,31 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
     return written
 
 
+def write_hca_csv(result_dir: Path, samples: list) -> Path:
+    """Write a hosting-capacity sweep table to ``hosting_capacity.csv``."""
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {
+            "PV penetration (%)": s.penetration_pct,
+            "Overvoltages": s.n_overvoltages,
+            "Undervoltages": s.n_undervoltages,
+            "Transformer overloads": s.n_xfmr_overloads,
+            "Line overloads": s.n_line_overloads,
+            "Total violations": s.total_violations,
+            "Min p.u. voltage": s.min_pu_voltage,
+            "Max p.u. voltage": s.max_pu_voltage,
+            "Converged": s.converged,
+        }
+        for s in samples
+    ]
+    path = result_dir / "hosting_capacity.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
 def write_html_report(run_dir: Path) -> Path:
     """Render a Plotly HTML dashboard and return its path."""
     raise NotImplementedError("Phase 4 — Plotly HTML report")

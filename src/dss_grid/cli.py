@@ -122,7 +122,46 @@ def hca(
     output_dir: Path = Path("runs/hca"),
 ) -> None:
     """PV hosting-capacity sweep."""
-    raise NotImplementedError("Phase 3")
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.hosting_capacity import hosting_capacity
+    from dss_grid.hosting_capacity import sweep as run_sweep
+    from dss_grid.reporter import write_hca_csv
+
+    console = Console()
+    penetrations = [float(x) for x in sweep.split(",") if x.strip()]
+    samples = run_sweep(master_file, penetrations)
+    csv_path = write_hca_csv(output_dir, samples)
+    hc = hosting_capacity(samples)
+
+    table = Table(title=f"Hosting-capacity sweep: {master_file}")
+    table.add_column("PV %", justify="right")
+    table.add_column("Over-V", justify="right")
+    table.add_column("Under-V", justify="right")
+    table.add_column("Xfmr", justify="right")
+    table.add_column("Line", justify="right")
+    table.add_column("min p.u.", justify="right")
+    table.add_column("max p.u.", justify="right")
+    for s in samples:
+        table.add_row(
+            f"{s.penetration_pct:g}",
+            str(s.n_overvoltages),
+            str(s.n_undervoltages),
+            str(s.n_xfmr_overloads),
+            str(s.n_line_overloads),
+            f"{s.min_pu_voltage:.3f}",
+            f"{s.max_pu_voltage:.3f}",
+        )
+    console.print(table)
+    if hc > 0:
+        console.print(f"[green]Hosting capacity: {hc:g}% (highest violation-free level)[/green]")
+    else:
+        console.print(
+            "[yellow]Hosting capacity: 0% — the feeder already violates at base case "
+            "(see existing transformer/line/voltage limits)[/yellow]"
+        )
+    console.print(f"[green]Wrote {csv_path}[/green]")
 
 
 @app.command()

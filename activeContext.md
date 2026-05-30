@@ -17,7 +17,11 @@ Built on a Python 3.12 venv (`.venv/`, git-ignored) — 3.14 lacks OpenDSS backe
       `discover.find_feeders` (leaf-vs-station heuristic), `solver.solve_all` via
       `ProcessPoolExecutor`, CLI `discover` + `batch` with Rich progress. 13 tests
       pass, ruff clean. Report: `reports/2026-05-30-phase-2-discovery.html`.
-- [ ] Phase 3 — PV hosting-capacity sweep
+- [x] **Phase 3 — PV hosting-capacity sweep** (commit pending). `hosting_capacity.sweep`
+      (scale existing PV or synthesize per load bus), `hosting_capacity()`, `write_hca_csv`,
+      `dss-grid hca` CLI. 475 → HC 0% (already violating); 477 → HC 100% (PV offloads xfmr
+      then reverse-flow onset). 19 tests pass, ruff clean.
+      Report: `reports/2026-05-30-phase-3-hosting-capacity.html`.
 - [ ] Phase 4 — reporter (Plotly HTML + markdown)
 - [ ] Phase 5 — agent layer
 - [ ] Phase 6 — pandapower cross-check
