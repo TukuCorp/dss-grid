@@ -338,6 +338,10 @@ def _fig_crosscheck(xc: pd.DataFrame) -> go.Figure:
         xaxis_title="OpenDSS p.u.",
         yaxis_title="pandapower p.u.",
         template="plotly_white",
+        # Points trend bottom-left -> top-right, so park the legend in the empty
+        # top-left corner — keeps it clear of the colorbar on the right.
+        legend={"x": 0.02, "y": 0.98, "xanchor": "left", "yanchor": "top",
+                "bgcolor": "rgba(255,255,255,0.6)"},
     )
     return fig
 

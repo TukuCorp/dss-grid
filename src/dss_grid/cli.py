@@ -228,6 +228,24 @@ def report(run_dir: Path, llm: bool = False) -> None:
 
 
 @app.command()
+def charts(
+    run_dir: Path,
+    output_dir: Path = Path("present/assets/charts"),
+) -> None:
+    """Render a run's headline figures as slide-ready PNGs (for presentations)."""
+    from rich.console import Console
+
+    from dss_grid.reporter import write_chart_pngs
+
+    console = Console()
+    pngs = write_chart_pngs(run_dir, output_dir)
+    for p in pngs:
+        console.print(f"[green]Wrote {p}[/green]")
+    if not pngs:
+        console.print("[yellow]No plottable CSVs found in this run directory.[/yellow]")
+
+
+@app.command()
 def agent(
     goal: str,
     root: Path = typer.Option(None, help="Model root dir (required for provider 'none')"),
