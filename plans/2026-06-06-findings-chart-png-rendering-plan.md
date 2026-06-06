@@ -1,7 +1,7 @@
 ---
 title: "dss-grid Findings: Static Chart PNG Rendering (GAP-01)"
 date: "2026-06-06"
-status: "draft"
+status: "complete"
 request: "Build the colleague-shareable dss-grid findings presentation — plan 1 of 2, covering GAP-01 (render slide-ready chart PNGs from dss-grid results) plus the GAP-06 export toolchain and GAP-07 canonical run directory."
 plan_type: "multi-phase"
 research_inputs:

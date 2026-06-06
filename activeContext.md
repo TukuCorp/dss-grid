@@ -1,6 +1,28 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-05-30
+**Last updated:** 2026-06-06
+
+## Plan 1 — presentation chart PNGs (2026-06-06) ✅ complete
+
+Implemented `plans/2026-06-06-findings-chart-png-rendering-plan.md` (GAP-01) to
+unblock the colleague-facing PowerPoint deck. One commit + HTML report per phase,
+all pushed to `main`.
+
+- [x] **Phase 1 — toolchain** (`442b5ad`). Added `kaleido` to the `report` extra;
+      verified headless `write_image` on the 3.12 venv (plotly 6.7.0); pinned
+      canonical run dirs (`p4_475`, `p6_475`); created `present/assets/charts/`.
+- [x] **Phase 2 — figure builders** (`75d173d`). Refactored the 4 inline Plotly
+      figures in `write_html_report` into shared `_fig_*` builders; added
+      `_fig_violation_summary` (#5) + `_fig_crosscheck` (#6); added
+      `write_chart_pngs`. HTML output verified identical modulo Plotly div UUIDs.
+- [x] **Phase 3 — charts CLI** (`2a62337`). Added `dss-grid charts` command +
+      `tests/test_phase8_charts.py` (3 cases); rendered the 6 slide-ready PNGs into
+      `present/assets/charts/`. ruff + mypy clean, 40 tests pass.
+
+Next: deck assembly is `plans/2026-06-06-findings-deck-assembly-plan.md` (GAP-02),
+gated on the audience/length + DPPA-framing decisions (its Grill Me Q-001/Q-002).
+
+---
 
 ## Current scope (this session)
 

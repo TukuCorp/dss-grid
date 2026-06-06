@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final Report :: dss-grid Slide-Ready Chart Rendering</title>
+  <meta name="color-scheme" content="dark light">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) return;
+      mermaid.initialize({
+        startOnLoad: false, theme: 'base', securityLevel: 'loose',
+        themeVariables: {
+          primaryColor: '#f3ead9', primaryTextColor: '#1f1912', primaryBorderColor: '#9d6b37',
+          lineColor: '#3b6f76', secondaryColor: '#efe4d0', tertiaryColor: '#ffffff',
+          background: '#fbf7f1', mainBkg: '#fbf7f1', nodeBorder: '#9d6b37',
+          clusterBkg: '#f7efdf', clusterBorder: '#3b6f76', edgeLabelBackground: '#fbf7f1'
+        }
+      });
+      await mermaid.run({ nodes: blocks });
+    }
+    const run = () => initMermaid().catch((e) => console.error('Mermaid render failed', e));
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+  </script>
+  <style>
+    :root {
+      --paper: #fbf7f1; --paper-strong: #fffdf9; --ink: #1f1912; --ink-soft: #5f564c;
+      --line: #dccdb6; --line-strong: #bfa37d; --accent: #9d6b37; --accent-soft: #efe4d0;
+      --accent-2: #3b6f76; --shadow: 0 18px 40px rgba(49, 33, 16, 0.08);
+      --radius-lg: 24px; --radius-md: 18px; --radius-sm: 12px; --page-width: 1040px;
+      --display-font: Georgia, "Times New Roman", serif;
+      --body-font: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --mono-font: "Cascadia Code", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; overflow-x: hidden; color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(157,107,55,0.09), transparent 26%),
+        radial-gradient(circle at 88% 10%, rgba(59,111,118,0.08), transparent 22%),
+        linear-gradient(180deg, #f7f1e7 0%, #fbf7f1 28%, #f6efe5 100%);
+      font-family: var(--body-font); line-height: 1.65; letter-spacing: 0.01em;
+    }
+    a { color: var(--accent-2); }
+    code, pre, .technical, .meta-chip, .section-index, .eyebrow, .stat-label, .stat-value, .mermaid { font-family: var(--mono-font); }
+    .page-shell { width: min(var(--page-width), calc(100vw - 32px)); margin: 0 auto; padding: 28px 0 56px; }
+    .hero { padding: 34px; border: 1px solid rgba(159,123,79,0.28); border-radius: 30px;
+      background: linear-gradient(135deg, rgba(157,107,55,0.1), transparent 34%), linear-gradient(180deg, rgba(255,255,255,0.58), rgba(255,255,255,0.86)), var(--paper-strong);
+      box-shadow: var(--shadow); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr); gap: 24px; align-items: end; }
+    .eyebrow { margin: 0 0 12px; color: var(--accent); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; }
+    .title { margin: 0; max-width: 13ch; font-family: var(--display-font); font-size: clamp(2.6rem, 5vw, 4.4rem); line-height: 0.95; letter-spacing: -0.04em; text-wrap: balance; }
+    .lede { margin: 18px 0 0; max-width: 60ch; color: var(--ink-soft); font-size: 1rem; }
+    .takeaway { margin-top: 22px; padding: 18px 20px; border-left: 4px solid var(--accent-2); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: rgba(59,111,118,0.08); color: #20373a; font-size: 1.02rem; }
+    .meta-grid { display: grid; gap: 12px; }
+    .meta-card, .section, .subcard, .empty-state { border: 1px solid rgba(95,72,46,0.12); background: rgba(255,253,249,0.88); box-shadow: var(--shadow); }
+    .meta-card { padding: 16px 18px; border-radius: var(--radius-md); }
+    .meta-label { color: var(--ink-soft); font-size: 0.76rem; letter-spacing: 0.14em; text-transform: uppercase; }
+    .meta-chip { margin-top: 8px; color: var(--accent); font-size: 1rem; font-weight: 700; word-break: break-word; }
+    .section { margin-top: 22px; padding: 24px; border-radius: var(--radius-lg); break-inside: avoid; page-break-inside: avoid; }
+    .section-header { display: flex; justify-content: space-between; gap: 12px 18px; align-items: end; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .section-index { color: var(--accent); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+    .section-title { margin: 0; font-family: var(--display-font); font-size: clamp(1.45rem, 2vw, 2rem); line-height: 1.05; }
+    .summary-grid, .dual-grid, .phase-grid, .stat-grid, .appendix-grid { display: grid; gap: 16px; }
+    .summary-grid, .dual-grid, .phase-grid, .appendix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .subcard { padding: 18px; border-radius: var(--radius-md); break-inside: avoid; page-break-inside: avoid; }
+    .subcard h3, .subcard h4 { margin: 0 0 10px; font-size: 1rem; line-height: 1.2; }
+    .subcard p:first-child, .subcard ul:first-child, .subcard ol:first-child { margin-top: 0; }
+    .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+    .stat { padding: 14px 16px; border: 1px solid rgba(59,111,118,0.16); border-radius: var(--radius-sm); background: rgba(59,111,118,0.06); break-inside: avoid; page-break-inside: avoid; }
+    .stat-label { color: var(--ink-soft); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; }
+    .stat-value { margin-top: 8px; color: var(--accent-2); font-size: 1.18rem; font-weight: 700; }
+    .narrative, .chart-frame, .technical-frame, .diagram-frame, .viz-frame { padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-md); background: rgba(255,255,255,0.54); break-inside: avoid; page-break-inside: avoid; }
+    .diagram-frame { overflow-x: auto; overflow-y: auto; overscroll-behavior-x: contain; overscroll-behavior-y: contain; max-height: min(70vh, 720px); }
+    .chart-frame, .viz-frame { overflow: hidden; }
+    .mermaid { width: 100%; max-width: 100%; min-width: 0; color: var(--ink); }
+    .mermaid svg { display: block; width: auto !important; min-width: 100%; max-width: none !important; height: auto !important; }
+    .chart-frame canvas, .viz-frame canvas, canvas.report-chart { display: block; width: 100% !important; max-width: 100%; height: 300px !important; min-height: 300px; max-height: 300px; }
+    .technical-frame table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .technical-frame th, .technical-frame td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+    .technical-frame th { color: var(--accent); font-size: 0.76rem; letter-spacing: 0.1em; text-transform: uppercase; }
+    .viz-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+    .empty-state { padding: 20px; border-radius: var(--radius-md); text-align: center; color: var(--ink-soft); }
+    .empty-state strong { display: block; margin-bottom: 6px; color: var(--accent); font-size: 0.84rem; letter-spacing: 0.12em; text-transform: uppercase; }
+    ul, ol { margin: 0; padding-left: 20px; } li { margin-bottom: 8px; } p:last-child, li:last-child { margin-bottom: 0; }
+    code.inline { background: rgba(157,107,55,0.1); padding: 1px 6px; border-radius: 6px; color: #6f4a22; font-family: var(--mono-font); }
+    .pill { display: inline-block; padding: 4px 10px; border: 1px solid rgba(59,111,118,0.3); border-radius: 999px; background: rgba(59,111,118,0.07); color: #20373a; font-size: 0.76rem; margin: 2px 4px 2px 0; font-family: var(--mono-font); }
+    .footer-note { margin-top: 18px; color: rgba(95,86,76,0.74); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; text-align: right; }
+    @media (max-width: 920px) { .hero-grid, .summary-grid, .dual-grid, .phase-grid, .stat-grid, .appendix-grid, .viz-grid { grid-template-columns: 1fr; } .title { max-width: none; } }
+    @media print {
+      :root { --paper: #fff; --paper-strong: #fff; --ink: #111; --ink-soft: #444; --line: #d6d1c8; }
+      @page { size: A4; margin: 14mm; }
+      body { background: #fff; }
+      .page-shell { width: 100%; max-width: none; padding: 0; }
+      .hero, .meta-card, .section, .subcard, .narrative, .chart-frame, .technical-frame, .diagram-frame, .viz-frame, .empty-state, .stat { background: #fff; box-shadow: none; }
+      .hero, .section { margin-top: 0; margin-bottom: 10mm; }
+      .diagram-frame { overflow: visible; max-height: none; }
+      .section-header, .takeaway { break-after: avoid; page-break-after: avoid; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <!-- 1 -->
+    <section class="hero" id="title-hero">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">Final Report / Plan 1 Synthesis</p>
+          <h1 class="title">Slide-Ready Charts for the dss-grid Findings Deck</h1>
+          <p class="lede">
+            A client-shareable synthesis of a three-phase effort that turns dss-grid's hosting-capacity
+            findings into static chart images a PowerPoint deck can embed — the first half of the work needed
+            to brief colleagues on the Tuy Ha 22&nbsp;kV study.
+          </p>
+          <div class="takeaway">Six publication-quality chart PNGs now exist on disk, generated by a new
+            <code class="inline">dss-grid charts</code> command that reuses the same figures as the HTML reports — proven identical, fully tested, and committed.</div>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card"><div class="meta-label">Project</div><div class="meta-chip">dss-grid</div></div>
+          <div class="meta-card"><div class="meta-label">Repository</div><div class="meta-chip">tah-allotrope/dss-grid</div></div>
+          <div class="meta-card"><div class="meta-label">Date</div><div class="meta-chip">2026-06-06</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section class="section" id="executive-summary">
+      <div class="section-header"><div><div class="section-index">01 / Executive Summary</div><h2 class="section-title">Executive Summary</h2></div></div>
+      <div class="narrative">
+        <p><strong>The goal was to unblock a colleague-facing PowerPoint deck.</strong> A gap analysis found that
+        dss-grid had rich, validated findings but <em>no slide-ready chart images</em> — every figure lived as an
+        interactive Plotly chart inside an HTML page, which PowerPoint cannot embed. This plan (the first of two on
+        the critical path) closes that gap.</p>
+        <p>In three phases we stood up a static-image toolchain (<code class="inline">kaleido</code>), refactored the
+        four existing report figures into reusable builders and added two new ones, and exposed them through a new
+        <code class="inline">dss-grid charts</code> command. The result: <strong>six high-resolution chart PNGs</strong>
+        (16:9, 3200&times;1800) now sit in <code class="inline">present/assets/charts/</code>, ready to drop into slides.
+        The HTML dashboard was proven byte-identical after the refactor, the suite grew to 40 passing tests, and each
+        phase shipped as its own commit with an end-of-phase report.</p>
+      </div>
+      <div class="stat-grid">
+        <div class="stat"><div class="stat-label">Chart PNGs delivered</div><div class="stat-value">6 / 6</div></div>
+        <div class="stat"><div class="stat-label">Tests passing</div><div class="stat-value">40 (+3)</div></div>
+        <div class="stat"><div class="stat-label">Quality gates</div><div class="stat-value">ruff + mypy clean</div></div>
+        <div class="stat"><div class="stat-label">Phases shipped</div><div class="stat-value">3 / 3 committed</div></div>
+        <div class="stat"><div class="stat-label">Render resolution</div><div class="stat-value">3200 &times; 1800</div></div>
+        <div class="stat"><div class="stat-label">HTML regression</div><div class="stat-value">0 (UUIDs only)</div></div>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section class="section" id="background-objective">
+      <div class="section-header"><div><div class="section-index">02 / Background &amp; Objective</div><h2 class="section-title">Background &amp; Objective</h2></div></div>
+      <div class="narrative">
+        <p>dss-grid is a feature-complete, open-source re-implementation of the UDICO 22&nbsp;kV hosting-capacity
+        study for the Tuy Ha substation (KCN Nhon Trach, Vietnam). Its findings are persuasive — feeder 475 is already
+        overloaded at base case, while feeder 477 can host substantial PV — and they have been validated against an
+        independent power-flow engine. The natural next step is to brief colleagues with a presentation built on the
+        firm's existing Allotrope template.</p>
+        <p>A gap analysis (<code class="inline">reports/2026-06-06-findings-presentation-gap-analysis.md</code>) identified
+        the single hard blocker: <strong>the deck needs static chart images, and none existed.</strong> All dss-grid
+        charts were interactive Plotly figures embedded in HTML — unusable in a <code class="inline">.pptx</code>. This
+        plan's objective was narrow and concrete: produce slide-ready PNGs of the headline findings, reproducibly, from
+        the existing analysis outputs.</p>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="section" id="inputs-scope">
+      <div class="section-header"><div><div class="section-index">03 / Inputs &amp; Scope</div><h2 class="section-title">Inputs &amp; Scope</h2></div></div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>In scope / inputs</h3>
+          <ul>
+            <li>Plan <code class="inline">plans/2026-06-06-findings-chart-png-rendering-plan.md</code> (GAP-01).</li>
+            <li>Existing Plotly figures in <code class="inline">reporter.write_html_report</code>.</li>
+            <li>Canonical analysis outputs: <code class="inline">runs/p4_475/</code> (snapshot + HC sweep) and <code class="inline">runs/p6_475/crosscheck.csv</code>.</li>
+            <li>The Typer CLI and existing test fixtures as patterns to mirror.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Out of scope</h3>
+          <ul>
+            <li>The deck itself — slide map, narrative, branding, assembly (Plan 2 / GAP-02).</li>
+            <li>Any new power-flow analysis or re-solving of feeders.</li>
+            <li>Re-running feeder 477 for full parity (deferred, GAP-08).</li>
+            <li>Wiring the two new charts into the HTML dashboard (kept frozen by design).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section class="section" id="assumptions-constraints">
+      <div class="section-header"><div><div class="section-index">04 / Assumptions &amp; Constraints</div><h2 class="section-title">Assumptions &amp; Constraints</h2></div></div>
+      <div class="technical-frame">
+        <table>
+          <thead><tr><th>Item</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Six headline charts</td><td>voltage histogram, voltage percentiles, distance-vs-voltage scatter, hosting-capacity curve, baseline-violation summary (new), OpenDSS-vs-pandapower cross-check (new)</td></tr>
+            <tr><td>Canonical data</td><td><code class="inline">runs/p4_475/</code> is the most complete single run; the cross-check sources <code class="inline">runs/p6_475/</code></td></tr>
+            <tr><td>Backend decision</td><td>kaleido — reuses the existing figures verbatim for guaranteed parity with the HTML; matplotlib retained only as a fallback</td></tr>
+            <tr><td>Environment</td><td>Windows, Python 3.12 venv (OpenDSS backend wheels do not cover 3.14); rendering must be headless</td></tr>
+            <tr><td>Quality bar</td><td>ruff + mypy clean, all tests green — non-negotiable repo standard</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section class="section" id="methodology">
+      <div class="section-header"><div><div class="section-index">05 / Methodology</div><h2 class="section-title">Methodology</h2></div></div>
+      <div class="narrative">
+        <p>The work followed the plan's three phases, each gated by verifiable exit criteria and shipped as an
+        isolated commit plus an end-of-phase HTML report. Two methodological choices shaped the outcome:</p>
+        <ul>
+          <li><strong>One source of truth for every chart.</strong> Rather than duplicate figure code for the PNG path,
+          the four inline Plotly figures were extracted into shared builder functions that both the HTML dashboard and
+          the PNG exporter call. The HTML and the slides therefore can never visually drift.</li>
+          <li><strong>Prove the refactor, don't trust it.</strong> A pre-refactor snapshot of the report HTML was
+          captured and diffed against the post-refactor output. Because Plotly assigns a random element id per render,
+          equality was checked after normalizing those UUIDs — the only differences found.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section class="section" id="phase-analysis">
+      <div class="section-header"><div><div class="section-index">06 / Phase-by-Phase Analysis</div><h2 class="section-title">Phase-by-Phase Analysis</h2></div></div>
+      <div class="diagram-frame">
+        <div class="mermaid">
+flowchart LR
+  P1[Phase 1 — Toolchain<br/>kaleido + canonical data] --> P2[Phase 2 — Builders<br/>shared _fig_* + write_chart_pngs]
+  P2 --> P3[Phase 3 — CLI + assets<br/>dss-grid charts + 6 PNGs]
+  P1 -. 442b5ad .-> C1[(report + commit + push)]
+  P2 -. 75d173d .-> C2[(report + commit + push)]
+  P3 -. 2a62337 .-> C3[(report + commit + push)]
+  P3 --> D{Plan 2 ready?<br/>GAP-02 deck assembly}
+        </div>
+      </div>
+      <div class="phase-grid" style="margin-top:16px">
+        <div class="subcard">
+          <h4>Phase 1 — Export toolchain</h4>
+          <p>Added <code class="inline">kaleido</code> to the <code class="inline">report</code> extra and verified a real
+          PNG renders headless on the 3.12 venv (plotly 6.7.0). Pinned the canonical run directories and created the
+          deck's asset folder. No figures yet — just a proven pipe.</p>
+        </div>
+        <div class="subcard">
+          <h4>Phase 2 — Figure builders</h4>
+          <p>Refactored four inline figures into reusable builders, added a baseline-violation summary and a
+          cross-check scatter, and added <code class="inline">write_chart_pngs</code>. The HTML output was verified
+          identical to baseline apart from Plotly's random div ids (12 of 12).</p>
+        </div>
+        <div class="subcard">
+          <h4>Phase 3 — Charts CLI &amp; assets</h4>
+          <p>Exposed <code class="inline">dss-grid charts</code>, added a three-case test module, and rendered the six
+          PNGs into <code class="inline">present/assets/charts/</code>. A legend/colorbar overlap on the cross-check
+          chart was caught in visual QA and fixed.</p>
+        </div>
+        <div class="subcard">
+          <h4>Cross-cutting discipline</h4>
+          <p>Every phase ended green on ruff, mypy, and pytest, and every phase produced its own report and commit, so
+          the history is auditable and each step is independently reviewable.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section class="section" id="findings-recommendation">
+      <div class="section-header"><div><div class="section-index">07 / Findings &amp; Recommendation</div><h2 class="section-title">Findings &amp; Recommendation</h2></div></div>
+      <div class="narrative">
+        <p>The deliverable is in hand: six legible, high-resolution charts ready for slides. Below, left: the byte
+        footprint of each rendered asset (all substantial rasters). Right: the actual analytical story one of those
+        charts carries — the hosting-capacity sweep for feeder 475 from the canonical run, where transformer overloads
+        vanish by 25% PV and the feeder stays violation-free up to <strong>100% PV penetration</strong> before
+        reappearing at higher penetrations.</p>
+      </div>
+      <div class="viz-frame" style="margin-top:16px">
+        <div class="viz-grid">
+          <div><h4 style="margin:0 0 10px;color:var(--accent-2);font-size:0.9rem">Rendered deck assets (KB)</h4><canvas id="assetChart"></canvas></div>
+          <div><h4 style="margin:0 0 10px;color:var(--accent-2);font-size:0.9rem">What a chart shows: HC sweep, feeder 475</h4><canvas id="hcChart"></canvas></div>
+        </div>
+      </div>
+      <div class="narrative" style="margin-top:16px">
+        <p><strong>Recommendation:</strong> proceed to Plan 2 (deck assembly). The charts are ready; what remains is a
+        content decision, not an engineering one. The chosen approach — reuse the existing figures via kaleido rather
+        than re-drawing them — was the right call: it gave guaranteed visual consistency between the interactive reports
+        and the static slides at near-zero extra code.</p>
+      </div>
+    </section>
+
+    <!-- 9 -->
+    <section class="section" id="implementation-path">
+      <div class="section-header"><div><div class="section-index">08 / Implementation Path</div><h2 class="section-title">Implementation Path</h2></div></div>
+      <div class="technical-frame">
+        <table>
+          <thead><tr><th>Step</th><th>Action</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Render charts to PNG (this plan)</td><td>Done — 6 assets in <code class="inline">present/assets/charts/</code></td></tr>
+            <tr><td>2</td><td>Decide deck audience, length, and DPPA framing</td><td>Open — Plan 2 Grill Me Q-001/Q-002</td></tr>
+            <tr><td>3</td><td>Write the findings-to-slides map</td><td>Pending — Plan 2 Phase 1</td></tr>
+            <tr><td>4</td><td>Assemble the deck on the Allotrope template via the present skill</td><td>Pending — Plan 2 Phase 3</td></tr>
+            <tr><td>5</td><td>Review, QA, share</td><td>Pending — Plan 2 Phase 4</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:14px">The two plans are decoupled: Plan 2's scope and narrative work can begin immediately
+        and in parallel, since it only needs the PNG <em>filenames</em>, which are now fixed.</p>
+      </div>
+    </section>
+
+    <!-- 10 -->
+    <section class="section" id="risks-open-questions">
+      <div class="section-header"><div><div class="section-index">09 / Risks &amp; Open Questions</div><h2 class="section-title">Risks &amp; Open Questions</h2></div></div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>Resolved this plan</h3>
+          <ul>
+            <li><strong>kaleido on Windows</strong> — a known install risk; it worked first try, fallback unused.</li>
+            <li><strong>Refactor regression</strong> — eliminated by the baseline diff (UUID-normalized equality).</li>
+            <li><strong>Slide legibility</strong> — verified by opening each PNG at native resolution; one overlap fixed.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Open / carried forward</h3>
+          <ul>
+            <li><strong>Deck audience &amp; length</strong> (Plan 2, GAP-05) — technical vs. business; ~8&ndash;12 vs. ~6 slides.</li>
+            <li><strong>DPPA framing</strong> — keep the finance template's motivation hook, or go pure-engineering?</li>
+            <li><strong>Two-call rendering</strong> — the cross-check lives in a second run dir; a multi-dir flag is a nice-to-have.</li>
+            <li><strong>Committed binaries</strong> — ~1&nbsp;MB of PNGs are tracked for reproducibility, a deliberate trade.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11 -->
+    <section class="section" id="appendices">
+      <div class="section-header"><div><div class="section-index">10 / Appendices &amp; Evidence</div><h2 class="section-title">Appendices / Evidence Notes</h2></div></div>
+      <div class="technical-frame">
+        <table>
+          <thead><tr><th>Artifact</th><th>Reference</th></tr></thead>
+          <tbody>
+            <tr><td>Plan</td><td><code class="inline">plans/2026-06-06-findings-chart-png-rendering-plan.md</code></td></tr>
+            <tr><td>Gap analysis</td><td><code class="inline">reports/2026-06-06-findings-presentation-gap-analysis.md</code></td></tr>
+            <tr><td>Phase reports</td><td><code class="inline">reports/2026-06-06-phase-{1,2,3}-*.html</code></td></tr>
+            <tr><td>Code</td><td><code class="inline">reporter.py</code> (<code class="inline">_fig_*</code>, <code class="inline">write_chart_pngs</code>) · <code class="inline">cli.py</code> (<code class="inline">charts</code>)</td></tr>
+            <tr><td>Tests</td><td><code class="inline">tests/test_phase8_charts.py</code> (3 cases) — suite total 40</td></tr>
+            <tr><td>Deck assets</td><td><code class="inline">present/assets/charts/*.png</code> (6 files)</td></tr>
+            <tr><td>Commits</td><td>planning <code class="inline">fc49a4b</code> · phases <code class="inline">442b5ad</code>, <code class="inline">75d173d</code>, <code class="inline">2a62337</code></td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:14px">
+          <span class="pill">voltage_histogram.png</span><span class="pill">voltage_percentiles.png</span><span class="pill">distance_scatter.png</span>
+          <span class="pill">violation_summary.png</span><span class="pill">hosting_capacity.png</span><span class="pill">crosscheck.png</span>
+        </div>
+      </div>
+      <div class="footer-note">client-shareable synthesis · plan 1 of 2 · generated 2026-06-06</div>
+    </section>
+  </main>
+
+  <script>
+    (function() { document.querySelectorAll('canvas').forEach((c) => c.classList.add('report-chart')); })();
+    if (window.Chart) {
+      Chart.defaults.devicePixelRatio = 1; Chart.defaults.animation = false; Chart.defaults.resizeDelay = 150;
+      Chart.defaults.normalized = true; Chart.defaults.maintainAspectRatio = false; Chart.defaults.responsive = true;
+      Chart.defaults.color = '#5f564c'; Chart.defaults.borderColor = 'rgba(95,72,46,0.18)';
+    }
+
+    // Real rendered PNG sizes (KB)
+    const assets = [
+      ['voltage_histogram', 147.1], ['voltage_percentiles', 164.7], ['distance_scatter', 166.7],
+      ['violation_summary', 154.9], ['hosting_capacity', 214.1], ['crosscheck', 252.2]
+    ];
+    new Chart(document.getElementById('assetChart'), {
+      type: 'bar',
+      data: { labels: assets.map(d=>d[0]), datasets: [{ label:'KB', data: assets.map(d=>d[1]), backgroundColor:'rgba(59,111,118,0.5)', borderColor:'#3b6f76', borderWidth:1 }] },
+      options: { plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:(c)=> c.parsed.y.toFixed(1)+' KB' } } },
+        scales:{ y:{ beginAtZero:true, title:{display:true,text:'PNG size (KB)'} }, x:{ ticks:{ maxRotation:70, minRotation:45, font:{size:9} } } } }
+    });
+
+    // Real HC sweep for feeder 475 (runs/p4_475): transformer overloads + min p.u. vs PV %
+    const pv = [0, 25, 50, 100, 200, 400];
+    const xfmr = [1, 0, 0, 0, 1, 1];
+    const minpu = [0.963, 0.968, 0.973, 0.982, 0.998, 1.000];
+    new Chart(document.getElementById('hcChart'), {
+      type: 'line',
+      data: { labels: pv, datasets: [
+        { label:'Transformer overloads', data: xfmr, yAxisID:'y', borderColor:'#9d6b37', backgroundColor:'rgba(157,107,55,0.12)', tension:0.1, pointRadius:4 },
+        { label:'Min bus voltage (p.u.)', data: minpu, yAxisID:'y1', borderColor:'#3b6f76', backgroundColor:'rgba(59,111,118,0.1)', tension:0.2, pointRadius:3 }
+      ] },
+      options: { plugins:{ legend:{ position:'bottom', labels:{ boxWidth:12, font:{size:10} } } },
+        scales:{
+          x:{ title:{display:true,text:'PV penetration (%)'} },
+          y:{ position:'left', beginAtZero:true, suggestedMax:2, title:{display:true,text:'overloads'} },
+          y1:{ position:'right', suggestedMin:0.95, suggestedMax:1.01, grid:{drawOnChartArea:false}, title:{display:true,text:'min p.u.'} }
+        } }
+    });
+  </script>
+</body>
+</html>
