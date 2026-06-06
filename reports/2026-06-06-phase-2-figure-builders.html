@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase Report :: phase-2-figure-builders</title>
+  <meta name="color-scheme" content="dark">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) return;
+      mermaid.initialize({
+        startOnLoad: false, theme: 'dark', securityLevel: 'loose',
+        themeVariables: {
+          primaryColor: '#111111', primaryTextColor: '#e8f6ff', primaryBorderColor: '#00f5ff',
+          lineColor: '#39ff14', secondaryColor: '#121a1a', tertiaryColor: '#111111',
+          background: '#0d0d0d', mainBkg: '#0d0d0d', nodeBorder: '#00f5ff',
+          clusterBkg: '#111111', clusterBorder: '#39ff14', edgeLabelBackground: '#0d0d0d'
+        }
+      });
+      await mermaid.run({ nodes: blocks });
+    }
+    const run = () => initMermaid().catch((e) => console.error('Mermaid render failed', e));
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+  </script>
+  <style>
+    :root {
+      --bg: #0d0d0d; --bg-soft: #111111; --panel: rgba(13,13,13,0.88); --panel-strong: rgba(19,19,19,0.96);
+      --line: rgba(0,245,255,0.26); --line-strong: rgba(57,255,20,0.38); --text: #e9f6ff; --muted: #8ea3ad;
+      --accent-blue: #00f5ff; --accent-green: #39ff14; --glow-blue: 0 0 18px rgba(0,245,255,0.42);
+      --glow-green: 0 0 18px rgba(57,255,20,0.28); --shadow: 0 14px 40px rgba(0,0,0,0.32);
+      --radius-lg: 22px; --radius-md: 16px; --radius-sm: 12px;
+      --narrative-font: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --technical-font: "Cascadia Code", "Fira Code", Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      position: relative; margin: 0; min-height: 100vh; overflow-x: hidden;
+      background:
+        radial-gradient(circle at top left, rgba(0,245,255,0.12), transparent 28%),
+        radial-gradient(circle at 85% 12%, rgba(57,255,20,0.08), transparent 24%),
+        linear-gradient(180deg, #050505 0%, #0d0d0d 36%, #090909 100%);
+      color: var(--text); font-family: var(--narrative-font); line-height: 1.6; letter-spacing: 0.01em;
+    }
+    body::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background-image: linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+      background-size: 32px 32px; opacity: 0.16;
+    }
+    a { color: var(--accent-blue); }
+    code, pre, .technical, .meta-chip, .section-kicker, .pill, .metric-label, .metric-value, .repo-tag, .mermaid { font-family: var(--technical-font); }
+    .page-shell { width: min(1180px, calc(100vw - 32px)); margin: 0 auto; padding: 32px 0 72px; position: relative; z-index: 1; }
+    .hero { position: relative; padding: 28px; margin-bottom: 24px; border: 1px solid var(--line); border-radius: 28px;
+      background: linear-gradient(145deg, rgba(0,245,255,0.08), transparent 28%), linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)), var(--panel-strong);
+      box-shadow: var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.02); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.85fr); gap: 22px; align-items: end; }
+    .section-kicker { margin: 0 0 12px; color: var(--accent-green); font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.22em; text-shadow: var(--glow-green); }
+    .phase-title { margin: 0; max-width: 16ch; font-size: clamp(2.1rem, 4.2vw, 3.7rem); line-height: 0.94; letter-spacing: -0.05em; color: #f5feff; text-transform: uppercase; text-wrap: balance; text-shadow: 0 0 24px rgba(0,245,255,0.2); }
+    .hero-summary { margin: 18px 0 0; max-width: 64ch; color: var(--muted); font-size: 0.98rem; }
+    .hero-meta { display: grid; gap: 12px; }
+    .meta-card { padding: 16px 18px; border: 1px solid rgba(57,255,20,0.2); border-radius: 18px; background: rgba(255,255,255,0.025); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.24); }
+    .meta-label { margin-bottom: 6px; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.16em; }
+    .meta-chip { color: var(--accent-blue); font-size: 1rem; font-weight: 700; letter-spacing: 0.02em; text-shadow: var(--glow-blue); word-break: break-word; }
+    .repo-tag { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border: 1px solid rgba(0,245,255,0.24); border-radius: 999px; background: rgba(0,245,255,0.08); color: var(--accent-blue); font-size: 0.82rem; letter-spacing: 0.04em; }
+    .section { position: relative; margin-top: 22px; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow); }
+    .section::before { content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(0,245,255,0.9), rgba(57,255,20,0.9), transparent); transform: translateY(-1px); }
+    .section-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 18px; align-items: end; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .section-title { margin: 0; font-size: clamp(1.2rem, 2vw, 1.7rem); line-height: 1.1; color: #f0feff; }
+    .section-index { display: inline-flex; align-items: center; gap: 10px; color: var(--accent-green); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; text-shadow: var(--glow-green); }
+    .section-index::after { content: ""; width: 44px; height: 1px; background: linear-gradient(90deg, rgba(57,255,20,0.9), transparent); }
+    .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .column-card, .diagram-frame, .technical-frame, .viz-frame, .question-frame, .empty-state {
+      border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-md);
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)), rgba(7,7,7,0.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.012); }
+    .column-card { padding: 18px; min-height: 200px; }
+    .column-label { margin: 0 0 12px; color: var(--accent-blue); font-size: 0.83rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.16em; text-shadow: var(--glow-blue); }
+    .splitter { width: 100%; height: 1px; margin: 8px 0 16px; background: linear-gradient(90deg, rgba(0,245,255,0.4), transparent); }
+    .diagram-frame, .chart-frame, .technical-frame, .viz-frame, .question-frame { padding: 18px; }
+    .diagram-frame { overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; max-height: min(70vh, 720px); }
+    .mermaid { width: 100%; max-width: 100%; min-width: 0; color: var(--text); }
+    .mermaid svg { display: block; width: auto !important; min-width: 100%; max-width: none !important; height: auto !important; }
+    .chart-frame, .viz-frame { overflow: hidden; }
+    .technical-frame { color: #d6f6ff; }
+    .technical-frame table { width: 100%; border-collapse: collapse; }
+    .technical-frame th, .technical-frame td { padding: 10px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); vertical-align: top; }
+    .technical-frame th { color: var(--accent-green); font-size: 0.76rem; text-align: left; letter-spacing: 0.12em; text-transform: uppercase; }
+    .viz-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+    .chart-card { border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-md); padding: 16px; background: rgba(7,7,7,0.82); }
+    .chart-card h4 { margin: 0 0 10px; color: var(--accent-blue); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .chart-card canvas { display:block; width:100% !important; height: 300px !important; max-height: 300px; }
+    .empty-state { padding: 22px; text-align: center; }
+    .empty-state strong { display: block; margin-bottom: 6px; color: var(--accent-blue); font-size: 0.9rem; letter-spacing: 0.12em; text-transform: uppercase; text-shadow: var(--glow-blue); }
+    .metric-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+    .metric { padding: 14px 16px; border: 1px solid rgba(0,245,255,0.18); border-radius: var(--radius-sm); background: rgba(0,245,255,0.04); }
+    .metric-label { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.16em; }
+    .metric-value { margin-top: 8px; color: var(--accent-green); font-size: 1.2rem; font-weight: 700; text-shadow: var(--glow-green); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid rgba(57,255,20,0.22); border-radius: 999px; background: rgba(57,255,20,0.06); color: #d9ffd0; font-size: 0.8rem; }
+    .question-frame ul, .technical-frame ul, .column-card ul { margin: 0; padding-left: 20px; }
+    .question-frame li, .technical-frame li, .column-card li { margin-bottom: 8px; }
+    code.inline { background: rgba(0,245,255,0.08); padding: 1px 6px; border-radius: 6px; color: #bdfcff; }
+    .footer-note { margin-top: 18px; text-align: right; color: rgba(142,163,173,0.72); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    @media (max-width: 900px) { .hero-grid, .summary-grid, .metric-strip, .viz-grid { grid-template-columns: 1fr; } .phase-title { max-width: none; } }
+    @media print { body { background: #fff; color: #111; } body::before { display: none; } .section, .hero { box-shadow: none; border-color: #ccc; } .metric-value, .meta-chip { text-shadow: none; } }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero" id="phase-header">
+      <div class="hero-grid">
+        <div>
+          <p class="section-kicker">Phase Report / Plan 1 · Phase 2 of 3</p>
+          <h1 class="phase-title">Phase 2 :: Figure Builders</h1>
+          <p class="hero-summary">
+            Refactored the four inline Plotly charts in <code class="inline">write_html_report</code> into reusable
+            <code class="inline">_fig_*</code> builders, added two new figures (baseline-violation summary and the
+            OpenDSS&nbsp;vs&nbsp;pandapower cross-check), and added <code class="inline">write_chart_pngs</code> to export
+            them to slide-ready PNGs via kaleido. The HTML dashboard is provably unchanged; the deck now has a single,
+            shared chart source of truth.
+          </p>
+          <div class="pill-row" aria-label="report metadata">
+            <span class="pill">project :: dss-grid</span>
+            <span class="pill">date :: 2026-06-06</span>
+            <span class="pill">status :: complete &amp; verified</span>
+          </div>
+          <div class="repo-tag">repo :: tah-allotrope/dss-grid</div>
+        </div>
+        <div class="hero-meta">
+          <div class="meta-card"><div class="meta-label">HTML equivalence</div><div class="meta-chip">identical · 12/12 UUIDs only</div></div>
+          <div class="meta-card"><div class="meta-label">PNGs rendered</div><div class="meta-chip">6 (5 @ p4_475 + crosscheck)</div></div>
+          <div class="meta-card"><div class="meta-label">Quality gates</div><div class="meta-chip">ruff · mypy · 37 tests</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01 -->
+    <section class="section narrative" id="input-output-summary">
+      <div class="section-header"><div><div class="section-index">01 / Input -> Output</div><h2 class="section-title">Input &rarr; Output Summary</h2></div></div>
+      <div class="summary-grid">
+        <div class="column-card">
+          <p class="column-label">Inputs</p>
+          <div class="splitter"></div>
+          <ul>
+            <li><code class="inline">reporter.write_html_report</code> with four <em>inline</em> Plotly figures (<code class="inline">reporter.py:204&ndash;269</code>).</li>
+            <li>Canonical CSVs in <code class="inline">runs/p4_475/</code> + <code class="inline">runs/p6_475/crosscheck.csv</code> (columns confirmed in Phase 1).</li>
+            <li>A baseline <code class="inline">report.html</code> snapshot taken with the pre-refactor code.</li>
+          </ul>
+        </div>
+        <div class="column-card">
+          <p class="column-label">Outputs</p>
+          <div class="splitter"></div>
+          <ul>
+            <li>Six shared builders: <code class="inline">_fig_voltage_hist</code>, <code class="inline">_fig_voltage_percentiles</code>, <code class="inline">_fig_distance_scatter</code>, <code class="inline">_fig_hca_curve</code>, <code class="inline">_fig_violation_summary</code> (new #5), <code class="inline">_fig_crosscheck</code> (new #6).</li>
+            <li><code class="inline">write_chart_pngs(run_dir, out_dir)</code> &mdash; kaleido PNG export, skips absent CSVs.</li>
+            <li><code class="inline">crosscheck</code> added to the <code class="inline">_read_run_csvs</code> loader map.</li>
+            <li><code class="inline">write_html_report</code> rewired to the builders; output unchanged.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="metric-strip">
+        <div class="metric"><div class="metric-label">Inline figures &rarr; builders</div><div class="metric-value">4 &rarr; 6</div></div>
+        <div class="metric"><div class="metric-label">PNG size range</div><div class="metric-value">151&ndash;219 KB</div></div>
+        <div class="metric"><div class="metric-label">HTML diff (non-UUID)</div><div class="metric-value">0 bytes</div></div>
+      </div>
+    </section>
+
+    <!-- 02 -->
+    <section class="section" id="logic-flow">
+      <div class="section-header"><div><div class="section-index">02 / Logic Flow</div><h2 class="section-title">Logic Flow</h2></div></div>
+      <div class="diagram-frame technical">
+        <div class="mermaid">
+flowchart LR
+  A[Snapshot baseline<br/>report.html] --> B[Extract 4 inline figs<br/>into _fig_* builders]
+  B --> C[write_html_report<br/>calls builders]
+  C --> D{HTML == baseline<br/>modulo div UUIDs?}
+  D -->|yes 12/12| E[Refactor proven safe]
+  B --> F[Add _fig_violation_summary #5<br/>_fig_crosscheck #6]
+  E & F --> G[write_chart_pngs<br/>kaleido write_image]
+  G --> H{PNGs non-empty?}
+  H -->|5 @ p4_475 + xcheck| I[ruff / mypy / pytest]
+  I --> J[Phase 2 complete]
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 -->
+    <section class="section narrative" id="math-algorithm-used">
+      <div class="section-header"><div><div class="section-index">03 / Math / Algorithm Used</div><h2 class="section-title">Math / Algorithm Used</h2></div></div>
+      <div class="technical-frame">
+        <p style="margin-top:0;color:var(--muted)">No power-system math changed this phase — the figures are reused verbatim. The only new logic is data shaping for the two added charts and the equivalence check.</p>
+        <table>
+          <thead><tr><th>Element</th><th>Logic</th></tr></thead>
+          <tbody>
+            <tr><td>Violation summary (#5)</td><td>bar height = row count of each violation CSV (<code class="inline">under</code>/<code class="inline">over</code>/<code class="inline">xfmr</code>/<code class="inline">line</code>); returns <code class="inline">None</code> if none present</td></tr>
+            <tr><td>Cross-check (#6)</td><td>scatter of <code class="inline">pandapower p.u.</code> vs <code class="inline">OpenDSS p.u.</code>; y=x reference drawn from <code class="inline">min</code>..<code class="inline">max</code> of both; marker colour = <code class="inline">abs diff</code></td></tr>
+            <tr><td>HTML equivalence test</td><td>normalise both files with regex <code class="inline">[0-9a-f]{8}-…-[0-9a-f]{12}</code> &rarr; <code class="inline">UUID</code>, assert string equality (Plotly assigns a random div id per call, so raw bytes always differ)</td></tr>
+            <tr><td>PNG export geometry</td><td><code class="inline">write_image(width=1600, height=900, scale=2)</code> — 16:9 at 2&times; supersampling</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 04 -->
+    <section class="section" id="tools-formulas-methods">
+      <div class="section-header"><div><div class="section-index">04 / Tools / Formulas / Methods</div><h2 class="section-title">Tools / Formulas / Methods</h2></div></div>
+      <div class="technical-frame technical">
+        <ul>
+          <li><strong>Single source of truth</strong> — HTML dashboard and slide PNGs now call the same builders, so they can never visually drift.</li>
+          <li><strong>kaleido</strong> via <code class="inline">go.Figure.write_image()</code> — the export backend stood up in Phase 1.</li>
+          <li><strong>Lazy imports</strong> — every builder imports <code class="inline">plotly</code>/<code class="inline">numpy</code> inside the function, so the core engine still imports without the <code class="inline">report</code> extra; type hints use a <code class="inline">TYPE_CHECKING</code> block.</li>
+          <li><strong>Skip-on-absence</strong> — <code class="inline">write_chart_pngs</code> renders only the charts whose CSV exists, so a snapshot-only or crosscheck-only run dir works (the crosscheck lives in <code class="inline">runs/p6_*</code>).</li>
+          <li><strong>Regression discipline</strong> — captured a pre-refactor baseline and diffed it, rather than trusting the refactor by eye.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 05 -->
+    <section class="section" id="results-visualizations">
+      <div class="section-header"><div><div class="section-index">05 / Results &amp; Visualizations</div><h2 class="section-title">Results &amp; Visualizations</h2></div></div>
+      <div class="viz-frame">
+        <p style="margin-top:0;color:var(--muted)">Left: byte sizes of the five PNGs rendered from <code class="inline">runs/p4_475/</code> (the crosscheck renders separately from <code class="inline">p6_475</code>) — all non-trivial, confirming real rasterization. Right: the equivalence check — the only differences between the pre- and post-refactor HTML are the 12 Plotly div UUIDs, which are random by design; everything else matches to the byte.</p>
+        <div class="viz-grid">
+          <div class="chart-card"><h4>Rendered PNG size (KB) — p4_475</h4><canvas id="pngChart"></canvas></div>
+          <div class="chart-card"><h4>HTML refactor diff breakdown</h4><canvas id="diffChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 -->
+    <section class="section narrative" id="limitations-second-best-alternative">
+      <div class="section-header"><div><div class="section-index">06 / Limitations / Second-Best Alternative</div><h2 class="section-title">Limitations / Second-Best Alternative</h2></div></div>
+      <div class="question-frame">
+        <ul>
+          <li><strong>New charts are PNG-only.</strong> To keep the HTML dashboard provably unchanged, <code class="inline">_fig_violation_summary</code> and <code class="inline">_fig_crosscheck</code> were <em>not</em> added to <code class="inline">write_html_report</code>; they surface only through <code class="inline">write_chart_pngs</code>. Wiring them into the HTML is a deliberate later choice, not an oversight.</li>
+          <li><strong>Equivalence is "modulo UUID", not literal.</strong> Byte-for-byte equality is impossible because Plotly randomises the plot div id; the regex-normalised comparison is the correct, honest check.</li>
+          <li><strong>Second-best alternative considered:</strong> keep figures inline and copy-paste them into a separate PNG function. Rejected — it would duplicate ~70 lines and reintroduce the exact drift risk the shared builders eliminate.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 07 -->
+    <section class="section narrative" id="errors-warnings-flags-encountered">
+      <div class="section-header"><div><div class="section-index">07 / Errors / Warnings / Flags</div><h2 class="section-title">Errors / Warnings / Flags Encountered</h2></div></div>
+      <div class="question-frame technical">
+        <ul>
+          <li><strong>ruff RUF046</strong> — redundant <code class="inline">int(len(...))</code> cast &rarr; removed (<code class="inline">len</code> already returns <code class="inline">int</code>).</li>
+          <li><strong>ruff E501</strong> — the <code class="inline">go.Bar(...)</code> line exceeded 100 cols &rarr; wrapped. ruff then clean across <code class="inline">src</code>.</li>
+          <li><strong>Benign faulthandler dump</strong> at pytest exit (OpenDSS DLL teardown on Windows) — documented since Phase 1; suite still returns <strong>37 passed</strong>.</li>
+          <li><strong>No mypy issues</strong> — the <code class="inline">TYPE_CHECKING</code> imports of <code class="inline">pandas</code>/<code class="inline">plotly</code> annotate the builders without runtime cost.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 08 -->
+    <section class="section narrative" id="open-questions-next-phase-seeds">
+      <div class="section-header"><div><div class="section-index">08 / Open Questions / Next Phase Seeds</div><h2 class="section-title">Open Questions / Next Phase Seeds</h2></div></div>
+      <div class="question-frame">
+        <ul>
+          <li><strong>Phase 3 seed:</strong> expose <code class="inline">write_chart_pngs</code> as a <code class="inline">dss-grid charts</code> CLI command (mirror the <code class="inline">report</code> command at <code class="inline">cli.py:217</code>), add <code class="inline">tests/test_reporter_charts.py</code>, and render the actual six PNGs into <code class="inline">present/assets/charts/</code>.</li>
+          <li><strong>Decision deferred to the deck plan:</strong> whether the HTML dashboard should also gain charts #5/#6 once the deck no longer needs the HTML frozen.</li>
+          <li><strong>Open:</strong> should <code class="inline">charts</code> accept multiple run dirs (so one invocation pulls snapshot charts from <code class="inline">p4_475</code> and the crosscheck from <code class="inline">p6_475</code>), or stay single-dir with two calls? Leaning single-dir for simplicity; the deck step issues two calls.</li>
+        </ul>
+      </div>
+      <div class="footer-note">artifact generated for reflection, not presentation theater</div>
+    </section>
+  </main>
+
+  <script>
+    (function() { document.querySelectorAll('canvas').forEach((c) => c.classList.add('report-chart')); })();
+    if (window.Chart) {
+      Chart.defaults.devicePixelRatio = 1; Chart.defaults.animation = false; Chart.defaults.resizeDelay = 150;
+      Chart.defaults.normalized = true; Chart.defaults.maintainAspectRatio = false; Chart.defaults.responsive = true;
+      Chart.defaults.color = '#8ea3ad'; Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+    }
+
+    // Real PNG byte sizes (KB) measured this phase from runs/p4_475
+    const pngs = [
+      ['voltage_histogram', 147.1], ['voltage_percentiles', 164.7], ['distance_scatter', 166.7],
+      ['violation_summary', 154.9], ['hosting_capacity', 214.1]
+    ];
+    new Chart(document.getElementById('pngChart'), {
+      type: 'bar',
+      data: { labels: pngs.map(d=>d[0]), datasets: [{ label:'KB', data: pngs.map(d=>d[1]), backgroundColor:'rgba(0,245,255,0.55)', borderColor:'#00f5ff', borderWidth:1 }] },
+      options: { plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:(c)=> c.parsed.y.toFixed(1)+' KB' } } },
+        scales:{ y:{ beginAtZero:true, title:{display:true,text:'PNG size (KB)'} }, x:{ ticks:{ maxRotation:70, minRotation:45, font:{size:9} } } } }
+    });
+
+    // HTML refactor diff: only the random plotly div UUIDs differ
+    new Chart(document.getElementById('diffChart'), {
+      type: 'doughnut',
+      data: { labels: ['Random div UUIDs (expected)', 'Substantive diffs'],
+        datasets: [{ data: [12, 0], backgroundColor: ['rgba(57,255,20,0.55)', 'rgba(255,77,109,0.7)'], borderColor: '#0d0d0d', borderWidth: 2 }] },
+      options: { plugins:{ legend:{ position:'bottom' }, tooltip:{ callbacks:{ label:(c)=> c.label+': '+c.parsed } } } }
+    });
+  </script>
+</body>
+</html>

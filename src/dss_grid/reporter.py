@@ -6,6 +6,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import pandas as pd
+    import plotly.graph_objects as go
+
     from dss_grid.solver import SnapshotAnalysis
 
 
@@ -171,6 +174,7 @@ def _read_run_csvs(run_dir: Path) -> dict:
         "line": "peak_line_overloads.csv",
         "summary": "Summary_data.csv",
         "hca": "hosting_capacity.csv",
+        "crosscheck": "crosscheck.csv",
     }.items():
         path = run_dir / fname
         if path.exists():
@@ -181,6 +185,163 @@ def _read_run_csvs(run_dir: Path) -> dict:
     return data
 
 
+# --- shared figure builders -------------------------------------------------
+# Each returns one Plotly ``go.Figure`` (or ``None`` when its source columns are
+# absent). Used by both ``write_html_report`` and ``write_chart_pngs`` so the
+# HTML dashboard and the slide PNGs render identical charts. Plotly/numpy
+# imports stay lazy so the core engine imports without the ``report`` extra.
+
+
+def _fig_voltage_hist(pv: pd.DataFrame) -> go.Figure:
+    import plotly.graph_objects as go
+
+    vals = pv["OpenDSS Value (p.u.)"].to_numpy()
+    fig = go.Figure(go.Histogram(x=vals, nbinsx=50, marker_color="#2a6fdb"))
+    fig.update_layout(
+        title="Bus p.u. voltage distribution",
+        xaxis_title="p.u. voltage",
+        yaxis_title="bus count",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_voltage_percentiles(pv: pd.DataFrame) -> go.Figure:
+    import numpy as np
+    import plotly.graph_objects as go
+
+    vals = pv["OpenDSS Value (p.u.)"].to_numpy()
+    pct = np.percentile(vals, np.arange(0, 100))
+    fig = go.Figure(go.Bar(x=list(range(100)), y=pct, marker_color="#2ca02c"))
+    fig.update_layout(
+        title="Bus voltage percentiles",
+        xaxis_title="percentile",
+        yaxis_title="p.u. voltage",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_distance_scatter(bv: pd.DataFrame) -> go.Figure:
+    import plotly.graph_objects as go
+
+    fig = go.Figure(
+        go.Scatter(
+            x=bv["Distance (km)"],
+            y=bv["OpenDSS Value (p.u.)"],
+            mode="markers",
+            marker={"color": bv["OpenDSS Value (p.u.)"], "colorscale": "RdYlGn", "size": 9},
+            text=bv["Bus"],
+        )
+    )
+    fig.add_hline(y=0.95, line_dash="dash", line_color="red")
+    fig.update_layout(
+        title="Voltage vs distance from source",
+        xaxis_title="distance (km)",
+        yaxis_title="p.u. voltage",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_hca_curve(hca: pd.DataFrame) -> go.Figure:
+    import plotly.graph_objects as go
+
+    fig = go.Figure()
+    for col, color in (
+        ("Overvoltages", "#d62728"),
+        ("Undervoltages", "#1f77b4"),
+        ("Transformer overloads", "#ff7f0e"),
+        ("Line overloads", "#9467bd"),
+    ):
+        if col in hca.columns:
+            fig.add_trace(
+                go.Scatter(
+                    x=hca["PV penetration (%)"],
+                    y=hca[col],
+                    mode="lines+markers",
+                    name=col,
+                    line={"color": color},
+                )
+            )
+    fig.update_layout(
+        title="Hosting capacity: violations vs PV penetration",
+        xaxis_title="PV penetration (%)",
+        yaxis_title="violation count",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_violation_summary(data: dict) -> go.Figure | None:
+    """Bar chart of baseline violation counts (row counts of the violation CSVs)."""
+    import plotly.graph_objects as go
+
+    cats = [
+        ("Undervoltages", "under", "#1f77b4"),
+        ("Overvoltages", "over", "#d62728"),
+        ("Transformer overloads", "xfmr", "#ff7f0e"),
+        ("Line overloads", "line", "#9467bd"),
+    ]
+    if not any(key in data for _, key, _ in cats):
+        return None
+    labels = [label for label, _, _ in cats]
+    counts = [len(data[key]) if key in data else 0 for _, key, _ in cats]
+    colors = [color for _, _, color in cats]
+    fig = go.Figure(
+        go.Bar(x=labels, y=counts, marker_color=colors, text=counts, textposition="outside")
+    )
+    fig.update_layout(
+        title="Baseline violations by type",
+        xaxis_title="violation type",
+        yaxis_title="count",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_crosscheck(xc: pd.DataFrame) -> go.Figure:
+    """Scatter of OpenDSS vs pandapower bus p.u. voltages with a y=x reference."""
+    import plotly.graph_objects as go
+
+    o = xc["OpenDSS p.u."]
+    p = xc["pandapower p.u."]
+    lo = float(min(o.min(), p.min()))
+    hi = float(max(o.max(), p.max()))
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=[lo, hi],
+            y=[lo, hi],
+            mode="lines",
+            line={"color": "#888888", "dash": "dash"},
+            name="perfect agreement",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=o,
+            y=p,
+            mode="markers",
+            marker={
+                "color": xc["abs diff"],
+                "colorscale": "Viridis",
+                "size": 9,
+                "colorbar": {"title": "|Δ| p.u."},
+            },
+            text=xc["Bus"],
+            name="buses",
+        )
+    )
+    fig.update_layout(
+        title="Power-flow cross-check: OpenDSS vs pandapower (bus p.u.)",
+        xaxis_title="OpenDSS p.u.",
+        yaxis_title="pandapower p.u.",
+        template="plotly_white",
+    )
+    return fig
+
+
 def write_html_report(run_dir: Path) -> Path:
     """Render a self-contained Plotly HTML dashboard for a completed run.
 
@@ -189,8 +350,6 @@ def write_html_report(run_dir: Path) -> Path:
     scatter, and (when present) the hosting-capacity violations-vs-penetration
     curve. Returns the path to ``report.html``.
     """
-    import numpy as np
-    import plotly.graph_objects as go
     from plotly.io import to_html
 
     run_dir = Path(run_dir)
@@ -200,73 +359,19 @@ def write_html_report(run_dir: Path) -> Path:
 
     pv = data.get("peak_voltages")
     if pv is not None and len(pv):
-        vals = pv["OpenDSS Value (p.u.)"].to_numpy()
-        hist = go.Figure(go.Histogram(x=vals, nbinsx=50, marker_color="#2a6fdb"))
-        hist.update_layout(
-            title="Bus p.u. voltage distribution",
-            xaxis_title="p.u. voltage",
-            yaxis_title="bus count",
-            template="plotly_white",
-        )
-        figures.append(to_html(hist, full_html=False, include_plotlyjs=include_js))
+        figures.append(to_html(_fig_voltage_hist(pv), full_html=False, include_plotlyjs=include_js))
         include_js = False
-
-        pct = np.percentile(vals, np.arange(0, 100))
-        pfig = go.Figure(go.Bar(x=list(range(100)), y=pct, marker_color="#2ca02c"))
-        pfig.update_layout(
-            title="Bus voltage percentiles",
-            xaxis_title="percentile",
-            yaxis_title="p.u. voltage",
-            template="plotly_white",
+        figures.append(
+            to_html(_fig_voltage_percentiles(pv), full_html=False, include_plotlyjs=False)
         )
-        figures.append(to_html(pfig, full_html=False, include_plotlyjs=False))
 
     bv = data.get("bus_voltages")
     if bv is not None and len(bv) and "Distance (km)" in bv.columns:
-        sc = go.Figure(
-            go.Scatter(
-                x=bv["Distance (km)"],
-                y=bv["OpenDSS Value (p.u.)"],
-                mode="markers",
-                marker={"color": bv["OpenDSS Value (p.u.)"], "colorscale": "RdYlGn", "size": 9},
-                text=bv["Bus"],
-            )
-        )
-        sc.add_hline(y=0.95, line_dash="dash", line_color="red")
-        sc.update_layout(
-            title="Voltage vs distance from source",
-            xaxis_title="distance (km)",
-            yaxis_title="p.u. voltage",
-            template="plotly_white",
-        )
-        figures.append(to_html(sc, full_html=False, include_plotlyjs=False))
+        figures.append(to_html(_fig_distance_scatter(bv), full_html=False, include_plotlyjs=False))
 
     hca = data.get("hca")
     if hca is not None and len(hca):
-        hfig = go.Figure()
-        for col, color in (
-            ("Overvoltages", "#d62728"),
-            ("Undervoltages", "#1f77b4"),
-            ("Transformer overloads", "#ff7f0e"),
-            ("Line overloads", "#9467bd"),
-        ):
-            if col in hca.columns:
-                hfig.add_trace(
-                    go.Scatter(
-                        x=hca["PV penetration (%)"],
-                        y=hca[col],
-                        mode="lines+markers",
-                        name=col,
-                        line={"color": color},
-                    )
-                )
-        hfig.update_layout(
-            title="Hosting capacity: violations vs PV penetration",
-            xaxis_title="PV penetration (%)",
-            yaxis_title="violation count",
-            template="plotly_white",
-        )
-        figures.append(to_html(hfig, full_html=False, include_plotlyjs=False))
+        figures.append(to_html(_fig_hca_curve(hca), full_html=False, include_plotlyjs=False))
 
     body = "\n".join(f'<div class="fig">{f}</div>' for f in figures) or (
         '<p class="empty">No plottable CSVs found in this run directory.</p>'
@@ -287,6 +392,54 @@ def write_html_report(run_dir: Path) -> Path:
     out = run_dir / "report.html"
     out.write_text(page, encoding="utf-8")
     return out
+
+
+def write_chart_pngs(
+    run_dir: Path,
+    out_dir: Path,
+    *,
+    width: int = 1600,
+    height: int = 900,
+    scale: int = 2,
+) -> list[Path]:
+    """Render the headline figures for a completed run as standalone PNGs.
+
+    Reuses the same figure builders as :func:`write_html_report` and exports each
+    via Plotly's kaleido backend at slide resolution (16:9, 2x supersampled).
+    Figures whose source CSV is absent are skipped, so a snapshot-only or
+    crosscheck-only run directory works without error. The crosscheck chart
+    typically lives in a separate run dir (e.g. ``runs/p6_*``). Returns the list
+    of PNG paths written, in render order.
+    """
+    run_dir = Path(run_dir)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data = _read_run_csvs(run_dir)
+
+    jobs: list[tuple[str, go.Figure]] = []
+    pv = data.get("peak_voltages")
+    if pv is not None and len(pv):
+        jobs.append(("voltage_histogram", _fig_voltage_hist(pv)))
+        jobs.append(("voltage_percentiles", _fig_voltage_percentiles(pv)))
+    bv = data.get("bus_voltages")
+    if bv is not None and len(bv) and "Distance (km)" in bv.columns:
+        jobs.append(("distance_scatter", _fig_distance_scatter(bv)))
+    vs = _fig_violation_summary(data)
+    if vs is not None:
+        jobs.append(("violation_summary", vs))
+    hca = data.get("hca")
+    if hca is not None and len(hca):
+        jobs.append(("hosting_capacity", _fig_hca_curve(hca)))
+    xc = data.get("crosscheck")
+    if xc is not None and len(xc):
+        jobs.append(("crosscheck", _fig_crosscheck(xc)))
+
+    written: list[Path] = []
+    for name, fig in jobs:
+        path = out_dir / f"{name}.png"
+        fig.write_image(str(path), width=width, height=height, scale=scale)
+        written.append(path)
+    return written
 
 
 def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
