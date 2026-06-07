@@ -189,3 +189,40 @@ All figures sourced from canonical run CSVs and verified against `runs/p4_475/RE
 | HC 100% (feeder 477) | `runs/phase3_477/hosting_capacity.csv` | Yes |
 | 0.017% agreement (477) | Phase 6 cross-check report | Yes |
 | 0.427% agreement (475) | `runs/p6_475/crosscheck.csv` (max abs diff 0.00427) | Yes |
+
+---
+
+## As-Built (PHASE-03/04, 2026-06-08)
+
+Built by `present/build_deck.py` (direct `python-pptx` edit of a template copy, preserving
+masters/logos) → `present/dss-grid-hosting-capacity.pptx`; exported to
+`present/render/dss-grid-hosting-capacity.pdf` + per-slide PNGs via LibreOffice + PyMuPDF.
+
+Final 10-slide order, by original template slide index, with documented deviations from the
+planned map above:
+
+| # | Template slide | Title | Chart(s) |
+|---:|---:|---|---|
+| 1 | 0 | dss-grid: Hosting-Capacity Study of the 22 kV Tuy Ha Network | — |
+| 2 | 2 | Why This Matters: Grid Capacity for DPPA-Procured Solar | — (DPPA illustration removed) |
+| 3 | 1 | The Network: Tuy Ha Substation, Feeders 475 & 477 | — |
+| 4 | 3 | Method: Two Independent Power-Flow Engines | — (DPPA wire diagram removed) |
+| 5 | 7 | Baseline Violations: Feeder 475 Is Already Stressed | `violation_summary.png` |
+| 6 | 8 | Voltage Profile: The Long Tail Is the Weak Point | `distance_scatter.png` + `voltage_histogram.png` |
+| 7 | 12 | Hosting Capacity: PV Helps, Then Hurts | `hosting_capacity.png` |
+| 8 | 9 | Validation: Two Engines Agree to <0.5% | `crosscheck.png` |
+| 9 | 5 | Key Findings | — |
+| 10 | 14 | Recommendation & Next Steps | — |
+
+**Deviations from the planned map (intentional):**
+- The plan mapped both "Baseline Violations" and "Voltage Profile" to template slide 7 (a single
+  slide can only be used once). Resolved by keeping violations on template 7 and moving the voltage
+  profile to template 8's two-image layout.
+- **Hosting Capacity** now has its own slide on **template 12** (a large single-chart layout),
+  restoring the dedicated "PV Helps, Then Hurts" beat instead of sharing template 8.
+- **`voltage_histogram.png`** is now **used** (slide 6, paired with the distance scatter) rather than
+  left unused — it fills template 8's second image slot.
+- Slides were **reordered** into the narrative arc (template order 0,2,1,3,7,8,12,9,5,14); the raw
+  template order would have placed Key Findings before the evidence.
+- Template slides **4, 6, 10, 11, 13** dropped (no dss-grid analogue); the DPPA illustration on
+  slide 2 and the physical-DPPA wire diagram on slide 4 were stripped as leftover template content.

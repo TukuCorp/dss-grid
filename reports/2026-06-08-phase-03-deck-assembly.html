@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase Report :: PHASE-03 Deck Assembly</title>
+  <meta name="color-scheme" content="dark">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) return;
+      mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose', themeVariables: { primaryColor: '#111111', primaryTextColor: '#e8f6ff', primaryBorderColor: '#00f5ff', lineColor: '#39ff14', secondaryColor: '#121a1a', tertiaryColor: '#111111', background: '#0d0d0d', mainBkg: '#0d0d0d', nodeBorder: '#00f5ff', clusterBkg: '#111111', clusterBorder: '#39ff14', edgeLabelBackground: '#0d0d0d' } });
+      await mermaid.run({ nodes: blocks });
+    }
+    const run = () => initMermaid().catch((e) => console.error('Mermaid render failed', e));
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', run, { once: true }); } else { run(); }
+  </script>
+  <style>
+    :root { --bg: #0d0d0d; --bg-soft: #111111; --panel: rgba(13,13,13,0.88); --panel-strong: rgba(19,19,19,0.96); --line: rgba(0,245,255,0.26); --line-strong: rgba(57,255,20,0.38); --text: #e9f6ff; --muted: #8ea3ad; --accent-blue: #00f5ff; --accent-green: #39ff14; --glow-blue: 0 0 18px rgba(0,245,255,0.42); --glow-green: 0 0 18px rgba(57,255,20,0.28); --shadow: 0 14px 40px rgba(0,0,0,0.32); --radius-lg: 22px; --radius-md: 16px; --radius-sm: 12px; --narrative-font: "Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif; --technical-font: "Cascadia Code","Fira Code",Consolas,"Liberation Mono",monospace; }
+    * { box-sizing: border-box; }
+    body { position: relative; margin: 0; min-height: 100vh; overflow-x: hidden; background: radial-gradient(circle at top left, rgba(0,245,255,0.12), transparent 28%), radial-gradient(circle at 85% 12%, rgba(57,255,20,0.08), transparent 24%), linear-gradient(180deg, #050505 0%, #0d0d0d 36%, #090909 100%); color: var(--text); font-family: var(--narrative-font); line-height: 1.6; letter-spacing: 0.01em; }
+    body::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px); background-size: 32px 32px; opacity: 0.16; }
+    a { color: var(--accent-blue); }
+    code, pre, .technical, .meta-chip, .section-kicker, .pill, .metric-label, .metric-value, .repo-tag, .mermaid { font-family: var(--technical-font); }
+    .page-shell { width: min(1180px, calc(100vw - 32px)); margin: 0 auto; padding: 32px 0 72px; position: relative; z-index: 1; }
+    .hero { position: relative; padding: 28px; margin-bottom: 24px; border: 1px solid var(--line); border-radius: 28px; background: linear-gradient(145deg, rgba(0,245,255,0.08), transparent 28%), linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)), var(--panel-strong); box-shadow: var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.02); }
+    .hero::after { content: ""; position: absolute; inset: auto -10% -55% 42%; height: 280px; background: radial-gradient(circle, rgba(0,245,255,0.18), transparent 64%); filter: blur(12px); pointer-events: none; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(260px,0.85fr); gap: 22px; align-items: end; }
+    .section-kicker { margin: 0 0 12px; color: var(--accent-green); font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.22em; text-shadow: var(--glow-green); }
+    .phase-title { margin: 0; max-width: 12ch; font-size: clamp(2.5rem,5vw,4.7rem); line-height: 0.94; letter-spacing: -0.05em; color: #f5feff; text-transform: uppercase; text-wrap: balance; text-shadow: 0 0 24px rgba(0,245,255,0.2); }
+    .hero-summary { margin: 18px 0 0; max-width: 60ch; color: var(--muted); font-size: 0.98rem; }
+    .hero-meta { display: grid; gap: 12px; }
+    .meta-card { padding: 16px 18px; border: 1px solid rgba(57,255,20,0.2); border-radius: 18px; background: rgba(255,255,255,0.025); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.24); }
+    .meta-label { margin-bottom: 6px; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.16em; }
+    .meta-chip { color: var(--accent-blue); font-size: 1rem; font-weight: 700; letter-spacing: 0.02em; text-shadow: var(--glow-blue); word-break: break-word; }
+    .repo-tag { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border: 1px solid rgba(0,245,255,0.24); border-radius: 999px; background: rgba(0,245,255,0.08); color: var(--accent-blue); font-size: 0.82rem; letter-spacing: 0.04em; }
+    .section { position: relative; margin-top: 22px; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow); }
+    .section::before { content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(0,245,255,0.9), rgba(57,255,20,0.9), transparent); transform: translateY(-1px); }
+    .section-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 18px; align-items: end; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .section-title { margin: 0; font-size: clamp(1.2rem,2vw,1.7rem); line-height: 1.1; color: #f0feff; }
+    .section-index { display: inline-flex; align-items: center; gap: 10px; color: var(--accent-green); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; text-shadow: var(--glow-green); }
+    .section-index::after { content: ""; width: 44px; height: 1px; background: linear-gradient(90deg, rgba(57,255,20,0.9), transparent); }
+    .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+    .column-card, .diagram-frame, .technical-frame, .viz-frame, .question-frame, .empty-state { border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-md); background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)), rgba(7,7,7,0.82); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.012); }
+    .column-card { padding: 18px; min-height: 200px; }
+    .column-label { margin: 0 0 12px; color: var(--accent-blue); font-size: 0.83rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.16em; text-shadow: var(--glow-blue); }
+    .splitter { width: 100%; height: 1px; margin: 8px 0 16px; background: linear-gradient(90deg, rgba(0,245,255,0.4), transparent); }
+    .diagram-frame, .chart-frame, .technical-frame, .viz-frame, .question-frame { padding: 18px; }
+    .diagram-frame { overflow-x: auto; overflow-y: auto; overscroll-behavior-x: contain; overscroll-behavior-y: contain; max-height: min(70vh,720px); }
+    .mermaid { width: 100%; max-width: 100%; min-width: 0; color: var(--text); }
+    .mermaid svg { display: block; width: auto !important; min-width: 100%; max-width: none !important; height: auto !important; }
+    .chart-frame, .viz-frame { overflow: hidden; }
+    .technical-frame { color: #d6f6ff; }
+    .technical-frame table { width: 100%; border-collapse: collapse; }
+    .technical-frame th, .technical-frame td { padding: 12px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); vertical-align: top; }
+    .technical-frame th { color: var(--accent-green); font-size: 0.76rem; text-align: left; letter-spacing: 0.12em; text-transform: uppercase; }
+    .chart-frame canvas, .technical-frame > canvas, .viz-frame canvas, canvas.report-chart { display: block; width: 100% !important; max-width: 100%; height: 280px !important; min-height: 280px; max-height: 280px; }
+    .empty-state { padding: 22px; text-align: center; }
+    .empty-state strong { display: block; margin-bottom: 6px; color: var(--accent-blue); font-size: 0.9rem; letter-spacing: 0.12em; text-transform: uppercase; text-shadow: var(--glow-blue); }
+    .metric-strip { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 18px; }
+    .metric { padding: 14px 16px; border: 1px solid rgba(0,245,255,0.18); border-radius: var(--radius-sm); background: rgba(0,245,255,0.04); }
+    .metric-label { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.16em; }
+    .metric-value { margin-top: 8px; color: var(--accent-green); font-size: 1.2rem; font-weight: 700; text-shadow: var(--glow-green); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid rgba(57,255,20,0.22); border-radius: 999px; background: rgba(57,255,20,0.06); color: #d9ffd0; font-size: 0.8rem; }
+    .question-frame ul, .technical-frame ul, .column-card ul { margin: 0; padding-left: 20px; }
+    .question-frame li, .technical-frame li, .column-card li { margin-bottom: 8px; }
+    .footer-note { margin-top: 18px; text-align: right; color: rgba(142,163,173,0.72); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    @media (max-width: 900px) { .hero-grid, .summary-grid, .metric-strip { grid-template-columns: 1fr; } .phase-title { max-width: none; } }
+    @media (max-width: 640px) { .page-shell { width: min(100vw - 20px, 1180px); padding-top: 16px; padding-bottom: 42px; } .hero, .section { padding: 18px; border-radius: 20px; } .section::before { left: 18px; right: 18px; } .phase-title { font-size: clamp(2rem,12vw,3rem); } }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero" id="phase-header">
+      <div class="hero-grid">
+        <div>
+          <p class="section-kicker">Phase Report / GAP-02 Deck Assembly</p>
+          <h1 class="phase-title">PHASE-03 Deck Assembly</h1>
+          <p class="hero-summary">
+            Built the 10-slide hosting-capacity deck on a copy of the Allotrope template via
+            <code>python-pptx</code> — preserving masters, logos, and brand. Fixed a shape index-drift bug
+            that had left a template DPPA chart in place, gave Hosting Capacity its own slide, reordered to
+            the slide-map narrative arc, and stripped leftover DPPA content. Rendered to PDF + per-slide PNGs.
+          </p>
+          <div class="pill-row" aria-label="report metadata">
+            <span class="pill">project :: dss-grid</span>
+            <span class="pill">date :: 2026-06-08</span>
+            <span class="pill">10 slides</span>
+          </div>
+          <div class="repo-tag">repo :: tah-allotrope/dss-grid</div>
+        </div>
+        <div class="hero-meta">
+          <div class="meta-card"><div class="meta-label">Project</div><div class="meta-chip">dss-grid</div></div>
+          <div class="meta-card"><div class="meta-label">Repository</div><div class="meta-chip">tah-allotrope/dss-grid</div></div>
+          <div class="meta-card"><div class="meta-label">Date</div><div class="meta-chip">2026-06-08</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section narrative" id="input-output-summary">
+      <div class="section-header"><div><div class="section-index">01 / Input -> Output</div><h2 class="section-title">Input -> Output Summary</h2></div></div>
+      <div class="summary-grid">
+        <div class="column-card">
+          <p class="column-label">Inputs</p><div class="splitter"></div>
+          <ul>
+            <li><code>present/slide-map.md</code> (PHASE-01/02 blueprint + final copy)</li>
+            <li><code>present/Allotrope DPPA insights (original template).pptx</code> (15-slide branded template)</li>
+            <li><code>present/assets/charts/*.png</code> — 5 of 6 chart PNGs used (violation_summary, distance_scatter, voltage_histogram, hosting_capacity, crosscheck)</li>
+          </ul>
+        </div>
+        <div class="column-card">
+          <p class="column-label">Outputs</p><div class="splitter"></div>
+          <ul>
+            <li><code>present/build_deck.py</code> — reproducible build script (copy → edit → reorder → drop)</li>
+            <li><code>present/dss-grid-hosting-capacity.pptx</code> — 10-slide deck, brand preserved</li>
+            <li><code>present/render/dss-grid-hosting-capacity.pdf</code> + <code>slide-00..09.png</code></li>
+            <li><code>present/slide-map.md</code> — appended an "As-Built" section documenting deviations</li>
+          </ul>
+        </div>
+      </div>
+      <div class="metric-strip">
+        <div class="metric"><div class="metric-label">Slides Built</div><div class="metric-value">10</div></div>
+        <div class="metric"><div class="metric-label">Charts Placed</div><div class="metric-value">5</div></div>
+        <div class="metric"><div class="metric-label">Template Slides Dropped</div><div class="metric-value">5</div></div>
+      </div>
+    </section>
+
+    <section class="section" id="logic-flow">
+      <div class="section-header"><div><div class="section-index">02 / Logic Flow</div><h2 class="section-title">Logic Flow</h2></div></div>
+      <div class="diagram-frame technical">
+        <div class="mermaid">
+flowchart LR
+  COPY[Copy template -> working pptx] --> EDIT[Edit each slide: text + charts by shape index]
+  EDIT --> REORDER[Reorder sldIdLst to narrative arc; drop 5 slides]
+  REORDER --> RENDER[LibreOffice -> PDF; PyMuPDF -> PNGs]
+  RENDER --> QA{Slide-by-slide QA}
+  QA -->|defect| FIX[Patch build_deck.py]
+  FIX --> EDIT
+  QA -->|clean| DONE[10 slides, brand intact]
+        </div>
+      </div>
+    </section>
+
+    <section class="section narrative" id="math-algorithm-used">
+      <div class="section-header"><div><div class="section-index">03 / Math / Algorithm Used</div><h2 class="section-title">Math / Algorithm Used</h2></div></div>
+      <div class="technical-frame">
+        <p>No numerical computation — the phase is OOXML shape-tree surgery. Two structural algorithms mattered:</p>
+        <table>
+          <thead><tr><th>Routine</th><th>Logic</th></tr></thead>
+          <tbody>
+            <tr><td><code>replace_picture()</code></td><td>Capture a picture's geometry (left/top/width/height) <em>before</em> removing it, then <code>add_picture()</code> at that box. The root-cause bug: reading <code>shapes[5]</code> <em>after</em> a prior removal + append read a shifted index — it grabbed the left sidebar instead of the right chart, so the template's "Average of Deviation" chart was never replaced and the HC PNG was squeezed into a 0.81&#8243; sliver.</td></tr>
+            <tr><td><code>reorder_and_drop()</code></td><td>Snapshot the <code>sldIdLst</code> children in original order; <code>drop_rel()</code> the to-drop slides; detach all <code>sldId</code> elements; re-append survivors in the narrative index order <code>[0,2,1,3,7,8,12,9,5,14]</code>. Editing happens first (original indices), reorder last.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="tools-formulas-methods">
+      <div class="section-header"><div><div class="section-index">04 / Tools / Formulas / Methods</div><h2 class="section-title">Tools / Formulas / Methods</h2></div></div>
+      <div class="technical-frame technical">
+        <table>
+          <thead><tr><th>Tool / Method</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>python-pptx</code> + <code>lxml</code></td><td>Edit a template copy in place: set runs, swap pictures, manipulate <code>sldIdLst</code> / drop relationships. Chosen over the <code>present</code> skill for the shape-level control needed to strip leftover DPPA shapes (deviation noted).</td></tr>
+            <tr><td>LibreOffice <code>--headless --convert-to pdf</code></td><td>Render the pptx to PDF for QA + sharing.</td></tr>
+            <tr><td>PyMuPDF (<code>fitz</code>)</td><td>Rasterize PDF pages to per-slide PNGs at 110 dpi for visual QA.</td></tr>
+            <tr><td>Contrast fix</td><td>Template's dark callout cards (DPPA slide, Method card) needed white text; dark template text was invisible on them.</td></tr>
+            <tr><td>Margin / indent normalization</td><td>Zeroed inherited <code>marL</code>/<code>indent</code> in <code>set_text</code> and inset clipped headers to fix hanging indents and a rounded-corner clip.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="results-visualizations">
+      <div class="section-header"><div><div class="section-index">05 / Results &amp; Visualizations</div><h2 class="section-title">Results &amp; Visualizations</h2></div></div>
+      <div class="viz-frame">
+        <p>Eight distinct defects were found during QA and resolved across four categories before the deck passed a full slide-by-slide review:</p>
+        <div class="chart-frame"><canvas id="fix-chart"></canvas></div>
+        <script>
+          new Chart(document.getElementById('fix-chart'), {
+            type: 'bar',
+            data: {
+              labels: ['Chart placement', 'Leftover DPPA removed', 'Slide structure', 'Text / layout'],
+              datasets: [
+                { label: 'Defects resolved', data: [2, 3, 2, 3], backgroundColor: ['#00f5ff', '#9d6b37', '#39ff14', '#00f5ff'] }
+              ]
+            },
+            options: {
+              plugins: { legend: { display: false }, title: { display: true, text: 'QA Defects Resolved by Category', color: '#e9f6ff' } },
+              scales: {
+                x: { ticks: { color: '#8ea3ad', maxRotation: 30 }, grid: { color: 'rgba(255,255,255,0.06)' } },
+                y: { beginAtZero: true, ticks: { color: '#8ea3ad', stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.06)' }, title: { display: true, text: 'Count', color: '#8ea3ad' } }
+              },
+              animation: false, resizeDelay: 150, normalized: true, maintainAspectRatio: false, responsive: true
+            }
+          });
+        </script>
+        <p style="margin-top:16px">Resolved: (1) HC-chart index drift; (2) <code>voltage_histogram.png</code> promoted from unused to slide 6; (3) the leftover DPPA "Average of Deviation" chart, (4) the slide-2 DPPA illustration, and (5) the slide-4 physical-DPPA wire diagram all stripped; (6) a dedicated Hosting Capacity slide added on template 12; (7) the narrative reorder (Key Findings was landing before the evidence); (8) two text overflows, a clipped header, and hanging indents.</p>
+      </div>
+    </section>
+
+    <section class="section narrative" id="limitations-second-best-alternative">
+      <div class="section-header"><div><div class="section-index">06 / Limitations / Second-Best Alternative</div><h2 class="section-title">Limitations / Second-Best Alternative</h2></div></div>
+      <div class="question-frame">
+        <ul>
+          <li><strong>Deviation — build mechanism:</strong> the plan specified the <code>present</code> skill; this build used direct <code>python-pptx</code>. The second-best (and planned) path was the skill, but direct OOXML editing was needed to surgically remove embedded DPPA diagram shapes and fix the index-drift bug at the shape level. Brand/masters were preserved either way (verified in the renders).</li>
+          <li><strong>Render fidelity:</strong> QA used LibreOffice rasterization. A few template objects (a DPPA illustration) render black in LibreOffice; they were removed, but final fidelity should be spot-checked in actual PowerPoint (PHASE-04 / MANUAL-001).</li>
+          <li><strong>Orphaned parts:</strong> dropped slides are removed from <code>sldIdLst</code> and their rels dropped, but the slide parts may linger unreferenced in the package. Harmless (PowerPoint ignores them); a deeper purge was not pursued.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section narrative" id="errors-warnings-flags-encountered">
+      <div class="section-header"><div><div class="section-index">07 / Errors / Warnings / Flags</div><h2 class="section-title">Errors / Warnings / Flags Encountered</h2></div></div>
+      <div class="question-frame technical">
+        <ul>
+          <li><strong>[fixed] Index drift:</strong> <code>shapes[5]</code> read after a removal+append grabbed the sidebar; HC chart mis-placed, DPPA chart retained. Fixed by capturing geometry before mutation.</li>
+          <li><strong>[fixed] Leftover DPPA content:</strong> the "Average of Deviation by Month" chart, the slide-2 illustration, and the slide-4 wire diagram all survived the first build; now stripped.</li>
+          <li><strong>[fixed] Low contrast:</strong> dark text on the template's dark callout cards (slides 2 + 4) was unreadable; switched to white.</li>
+          <li><strong>[fixed] Overflow / clipping:</strong> violations + HC body text ran off-slide; Method header was clipped by the card's rounded corner; indents were inconsistent.</li>
+          <li><strong>[worked around, not in committed code]</strong> a throwaway inspection script hit a <code>cp1252</code> console <code>UnicodeEncodeError</code> on &#916;V; reran with UTF-8. The deck content itself stores Unicode fine.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section narrative" id="open-questions-next-phase-seeds">
+      <div class="section-header"><div><div class="section-index">08 / Open Questions / Next Phase Seeds</div><h2 class="section-title">Open Questions / Next Phase Seeds</h2></div></div>
+      <div class="question-frame">
+        <ul>
+          <li><strong>PHASE-04 next:</strong> final slide-by-slide QA sign-off, confirm provenance (no <code>ref/</code>-derived content embedded), and commit + push. PDF is already exported.</li>
+          <li><strong>PowerPoint fidelity:</strong> open the deck in actual PowerPoint to confirm the LibreOffice-black objects are truly gone and Allotrope/CEBA brand survives natively.</li>
+          <li><strong>Render artifacts:</strong> decide whether to commit the per-slide PNGs or only the PDF (PNGs are QA aids, not deliverables).</li>
+        </ul>
+      </div>
+      <div class="footer-note">artifact generated for reflection, not presentation theater</div>
+    </section>
+  </main>
+  <script>
+    (function() { const c = document.querySelectorAll('canvas'); c.forEach((cv) => { cv.classList.add('report-chart'); const p = cv.parentElement; if (p && p.classList.contains('technical-frame') && !p.classList.contains('chart-frame')) p.classList.add('chart-frame'); }); })();
+    if (window.Chart) { Chart.defaults.devicePixelRatio = 1; Chart.defaults.animation = false; Chart.defaults.resizeDelay = 150; Chart.defaults.normalized = true; Chart.defaults.maintainAspectRatio = false; Chart.defaults.responsive = true; }
+  </script>
+</body>
+</html>

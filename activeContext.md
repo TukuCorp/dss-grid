@@ -15,9 +15,13 @@ One commit + HTML report per phase, pushed to `main`.
 - [x] **PHASE-02 — colleague-facing narrative.** Final copy for all 10 slides:
       titles, body text, one-line takeaways, method statement. 11 figures verified
       against canonical run CSVs. Number verification log appended to slide-map.md.
-- [ ] **PHASE-03 — deck assembly via present skill.** Build
-      `present/dss-grid-hosting-capacity.pptx` from template copy, placing charts
-      and copy at existing shape positions.
+- [x] **PHASE-03 — deck assembly.** Built `present/dss-grid-hosting-capacity.pptx`
+      (10 slides) via `present/build_deck.py` — a direct `python-pptx` edit of a
+      template **copy** (not the `present` skill; deviation noted), preserving masters,
+      Allotrope+CEBA logos, and brand. Fixed a prior index-drift bug that left the
+      DPPA "Average of Deviation" chart in place; gave Hosting Capacity its own slide
+      (template 12); reordered to the slide-map narrative arc; stripped leftover DPPA
+      illustration/wire-diagram. As-built map appended to `present/slide-map.md`.
 - [ ] **PHASE-04 — review, QA, and share.** Slide-by-slide QA, optional PDF export,
       commit + push.
 
