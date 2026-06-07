@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-06-08
 
-## Plan 2 — deck assembly (2026-06-08) 🔄 in progress
+## Plan 2 — deck assembly (2026-06-08) ✅ complete
 
 Implementing `plans/2026-06-06-findings-deck-assembly-plan.md` (GAP-02).
 One commit + HTML report per phase, pushed to `main`.
@@ -22,8 +22,29 @@ One commit + HTML report per phase, pushed to `main`.
       DPPA "Average of Deviation" chart in place; gave Hosting Capacity its own slide
       (template 12); reordered to the slide-map narrative arc; stripped leftover DPPA
       illustration/wire-diagram. As-built map appended to `present/slide-map.md`.
-- [ ] **PHASE-04 — review, QA, and share.** Slide-by-slide QA, optional PDF export,
-      commit + push.
+- [x] **PHASE-04 — review, QA, and share.** Slide-by-slide QA of all 10 rendered
+      slides: brand (Allotrope+CEBA logos, dark sidebar, teal accent) preserved on
+      every slide; no leftover DPPA placeholder charts/diagrams; charts legible and
+      on the correct slides; numbers consistent with the canonical run. PDF exported
+      (`present/render/dss-grid-hosting-capacity.pdf`). Provenance: deck embeds only
+      the template + dss-grid-derived chart PNGs; no `ref/` partner content.
+
+## Review / results — Plan 2 (2026-06-08)
+
+Plan 2 (deck assembly, GAP-02) complete — all 4 phases implemented, QA'd, committed,
+and pushed to `main`.
+
+- **Deliverable:** `present/dss-grid-hosting-capacity.pptx` — a 10-slide, on-brand
+  colleague-facing deck (Title → DPPA hook → Network → Method → Violations → Voltage
+  Profile → Hosting Capacity → Validation → Key Findings → Recommendation).
+- **Reproducible build:** `present/build_deck.py` edits a template copy via python-pptx;
+  re-runnable. PDF + per-slide PNGs in `present/render/`.
+- **Fidelity:** every quoted figure traces to the canonical run (slide-map verification
+  log); 5 of 6 chart PNGs placed.
+- **Deviation:** built with python-pptx instead of the `present` skill (shape-level
+  control needed to strip embedded DPPA diagram shapes); brand preserved regardless.
+- **Open / next:** spot-check in actual PowerPoint (LibreOffice was the QA renderer);
+  optional feeder-477 parity re-run (GAP-08).
 
 ---
 
