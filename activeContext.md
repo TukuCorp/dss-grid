@@ -1,6 +1,26 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-06-06
+**Last updated:** 2026-06-08
+
+## Plan 2 — deck assembly (2026-06-08) 🔄 in progress
+
+Implementing `plans/2026-06-06-findings-deck-assembly-plan.md` (GAP-02).
+One commit + HTML report per phase, pushed to `main`.
+
+- [x] **PHASE-01 — scope lock + slide map.** Created `present/slide-map.md` with
+      10-slide narrative arc, template layout inventory, chart PNG mapping, and
+      scope decisions (locked 2026-06-07). Audience: technical-but-not-author
+      colleagues. Framing: DPPA as 1-slide motivation hook. Delivery: commit under
+      `present/`. All 4 chart PNGs mapped to slides; 2 available but unused.
+- [ ] **PHASE-02 — colleague-facing narrative.** Per-slide takeaway copy + method
+      statement + title/section-divider text.
+- [ ] **PHASE-03 — deck assembly via present skill.** Build
+      `present/dss-grid-hosting-capacity.pptx` from template copy, placing charts
+      and copy at existing shape positions.
+- [ ] **PHASE-04 — review, QA, and share.** Slide-by-slide QA, optional PDF export,
+      commit + push.
+
+---
 
 ## Plan 1 — presentation chart PNGs (2026-06-06) ✅ complete
 
