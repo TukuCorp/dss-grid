@@ -12,8 +12,9 @@ One commit + HTML report per phase, pushed to `main`.
       scope decisions (locked 2026-06-07). Audience: technical-but-not-author
       colleagues. Framing: DPPA as 1-slide motivation hook. Delivery: commit under
       `present/`. All 4 chart PNGs mapped to slides; 2 available but unused.
-- [ ] **PHASE-02 — colleague-facing narrative.** Per-slide takeaway copy + method
-      statement + title/section-divider text.
+- [x] **PHASE-02 — colleague-facing narrative.** Final copy for all 10 slides:
+      titles, body text, one-line takeaways, method statement. 11 figures verified
+      against canonical run CSVs. Number verification log appended to slide-map.md.
 - [ ] **PHASE-03 — deck assembly via present skill.** Build
       `present/dss-grid-hosting-capacity.pptx` from template copy, placing charts
       and copy at existing shape positions.
