@@ -1,9 +1,10 @@
 ---
 title: "dss-grid Findings: Slide Map & Deck Assembly (GAP-02)"
 date: "2026-06-06"
-status: "draft"
+status: "scope-locked"
 request: "Build the colleague-shareable dss-grid findings presentation — plan 2 of 2, covering GAP-02 (findings-to-slides map) and deck assembly via the present skill on the Allotrope template, folding in GAP-03 narrative, GAP-04 branding, and GAP-05 scope."
 plan_type: "multi-phase"
+status_note: "scope-locked 2026-06-07 — Grill Me Q-001/Q-002/Q-003 resolved"
 research_inputs:
   - "reports/2026-06-06-findings-presentation-gap-analysis.md"
 ---
@@ -12,6 +13,12 @@ research_inputs:
 
 ## Objective
 Turn dss-grid's validated hosting-capacity findings into a colleague-shareable PowerPoint deck, built on the existing Allotrope template so it inherits the brand, masters, and layouts. This plan resolves the storyline (the template tells a DPPA-pricing story, not a grid-engineering one), writes the colleague-facing narrative, and assembles the `.pptx` via the `present` skill using the PNG charts from `plans/2026-06-06-findings-chart-png-rendering-plan.md`. It is the second of two critical-path plans and depends on that plan's PNG output.
+
+## Decisions Locked (2026-06-07)
+Grill Me Q-001/Q-002/Q-003 are resolved (user, remote session) — these were the only blockers, so PHASE-01 is cleared to start:
+- **Q-001 — audience/length:** Technical-but-not-author colleagues, ~8–12 slides, results-first (confirms ASM-001/ASM-002).
+- **Q-002 — DPPA framing:** Keep as a single-slide motivation hook bridging to the same Nhon Trach network (confirms ASM-003).
+- **Q-003 — delivery:** Commit the deck + `slide-map.md` under `present/` after a `ref/` provenance check; push to `main` is in scope (resolves TASK-04-03).
 
 ## Context Snapshot
 - **Current state:** Template `present/Allotrope DPPA insights (original template).pptx` has 15 slides, 24 layouts, 29 media assets — a polished, branded **DPPA pricing/finance** deck (slide flow: title → off-site DPPA models → physical/synthetic DPPA → pros/cons → risks → CFMP-vs-FMP market price → diurnal profile → QKHhc settlement math → feasibility scenario → recap). dss-grid's findings have **zero slide-level overlap** with this content. Findings live in `runs/p4_475/REPORT.md`, `runs/phase3_477/REPORT.md`, and `reports/2026-05-30-final-dss-grid-replication.html`. The `present` skill (edits a template in place, preserving masters, swapping content + dropping in PNGs) is the build mechanism.
@@ -149,6 +156,8 @@ Prove the deck is correct, on-brand, and ready to send.
 - **ALT-002:** Ship the existing HTML synthesis report instead of a deck. Rejected — the user asked specifically for a PowerPoint on the template for colleagues.
 
 ## Grill Me
+> **Resolved 2026-06-07** (see "Decisions Locked" above): Q-001 → technical colleagues, ~8–12 slides, results-first; Q-002 → keep DPPA as a 1-slide motivation hook; Q-003 → commit under `present/`.
+
 1. **Q-001:** Who is the audience and how long should it run — technical engineers (deeper, ~12 slides) or a mixed business/policy group (lighter, ~6–8 slides)?
    - **Recommended default:** Technical-but-not-author colleagues, ~8–12 slides, results-first.
    - **Why this matters:** Sets slide count, depth, and which charts/takeaways make the cut (PHASE-01/02).

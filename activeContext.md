@@ -19,8 +19,10 @@ all pushed to `main`.
       `tests/test_phase8_charts.py` (3 cases); rendered the 6 slide-ready PNGs into
       `present/assets/charts/`. ruff + mypy clean, 40 tests pass.
 
-Next: deck assembly is `plans/2026-06-06-findings-deck-assembly-plan.md` (GAP-02),
-gated on the audience/length + DPPA-framing decisions (its Grill Me Q-001/Q-002).
+Next: deck assembly is `plans/2026-06-06-findings-deck-assembly-plan.md` (GAP-02).
+Scope locked 2026-06-07 (Grill Me Q-001/Q-002/Q-003 resolved): technical-but-not-author
+audience, ~8–12 slides, DPPA kept as a 1-slide motivation hook, deck committed under
+`present/`. PHASE-01 (`present/slide-map.md`) is cleared to start.
 
 ---
 
