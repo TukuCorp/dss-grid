@@ -55,16 +55,22 @@ def _command(dss: Any, cmd: str) -> str:
     return dss.run_command(cmd)
 
 
-def solve_snapshot(master_file: Path, dss: Any | None = None) -> SolveResult:
+def solve_snapshot(
+    master_file: Path, dss: Any | None = None, load_mult: float = 1.0
+) -> SolveResult:
     """Redirect ``master_file`` and run a single snapshot Solve.
 
     Port of ``ip_feeder.py:111-125``. Loss percentage follows the partner's sign
     convention (TotalPower is negated; a net-generating circuit flips the sign).
+    When ``load_mult`` != 1.0, the ``LoadMult`` is set before solving so that
+    the operating point reflects a different loading scenario (e.g. min-load).
     """
     if dss is None:
         dss = _load_dss()
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
+    if load_mult != 1.0:
+        _command(dss, f"Set LoadMult={load_mult}")
     _command(dss, "Solve")
 
     converged = bool(dss.Solution.Converged())
@@ -120,6 +126,7 @@ def analyze_snapshot(
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
     dss: Any | None = None,
+    load_mult: float = 1.0,
 ) -> SnapshotAnalysis:
     """Solve a feeder snapshot and run every violation check.
 
@@ -131,7 +138,7 @@ def analyze_snapshot(
 
     if dss is None:
         dss = _load_dss()
-    result = solve_snapshot(master_file, dss=dss)
+    result = solve_snapshot(master_file, dss=dss, load_mult=load_mult)
     undervoltages, overvoltages = checks.check_voltage_violations(dss, upper_pu, lower_pu)
     transformer_overloads, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
     line_overloads, _ = checks.check_line_overloads(dss, line_max_pu)

@@ -18,8 +18,20 @@ REF_ROOT = (
 )
 
 
-def _sample(pct, over=0, under=0, xfmr=0, line=0, converged=True):
-    return HCSample(pct, over, under, xfmr, line, 0.95, 1.02, converged)
+def _sample(pct, over=0, under=0, xfmr=0, line=0, converged=True, scenario="peak",
+            reverse_flow=False):
+    return HCSample(
+        penetration_pct=pct,
+        scenario=scenario,
+        n_overvoltages=over,
+        n_undervoltages=under,
+        n_xfmr_overloads=xfmr,
+        n_line_overloads=line,
+        reverse_flow=reverse_flow,
+        min_pu_voltage=0.95,
+        max_pu_voltage=1.02,
+        converged=converged,
+    )
 
 
 def test_total_violations() -> None:
@@ -52,7 +64,10 @@ def test_hosting_capacity_ignores_nonconverged() -> None:
 def test_sweep_existing_pv_matches_phase1_at_baseline() -> None:
     from dss_grid.hosting_capacity import sweep
 
-    samples = {s.penetration_pct: s for s in sweep(REF_ROOT / "475" / "Master.dss", [50, 100])}
+    samples = {s.penetration_pct: s for s in sweep(
+        REF_ROOT / "475" / "Master.dss", [50, 100],
+        scenarios=[{"name": "peak", "load_mult": 1.0}],
+    )}
     base = samples[100]  # authored PV == 100% reference == Phase 1 snapshot
     assert base.n_undervoltages == 31
     assert base.n_xfmr_overloads == 15
@@ -66,7 +81,8 @@ def test_sweep_existing_pv_matches_phase1_at_baseline() -> None:
 def test_sweep_synthesizes_pv_and_reaches_capacity() -> None:
     from dss_grid.hosting_capacity import sweep
 
-    samples = sweep(REF_ROOT / "477" / "Master.dss", [0, 100, 400])
+    samples = sweep(REF_ROOT / "477" / "Master.dss", [0, 100, 400],
+                    scenarios=[{"name": "peak", "load_mult": 1.0}])
     by_pct = {s.penetration_pct: s for s in samples}
     # Synthesizing PV at the load bus offloads the DAIDAT transformer at 100%...
     assert by_pct[0].n_xfmr_overloads == 1

@@ -7,9 +7,24 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 
+class Scenario(BaseModel):
+    name: str
+    load_mult: float
+
+
+class ScenarioConfig(BaseModel):
+    scenarios: list[Scenario] = Field(
+        default_factory=lambda: [
+            Scenario(name="peak", load_mult=1.0),
+            Scenario(name="min_load", load_mult=0.3),
+        ]
+    )
+
+
 class VoltageBounds(BaseModel):
     upper_pu: float = 1.05
     lower_pu: float = 0.95
+    voltage_step_pct: float = 0.03
 
 
 class LoadingBounds(BaseModel):
@@ -22,6 +37,7 @@ class SnapshotConfig(BaseModel):
     output_dir: Path
     voltage: VoltageBounds = Field(default_factory=VoltageBounds)
     loading: LoadingBounds = Field(default_factory=LoadingBounds)
+    scenarios: ScenarioConfig = Field(default_factory=ScenarioConfig)
 
 
 class HostingCapacityConfig(BaseModel):
@@ -32,9 +48,12 @@ class HostingCapacityConfig(BaseModel):
     )
     voltage: VoltageBounds = Field(default_factory=VoltageBounds)
     loading: LoadingBounds = Field(default_factory=LoadingBounds)
+    scenarios: ScenarioConfig = Field(default_factory=ScenarioConfig)
     # If a feeder has no PVSystem elements, synthesize one per load bus sized to
     # ``penetration_pct/100 * load_kVA``.
     synthesize_pv_if_missing: bool = True
+    # Optional interrupting ratings for protection criterion: bus/device name -> kA
+    interrupting_ratings: dict[str, float] = Field(default_factory=dict)
 
 
 class ProjectConfig(BaseModel):

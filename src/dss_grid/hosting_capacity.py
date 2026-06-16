@@ -16,13 +16,18 @@ from typing import Any
 @dataclass
 class HCSample:
     penetration_pct: float
+    scenario: str
     n_overvoltages: int
     n_undervoltages: int
     n_xfmr_overloads: int
     n_line_overloads: int
+    reverse_flow: bool
     min_pu_voltage: float
     max_pu_voltage: float
     converged: bool
+    n_protection_violations: int = 0
+    n_flicker_violations: int = 0
+    pct_losses: float = 0.0
 
     @property
     def total_violations(self) -> int:
@@ -31,6 +36,8 @@ class HCSample:
             + self.n_undervoltages
             + self.n_xfmr_overloads
             + self.n_line_overloads
+            + self.n_protection_violations
+            + self.n_flicker_violations
         )
 
 
@@ -95,49 +102,90 @@ def sweep(
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
     dss: Any | None = None,
+    scenarios: list | None = None,
 ) -> list[HCSample]:
-    """Run a PV penetration sweep and return one :class:`HCSample` per level."""
+    """Run a PV penetration sweep and return one :class:`HCSample` per level per scenario.
+
+    When ``scenarios`` is provided (list of dicts with ``name`` and ``load_mult``),
+    the sweep runs each scenario for each penetration level. Otherwise only peak
+    (load_mult=1.0) is used, preserving backward compatibility.
+    """
     from dss_grid import checks
     from dss_grid.solver import _command, _load_dss, bus_pu_voltages
 
     if dss is None:
         dss = _load_dss()
     master_file = Path(master_file)
+
+    if scenarios is None:
+        scenarios = [{"name": "peak", "load_mult": 1.0}]
+
     samples: list[HCSample] = []
 
-    for p in penetrations_pct:
-        factor = p / 100.0
-        _command(dss, "Clear")
-        _command(dss, f'Redirect "{master_file}"')
-        if _existing_pv_names(dss):
-            _scale_existing_pv(dss, factor)
-        elif synthesize_pv_if_missing:
-            _synthesize_pv(dss, factor)
-        _command(dss, "Solve")
+    for sc in scenarios:
+        for p in penetrations_pct:
+            factor = p / 100.0
+            _command(dss, "Clear")
+            _command(dss, f'Redirect "{master_file}"')
+            if _existing_pv_names(dss):
+                _scale_existing_pv(dss, factor)
+            elif synthesize_pv_if_missing:
+                _synthesize_pv(dss, factor)
+            load_mult = sc.get("load_mult", 1.0)
+            if load_mult != 1.0:
+                _command(dss, f"Set LoadMult={load_mult}")
+            _command(dss, "Solve")
 
-        converged = bool(dss.Solution.Converged())
-        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-        line, _ = checks.check_line_overloads(dss, line_max_pu)
-        bus_v, _, _ = bus_pu_voltages(dss)
-        min_v = bus_v[0][0] if bus_v else 0.0
-        max_v = bus_v[-1][0] if bus_v else 0.0
-        samples.append(
-            HCSample(
-                penetration_pct=p,
-                n_overvoltages=len(over),
-                n_undervoltages=len(under),
-                n_xfmr_overloads=len(xfmr),
-                n_line_overloads=len(line),
-                min_pu_voltage=min_v,
-                max_pu_voltage=max_v,
-                converged=converged,
+            converged = bool(dss.Solution.Converged())
+            under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+            xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+            line, _ = checks.check_line_overloads(dss, line_max_pu)
+            rev_flow = checks.check_reverse_power_flow(dss)
+            bus_v, _, _ = bus_pu_voltages(dss)
+            min_v = bus_v[0][0] if bus_v else 0.0
+            max_v = bus_v[-1][0] if bus_v else 0.0
+            losses_kw = dss.Circuit.Losses()[0] / 1000.0
+            samples.append(
+                HCSample(
+                    penetration_pct=p,
+                    scenario=sc["name"],
+                    n_overvoltages=len(over),
+                    n_undervoltages=len(under),
+                    n_xfmr_overloads=len(xfmr),
+                    n_line_overloads=len(line),
+                    reverse_flow=bool(rev_flow),
+                    min_pu_voltage=min_v,
+                    max_pu_voltage=max_v,
+                    converged=converged,
+                    pct_losses=losses_kw,
+                )
             )
-        )
     return samples
 
 
 def hosting_capacity(samples: list[HCSample]) -> float:
     """Return the highest penetration_pct with no violations, else 0.0."""
     clean = [s.penetration_pct for s in samples if s.converged and s.total_violations == 0]
+    return max(clean) if clean else 0.0
+
+
+def hosting_capacity_sg(samples: list[HCSample]) -> float:
+    """ICA-SG: HC ignoring reverse-flow violations (thermal, voltage, protection, flicker)."""
+    clean = [
+        s.penetration_pct
+        for s in samples
+        if s.converged
+        and (s.n_overvoltages + s.n_undervoltages + s.n_xfmr_overloads + s.n_line_overloads
+             + s.n_protection_violations + s.n_flicker_violations) == 0
+    ]
+    return max(clean) if clean else 0.0
+
+
+def hosting_capacity_of(samples: list[HCSample]) -> float:
+    """ICA-OF: HC including reverse-flow as a binding criterion."""
+    clean = [
+        s.penetration_pct
+        for s in samples
+        if s.converged and s.total_violations == 0 and not s.reverse_flow
+    ]
     return max(clean) if clean else 0.0

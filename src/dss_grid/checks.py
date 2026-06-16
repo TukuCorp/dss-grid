@@ -115,6 +115,24 @@ def check_line_overloads(
     return overloaded, unloaded
 
 
+def check_reverse_power_flow(dss: Any) -> dict[str, float]:
+    """Return ``{element_name: net_kW}`` for elements with net reverse power flow.
+
+    Reads signed real power at the feeder head (substation transformer / circuit
+    ``TotalPower``). OpenDSS ``TotalPower`` uses generator sign convention
+    (positive = power into the circuit from the source). After the partner's
+    negation (``TotalPower * -1``) the value is positive when the circuit is
+    net-generating (reverse flow / export).
+
+    Returns ``{"feeder_head": total_power_kw}`` when the circuit is exporting,
+    otherwise an empty dict.
+    """
+    total_power_kw = dss.Circuit.TotalPower()[0] * -1
+    if total_power_kw > 0:
+        return {"feeder_head": total_power_kw}
+    return {}
+
+
 def check_blown_fuses(dss: Any) -> list[str]:
     """Return list of blown fuse names.
 

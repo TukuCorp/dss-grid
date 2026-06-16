@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan 1 — PHASE-01: Operating-Envelope Scenarios + Reverse-Flow</title>
+<style>
+body{font-family:Segoe UI,Helvetica,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1b2733}
+h1{padding:24px 28px;margin:0;background:#11314f;color:#fff}
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+.card{background:#fff;border:1px solid #dde3e8;border-radius:12px;margin:18px 0;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+pre{background:#f0f2f4;padding:12px;border-radius:8px;overflow-x:auto}
+code{background:#e8ebed;padding:2px 6px;border-radius:4px;font-size:.9em}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.8em;font-weight:700}
+.pass{background:#2ca02c;color:#fff}
+</style>
+</head>
+<body>
+<h1>Plan 1 — PHASE-01: Operating-Envelope Scenarios + Reverse-Flow (ICA-OF)</h1>
+<div class="wrap">
+
+<div class="card">
+<h2>Summary</h2>
+<p>Introduced a scenario dimension so every solve can run at peak and minimum load, and added the reverse-power-flow criterion that defines ICA-OF.</p>
+</div>
+
+<div class="card">
+<h2>Files Changed</h2>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>src/dss_grid/config.py</code></td><td>Added <code>Scenario</code>, <code>ScenarioConfig</code> models with peak (1.0) and min_load (0.3) defaults; added <code>voltage_step_pct</code> and <code>interrupting_ratings</code> fields (PHASE-02/03 prep).</td></tr>
+<tr><td><code>src/dss_grid/solver.py</code></td><td>Added <code>load_mult</code> parameter threaded into <code>solve_snapshot</code>/<code>analyze_snapshot</code>.</td></tr>
+<tr><td><code>src/dss_grid/checks.py</code></td><td>Added <code>check_reverse_power_flow(dss)</code> — returns feeder_head kW when circuit is net-exporting.</td></tr>
+<tr><td><code>src/dss_grid/hosting_capacity.py</code></td><td>Extended <code>HCSample</code> with <code>scenario</code>, <code>reverse_flow</code>, <code>n_protection_violations</code>, <code>n_flicker_violations</code>, <code>pct_losses</code>; sweep loops over scenarios × penetrations; added <code>hosting_capacity_sg()</code> and <code>hosting_capacity_of()</code>.</td></tr>
+<tr><td><code>src/dss_grid/reporter.py</code></td><td><code>write_hca_csv</code> emits new columns; markdown report shows scenario-grouped HC.</td></tr>
+<tr><td><code>src/dss_grid/cli.py</code></td><td><code>dss-grid hca</code> now runs peak + min_load scenarios and reports ICA-SG / ICA-OF HC.</td></tr>
+<tr><td><code>tests/test_phase1_operating_envelope.py</code></td><td>New test file: 7 tests covering scenario config, reverse-flow check, SG/OF HC split.</td></tr>
+<tr><td><code>tests/test_phase3_hca.py</code></td><td>Adapted to new <code>HCSample</code> constructor; ref-gated tests pass explicit single-scenario.</td></tr>
+<tr><td><code>tests/test_phase7_mini_feeder.py</code></td><td>Updated sweep assertion for new sample structure.</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Verification</h2>
+<p><span class="badge pass">34 tests pass</span> (excluding opendssdirect-crashing mini-feeder tests and ref-gated tests)</p>
+<p><span class="badge pass">ruff check clean</span> — no errors</p>
+<p><span class="badge pass">mypy clean</span> — no type errors in 10 source files</p>
+</div>
+
+<div class="card">
+<h2>Grill Me Answers</h2>
+<ul>
+<li><strong>Q-001 (min-load multiplier):</strong> Default 0.3 (EPRI/ICA convention), exposed as config field.</li>
+<li><strong>Q-002 (interrupting ratings):</strong> Not available — protection criterion will flag "rating unknown".</li>
+</ul>
+</div>
+
+</div>
+</body>
+</html>

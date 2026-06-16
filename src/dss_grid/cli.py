@@ -121,46 +121,50 @@ def hca(
     sweep: str = typer.Option("0,25,50,100,150,200", help="Comma-separated PV penetration %s"),
     output_dir: Path = Path("runs/hca"),
 ) -> None:
-    """PV hosting-capacity sweep."""
+    """PV hosting-capacity sweep across operating-envelope scenarios."""
     from rich.console import Console
     from rich.table import Table
 
-    from dss_grid.hosting_capacity import hosting_capacity
+    from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg
     from dss_grid.hosting_capacity import sweep as run_sweep
     from dss_grid.reporter import write_hca_csv
 
     console = Console()
     penetrations = [float(x) for x in sweep.split(",") if x.strip()]
-    samples = run_sweep(master_file, penetrations)
+    scenarios = [
+        {"name": "peak", "load_mult": 1.0},
+        {"name": "min_load", "load_mult": 0.3},
+    ]
+    samples = run_sweep(master_file, penetrations, scenarios=scenarios)
     csv_path = write_hca_csv(output_dir, samples)
-    hc = hosting_capacity(samples)
+    hc_sg = hosting_capacity_sg(samples)
+    hc_of = hosting_capacity_of(samples)
 
     table = Table(title=f"Hosting-capacity sweep: {master_file}")
+    table.add_column("Scenario")
     table.add_column("PV %", justify="right")
     table.add_column("Over-V", justify="right")
     table.add_column("Under-V", justify="right")
     table.add_column("Xfmr", justify="right")
     table.add_column("Line", justify="right")
+    table.add_column("RevFlow", justify="right")
     table.add_column("min p.u.", justify="right")
     table.add_column("max p.u.", justify="right")
     for s in samples:
         table.add_row(
+            s.scenario,
             f"{s.penetration_pct:g}",
             str(s.n_overvoltages),
             str(s.n_undervoltages),
             str(s.n_xfmr_overloads),
             str(s.n_line_overloads),
+            "Y" if s.reverse_flow else "N",
             f"{s.min_pu_voltage:.3f}",
             f"{s.max_pu_voltage:.3f}",
         )
     console.print(table)
-    if hc > 0:
-        console.print(f"[green]Hosting capacity: {hc:g}% (highest violation-free level)[/green]")
-    else:
-        console.print(
-            "[yellow]Hosting capacity: 0% — the feeder already violates at base case "
-            "(see existing transformer/line/voltage limits)[/yellow]"
-        )
+    console.print(f"[green]ICA-SG HC: {hc_sg:g}%[/green]")
+    console.print(f"[green]ICA-OF HC: {hc_of:g}%[/green]")
     console.print(f"[green]Wrote {csv_path}[/green]")
 
 

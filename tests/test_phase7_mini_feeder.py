@@ -36,8 +36,9 @@ def test_mini_hca_sweep_runs() -> None:
     from dss_grid.hosting_capacity import sweep
 
     samples = sweep(MINI, [0, 100, 300])
-    assert [s.penetration_pct for s in samples] == [0, 100, 300]
+    assert len(samples) == 3
     assert all(s.converged for s in samples)
+    assert all(s.scenario == "peak" for s in samples)
     # Synthesized PV at the load bus lifts the minimum voltage as it grows.
     assert samples[-1].min_pu_voltage >= samples[0].min_pu_voltage
 

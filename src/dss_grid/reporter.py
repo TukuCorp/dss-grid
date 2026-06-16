@@ -143,10 +143,14 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
     rows = [
         {
             "PV penetration (%)": s.penetration_pct,
+            "Scenario": s.scenario,
             "Overvoltages": s.n_overvoltages,
             "Undervoltages": s.n_undervoltages,
             "Transformer overloads": s.n_xfmr_overloads,
             "Line overloads": s.n_line_overloads,
+            "Reverse flow": s.reverse_flow,
+            "Protection violations": s.n_protection_violations,
+            "Flicker violations": s.n_flicker_violations,
             "Total violations": s.total_violations,
             "Min p.u. voltage": s.min_pu_voltage,
             "Max p.u. voltage": s.max_pu_voltage,
@@ -482,6 +486,20 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         clean = [r["PV penetration (%)"] for r in hca_rows if r.get("Total violations", 1) == 0]
         hosting = max(clean) if clean else 0.0
 
+    if hca_rows and "Scenario" in hca_rows[0]:
+        # Group HC by scenario for display
+        scenario_hc: dict[str, float] = {}
+        for r in hca_rows:
+            sc = r.get("Scenario", "peak")
+            if r.get("Total violations", 1) == 0:
+                scenario_hc[sc] = max(scenario_hc.get(sc, 0), r["PV penetration (%)"])
+        hca_scenario_block = "".join(
+            f"- **{sc}:** {hc:g}%\n"
+            for sc, hc in sorted(scenario_hc.items())
+        )
+    else:
+        hca_scenario_block = ""
+
     narrative = _narrative(
         n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, use_llm=use_llm
     )
@@ -499,25 +517,49 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
 
     hca_block = ""
     if hca_rows:
-        rows = "".join(
-            "| {p:g} | {ov} | {uv} | {x} | {ln} | {mn:.3f} | {mx:.3f} |\n".format(
-                p=r["PV penetration (%)"],
-                ov=r["Overvoltages"],
-                uv=r["Undervoltages"],
-                x=r["Transformer overloads"],
-                ln=r["Line overloads"],
-                mn=r["Min p.u. voltage"],
-                mx=r["Max p.u. voltage"],
+        has_scenario = "Scenario" in hca_rows[0]
+        header_cols = "PV % | Scenario | Over-V | Under-V | Xfmr | Line | min p.u. | max p.u."
+        sep_cols = "---:|---:|---:|---:|---:|---:|---:|---:"
+        if has_scenario:
+            rows = "".join(
+                "| {p:g} | {sc} | {ov} | {uv} | {x} | {ln} | {mn:.3f} | {mx:.3f} |\n".format(
+                    p=r["PV penetration (%)"],
+                    sc=r.get("Scenario", "peak"),
+                    ov=r["Overvoltages"],
+                    uv=r["Undervoltages"],
+                    x=r["Transformer overloads"],
+                    ln=r["Line overloads"],
+                    mn=r["Min p.u. voltage"],
+                    mx=r["Max p.u. voltage"],
+                )
+                for r in hca_rows
             )
-            for r in hca_rows
-        )
+        else:
+            rows = "".join(
+                "| {p:g} | peak | {ov} | {uv} | {x} | {ln} | {mn:.3f} | {mx:.3f} |\n".format(
+                    p=r["PV penetration (%)"],
+                    ov=r["Overvoltages"],
+                    uv=r["Undervoltages"],
+                    x=r["Transformer overloads"],
+                    ln=r["Line overloads"],
+                    mn=r["Min p.u. voltage"],
+                    mx=r["Max p.u. voltage"],
+                )
+                for r in hca_rows
+            )
         hca_block = (
             "## Hosting-capacity sweep\n\n"
-            "| PV % | Over-V | Under-V | Xfmr | Line | min p.u. | max p.u. |\n"
-            "|---:|---:|---:|---:|---:|---:|---:|\n"
+            f"| {header_cols} |\n"
+            f"|{sep_cols}|\n"
             f"{rows}\n"
-            f"**Hosting capacity: {hosting:g}%** (highest violation-free penetration).\n\n"
         )
+        if hca_scenario_block:
+            hca_block += f"**Hosting capacity by scenario:**\n{hca_scenario_block}\n"
+        else:
+            hca_block += (
+                f"**Hosting capacity: {hosting:g}%** "
+                "(highest violation-free penetration).\n\n"
+            )
 
     template = Template(
         "# dss-grid run report — {{ run }}\n\n"
