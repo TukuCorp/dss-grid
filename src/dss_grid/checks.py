@@ -133,6 +133,31 @@ def check_reverse_power_flow(dss: Any) -> dict[str, float]:
     return {}
 
 
+def check_fault_current_violations(
+    fault_currents: dict[str, float],
+    ratings: dict[str, float] | None = None,
+) -> dict[str, float]:
+    """Return ``{bus: fault_current_kA}`` for buses exceeding interrupting ratings.
+
+    When ``ratings`` is None (ratings unknown), all buses with non-zero fault
+    current are flagged with the note value -1.0 to indicate "rating unknown".
+    Otherwise only buses whose fault current exceeds the provided interrupting
+    rating are returned.
+    """
+    violations: dict[str, float] = {}
+    if ratings is None:
+        for bus, isc_ka in fault_currents.items():
+            if isc_ka > 0:
+                violations[bus] = -1.0
+        return violations
+    for bus, isc_ka in fault_currents.items():
+        if bus in ratings and isc_ka > ratings[bus]:
+            violations[bus] = isc_ka
+        elif bus not in ratings and isc_ka > 0:
+            violations[bus] = -1.0
+    return violations
+
+
 def check_blown_fuses(dss: Any) -> list[str]:
     """Return list of blown fuse names.
 

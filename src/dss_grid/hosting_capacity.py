@@ -111,7 +111,7 @@ def sweep(
     (load_mult=1.0) is used, preserving backward compatibility.
     """
     from dss_grid import checks
-    from dss_grid.solver import _command, _load_dss, bus_pu_voltages
+    from dss_grid.solver import _command, _load_dss, bus_pu_voltages, fault_study
 
     if dss is None:
         dss = _load_dss()
@@ -145,6 +145,10 @@ def sweep(
             min_v = bus_v[0][0] if bus_v else 0.0
             max_v = bus_v[-1][0] if bus_v else 0.0
             losses_kw = dss.Circuit.Losses()[0] / 1000.0
+
+            fault_currents = fault_study(master_file, dss=dss)
+            n_prot_violations = len(checks.check_fault_current_violations(fault_currents))
+
             samples.append(
                 HCSample(
                     penetration_pct=p,
@@ -157,6 +161,7 @@ def sweep(
                     min_pu_voltage=min_v,
                     max_pu_voltage=max_v,
                     converged=converged,
+                    n_protection_violations=n_prot_violations,
                     pct_losses=losses_kw,
                 )
             )

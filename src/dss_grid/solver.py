@@ -196,6 +196,32 @@ def solve_all(
     return results
 
 
+def fault_study(master_file: Path, dss: Any | None = None) -> dict[str, float]:
+    """Run a fault study and return ``{bus_name: Isc_kA}`` for each bus.
+
+    Sets ``Mode=Faultstudy``, solves, collects per-bus fault currents via
+    ``dss.Bus.Isc()``, then restores snapshot mode. Returns the dict of
+    buses with non-zero fault current magnitude.
+    """
+    if dss is None:
+        dss = _load_dss()
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{Path(master_file)}"')
+    _command(dss, "Set Mode=Faultstudy")
+    _command(dss, "Solve")
+    fault_currents: dict[str, float] = {}
+    for name in dss.Circuit.AllBusNames():
+        dss.Circuit.SetActiveBus(name)
+        isc = dss.Bus.Isc()
+        if isc:
+            mags = [abs(complex(isc[i], isc[i + 1])) for i in range(0, len(isc), 2)]
+            max_isc = max(mags)
+            if max_isc > 0:
+                fault_currents[name] = max_isc / 1000.0  # A -> kA
+    _command(dss, "Set Mode=SnapShot")
+    return fault_currents
+
+
 def solve_timeseries(master_file: Path, n_steps: int) -> list[SolveResult]:
     """Iterate the OpenDSS solution ``n_steps`` times."""
     raise NotImplementedError("Out of scope for v1 — see plans/ §8 (SMART-DS timeseries)")
