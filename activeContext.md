@@ -4,30 +4,45 @@
 
 ## Full grid-analytic report — research → gap → plan (2026-06-16) 📋 planned
 
-The prior NREL/UDICO hosting-capacity deliverable (Plans 1–2) was a **preliminary**
-study. Ran the research → gap → plan pipeline to scope a **full, study-grade**
-grid-analytic report (analytical parity with EPRI DRIVE / CA-IOU ICA Rule 21 /
-IEEE 1547-2018). Artifacts (committed, not yet implemented):
+The prior hosting-capacity deliverable (Plans 1–2) was a **preliminary** study. Ran
+research → gap → plan to scope a **full, study-grade** report, then **reconciled it
+against the actual NREL framework** once located.
 
+**NREL report provenance (key context):** the real NREL deliverable is
+`C:\Users\tukum\Downloads\Vietnam_TEA Framework_UDICO.pdf` — *"Vietnam Industrial Park
+Energy Assessments,"* Haley Ross & Sally Williams, NREL for the U.S. Dept. of State,
+17 pp., **"Draft — For Review Purposes Only."** It is a **framework/roadmap**, not a
+completed study. It confirms: NREL is the "partner" whose OpenDSS work `dss-grid`
+replicated (`hross2` = Haley Ross in `ip_feeder.py`); **Allotrope Partners** is the IP's
+advisory firm; the framework scopes **three** things — (1) rooftop solar+storage HCA,
+(2) a **Private Wire / DPPA** grid-impact analysis, (3) a **capacity-expansion / TEA**
+lens (NREL's unreleased **CADET**). NREL's stack = OpenDSS + OpenDSSDirect.py + SHIFT +
+EMeRGE/DISCO (so `dss-grid` ≈ an open EMeRGE/DISCO). The report is *outside* the repo
+(in `Downloads/`); a REopt/PySAM checkout sits at `Downloads/reopt-pysam/`.
+
+Artifacts (committed, not yet implemented; all reconciled to the NREL framework):
 - **Research:** [research/2026-06-16_full-grid-report-scope.md](research/2026-06-16_full-grid-report-scope.md)
-  — a full report = multi-criteria (6 limiting criteria: thermal, steady-state
-  voltage, voltage-fluctuation/flicker, protection/fault-current, reverse-power-flow/
-  operational-flexibility, safety/reliability), multi-scenario (incl. minimum-load),
-  *locational* HC, optionally QSTS, shipped as a defensible study document.
+  — six-criteria benchmark + a "Reconciliation with the NREL Framework" section
+  (NREL's 5 criteria incl. **power losses**; named scenarios; iterative/fixed-location).
 - **Gap analysis:** [reports/2026-06-16-full-grid-report-gap-analysis.md](reports/2026-06-16-full-grid-report-gap-analysis.md)
-  — 13 gaps (2 CRITICAL, 4 HIGH); current repo covers ~2.5 criteria at a single peak
-  snapshot. Grouped into three sprints.
-- **Three multi-phase plans** (sequenced; Plan 1 first, 2–3 depend on it):
-  1. [plans/2026-06-16-operating-envelope-criteria-plan.md](plans/2026-06-16-operating-envelope-criteria-plan.md)
-     — min-load scenarios + reverse-flow/ICA-OF + protection/fault-current + flicker (4 phases).
-  2. [plans/2026-06-16-locational-exact-hosting-capacity-plan.md](plans/2026-06-16-locational-exact-hosting-capacity-plan.md)
-     — per-bus HC map + binary-search exact HC + load/EV HC (4 phases).
-  3. [plans/2026-06-16-study-grade-report-timeseries-plan.md](plans/2026-06-16-study-grade-report-timeseries-plan.md)
-     — study-grade report document + sensitivity + QSTS + regulator/cap modeling (5 phases).
+  — **18 gaps** (GAP-14..18 added in the NREL reconciliation: private wire, BESS,
+  capacity-expansion/TEA, data validation, power losses). GAP-05 re-rated MEDIUM.
+- **Five multi-phase plans** (sequenced; Plan 1 first):
+  1. [operating-envelope-criteria](plans/2026-06-16-operating-envelope-criteria-plan.md)
+     — NREL scenarios + criteria completeness incl. power losses (4 phases).
+  2. [locational-exact-hosting-capacity](plans/2026-06-16-locational-exact-hosting-capacity-plan.md)
+     — iterative/single-point exact HC (NREL-recommended) + per-bus map value-add (4 phases).
+  3. [study-grade-report-timeseries](plans/2026-06-16-study-grade-report-timeseries-plan.md)
+     — NREL-shaped report doc + data validation + QSTS + regulator modeling (5 phases).
+  4. **NEW** [private-wire-dppa-bess](plans/2026-06-16-private-wire-dppa-bess-plan.md)
+     — NREL Task 2: private 22 kV line + BESS sizing + back-feed constraint (4 phases).
+  5. **NEW** [capacity-expansion-tea](plans/2026-06-16-capacity-expansion-tea-plan.md)
+     — NREL Task 3: REopt-based least-cost / private-wire breakeven (4 phases).
 
-**Open (Grill Me across plans):** min-load multiplier default (0.3?); availability of
-breaker interrupting ratings; candidate-bus set for locational HC; primary deliverable
-(reproducible HTML/md doc vs deck); real vs synthetic time-series profiles.
+**Open (Grill Me across plans):** NREL named-scenario set vs single min-load multiplier;
+breaker interrupting ratings availability; whether install location is pre-fixed (drives
+iterative-vs-map); remote solar facility distance/size + EVN back-feed policy; REopt API
+vs local; Vietnam financial inputs; primary deliverable (HTML/md doc vs deck).
 
 ---
 

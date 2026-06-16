@@ -200,3 +200,41 @@ LOW-tier gaps (GAP-11/12/13) ride along in whichever plan touches the relevant m
 ## Suggested Next Step
 
 Review this report, then invoke `/plan` **three times** — once per plan in the sequencing table (Plan 1 first, as Plans 2–3 depend on its criteria layer). Each plan row already lists its gaps, reusable assets, and phase count, so it can feed `/plan` directly.
+
+---
+
+## Reconciliation with the NREL Framework (2026-06-16)
+
+After this report was drafted, the actual NREL deliverable was located: **"Vietnam Industrial Park Energy Assessments"** (Haley Ross & Sally Williams, NREL for the U.S. Department of State; `Downloads/Vietnam_TEA Framework_UDICO.pdf`, 17 pp., **"Draft — For Review Purposes Only"**). It is a **framework/roadmap** that scopes the analysis — making it the authoritative target, with EPRI/ICA/IEEE as a depth ceiling. Adjustments to the gaps above:
+
+**Criteria correction (NREL §1.1.1 lists five):** voltage, thermal, **power quality**, **protection (fault current)**, **increased power losses**.
+- `dss-grid` already computes `pct_losses` ([solver.py:71](src/dss_grid/solver.py)) but never tests it as a violation — **NEW GAP-18 (MEDIUM):** promote power losses to a tracked criterion (a near-free add).
+- **GAP-04 reframed:** flicker is a *sub-item of power quality*, not a standalone sixth criterion. Keep, but report under power quality.
+- **GAP-03 reframed:** NREL frames back-feed as a **Vietnam/EVN project constraint** ("unless EVN allows power to back-feed, generation must never exceed IP load," §1.5), not a formal ICA-OF criterion. Still implement, but as a constraint check feeding BESS sizing.
+
+**Severity re-rating:**
+- **GAP-05 (locational per-bus map): HIGH → MEDIUM.** NREL recommends **fixed-location / iterative** analysis for this project because the install location is pre-selected (§1.1.3). Core deliverable = iterative HC at the candidate interconnection point(s); the full per-bus map is a value-add.
+
+**New gaps from NREL's full scope (the original report covered only Task 1, the rooftop HCA):**
+
+| Gap | Severity | Summary | Existing Assets |
+|---|---|---|---|
+| **GAP-14: Private Wire / DPPA grid-impact analysis** | HIGH | NREL Task 2 (§1.4–1.5): model a new 22 kV private line connecting the IP feeder to a remote solar+BESS farm; assess feeder impact; size the connection. Entirely missing. | `solver`/`checks` engine; add line + remote source to the OpenDSS model |
+| **GAP-15: BESS / storage modeling + sizing** | HIGH | Both NREL tasks hinge on **battery sizing** to absorb excess PV and prevent back-feed (§1.5, §1.6). `dss-grid` HC sweep is PV-only; no `Storage` element handling or dispatch. | `_synthesize_pv` pattern; OpenDSS `Storage`; `ref/.../Storage.dss` exists in SMART-DS sample |
+| **GAP-16: Capacity-expansion / techno-economic analysis** | MEDIUM | NREL §1.6: least-cost optimization (NREL's unreleased **CADET**) — when does the private wire pay off vs more onsite solar+storage; cost of unserved load. The "TEA" the framework is named for. | **REopt/PySAM** checkout at `Downloads/reopt-pysam/` is the open path; needs financial inputs + timeseries |
+| **GAP-17: Data validation per NREL/IREC best practice** | MEDIUM | NREL §1.2.1 cites Nagarajan & Zakai 2022 (NREL/TP-6A40-82450) §4.2 (model QC) / §4.3 (HCA result validation). `pandapower` cross-check is a start; no formal QC checklist. | [crosscheck.py](src/dss_grid/crosscheck.py); add QC checks |
+| **GAP-18: Power-losses criterion** | MEDIUM | NREL's 5th criterion; `pct_losses` computed but not tested. | [solver.py:71](src/dss_grid/solver.py) |
+
+**Alignment wins (no action needed):** `dss-grid` already uses NREL's exact engine (OpenDSS + OpenDSSDirect.py), NREL's recommended **iterative** DER method, and already computes power losses — so the foundation matches NREL's chosen approach.
+
+### Revised sprint sequencing (5 plans)
+
+| Priority | Plan | Gaps |
+|---|---|---|
+| Plan 1 | Operating-envelope & criteria completeness | GAP-01, 03 (back-feed constraint), 02, 04 (under power quality), **18 (losses)** |
+| Plan 2 | Locational & exact HC (iterative-first per NREL) | GAP-05 (re-rated), 07, 08 |
+| Plan 3 | Study-grade report & time-series rigor (+ **GAP-17** validation) | GAP-06, 09, 10, **17** |
+| **Plan 4 (NEW)** | **Private Wire / DPPA grid-impact + BESS sizing** | **GAP-14, 15** |
+| **Plan 5 (NEW)** | **Capacity-expansion / techno-economic (REopt-based)** | **GAP-16** |
+
+Plans 1–3 are updated in place; Plans 4–5 are new files. See `plans/2026-06-16-*-plan.md`.

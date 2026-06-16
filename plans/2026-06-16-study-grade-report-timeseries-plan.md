@@ -14,6 +14,12 @@ research_inputs:
 ## Objective
 Convert `dss-grid`'s output from figures + a templated paragraph into a **defensible study document** — methodology, data provenance, cited criteria thresholds, per-criterion results, sensitivity, limitations, recommendations — and add the two rigor upgrades that separate a study from a screen: **time-series / QSTS** and **regulator/LTC/cap-bank voltage-control interaction**. Consumes the analytics from Plans 1 and 2; naturally sequenced last.
 
+## NREL Framework Reconciliation (2026-06-16)
+Shape the report document to NREL's **actual TOC** ("Vietnam Industrial Park Energy Assessments"): Executive Summary → Grid Impact Analysis (HCA intro · violation criteria · load/generation scenarios · DER addition methods · data preparation · tool selection · HC summary) → Private Wire → Capacity Expansion → Conclusion → References — not a generic ICA layout. Plus:
+- **Add data validation (GAP-17):** implement the model-QC and HCA-result-validation checks from Nagarajan & Zakai 2022 (NREL/TP-6A40-82450) §4.2/§4.3, cited by NREL §1.2.1 — fold into PHASE-01 (provenance) or add a dedicated phase.
+- **Methodology / tool-selection section** must cite NREL's chosen stack (SHIFT, **EMeRGE**, **DISCO**, OpenDSS via OpenDSSDirect.py) and position `dss-grid` as the open EMeRGE/DISCO-equivalent.
+- The report must cross-reference Plan 4 (Private Wire) and Plan 5 (Capacity Expansion) so the document spans NREL's full two-task + TEA scope.
+
 ## Context Snapshot
 - **Current state:** `write_markdown_report` + `_narrative` ([reporter.py:449,553](src/dss_grid/reporter.py)) emit a results-summary paragraph; `write_html_report` ([reporter.py:349](src/dss_grid/reporter.py)) assembles Plotly figures. No methodology/assumptions/provenance/limitations sections, no per-criterion structure, no threshold citations. `solve_timeseries` is a stub raising `NotImplementedError` ([solver.py:192](src/dss_grid/solver.py)). No regulator/cap-control analysis.
 - **Desired state:** A standards-shaped report (Jinja2) with the full section skeleton and cited thresholds; per-criterion results tables (the six criteria from Plan 1, locational results from Plan 2); auto-populated provenance/assumptions/limitations; a sensitivity section; a working QSTS path; regulator/LTC/cap modeling whose effect on HC is reported.

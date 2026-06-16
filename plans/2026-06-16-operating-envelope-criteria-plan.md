@@ -12,7 +12,13 @@ research_inputs:
 # Plan: Operating-Envelope & Criteria Completeness
 
 ## Objective
-Make `dss-grid`'s hosting-capacity result analytically sound by (1) solving the binding **minimum-load / maximum-generation** operating point in addition to peak, and (2) completing the limiting-criteria set with **reverse-power-flow (ICA-OF)**, **protection / fault-current**, and **voltage-fluctuation / flicker** checks. After this plan, HC is reported as the worst case across scenarios and across all six criteria — the foundation Plans 2 and 3 build on.
+Make `dss-grid`'s hosting-capacity result analytically sound by (1) solving the binding **minimum-load / maximum-generation** operating point in addition to peak, and (2) completing the limiting-criteria set with **reverse-power-flow (ICA-OF)**, **protection / fault-current**, and **voltage-fluctuation / flicker** checks. After this plan, HC is reported as the worst case across NREL's named scenarios and criteria — the foundation Plans 2–5 build on.
+
+## NREL Framework Reconciliation (2026-06-16)
+This plan realizes the criteria/scenario scope in NREL's "Vietnam Industrial Park Energy Assessments" (§1.1). Adjustments vs. the original draft:
+- **Criteria = NREL's five** (§1.1.1): voltage, thermal, **power quality** (flicker is a *sub-item* here — PHASE-03), **protection / fault-current** (PHASE-02), and **power losses** (`dss-grid` already computes `pct_losses` in [solver.py:71](src/dss_grid/solver.py); add a threshold test in PHASE-01 — near-free, was GAP-18).
+- **Back-feed (PHASE-01) is a Vietnam/EVN *constraint*, not ICA-OF:** "generation must never exceed IP load unless EVN allows back-feed" (§1.5). Implement the reverse-flow check, but surface it as a constraint that feeds BESS sizing (Plan 4), not a standalone criterion.
+- **Scenarios (ASM-001):** use NREL's named set — **minimum daytime load, maximum DER output, minimum net load, maximum load** (§1.1.2) — not a single min-load multiplier. Min-load + max-DER is the binding PV-HC case.
 
 ## Context Snapshot
 - **Current state:** Only one operating point (peak) is solved ([solver.py:58](src/dss_grid/solver.py) `solve_snapshot`, [hosting_capacity.py:108](src/dss_grid/hosting_capacity.py) `sweep`). Criteria are thermal + steady-state voltage + fuses ([checks.py](src/dss_grid/checks.py)). Reverse flow is only mentioned narratively in [activeContext.md](activeContext.md); no protection or flicker analysis exists.

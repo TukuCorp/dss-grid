@@ -12,7 +12,12 @@ research_inputs:
 # Plan: Locational & Exact Hosting Capacity
 
 ## Objective
-Turn HC from a single feeder-level number into the deliverable utilities actually consume: a **per-bus locational HC map** (centralized DER capacity at each candidate bus), an **exact HC value** via binary search instead of a discrete sweep grid, and a **load (EV) hosting-capacity** result mirroring the generation sweep. Depends on Plan 1's complete criteria/scenario layer so each locational result is evaluated against all six criteria.
+Turn HC from a single feeder-level number into the deliverable utilities actually consume: a **per-bus locational HC map** (centralized DER capacity at each candidate bus), an **exact HC value** via binary search instead of a discrete sweep grid, and a **load (EV) hosting-capacity** result mirroring the generation sweep. Depends on Plan 1's complete criteria/scenario layer so each locational result is evaluated against every NREL criterion.
+
+## NREL Framework Reconciliation (2026-06-16)
+NREL recommends **fixed-location / iterative (centralized)** analysis for this project because the IP's install location is pre-selected (§1.1.3) — "most similar to an interconnection analysis." So:
+- **Lead with the single-point result:** PHASE-01 (exact / binary-search HC at the candidate interconnection point(s)) is the **core NREL-aligned deliverable**. The full per-bus locational map (PHASE-02) is a **value-add**, run only when no point is fixed or to inform broader planning. The locational-map gap is re-rated MEDIUM accordingly.
+- All phases stay; the sequencing simply prioritizes single-point exact HC over the network-wide map.
 
 ## Context Snapshot
 - **Current state:** `hosting_capacity()` returns one float for the whole feeder ([hosting_capacity.py:140](src/dss_grid/hosting_capacity.py)); `_synthesize_pv` injects PV at *every* load bus at once ([hosting_capacity.py:59](src/dss_grid/hosting_capacity.py)); penetration is a discrete list ([cli.py:121](src/dss_grid/cli.py)); only generation (PV) HC exists.

@@ -19,6 +19,21 @@ The methodology literature gives a clean four-way taxonomy — **stochastic, str
 
 ---
 
+## Reconciliation with the NREL Framework (added 2026-06-16)
+
+The actual NREL deliverable was located at `C:\Users\tukum\Downloads\Vietnam_TEA Framework_UDICO.pdf` — **"Vietnam Industrial Park Energy Assessments,"** Haley Ross & Sally Williams, NREL for the U.S. Department of State (Contract DE-AC36-08GO28308), 17 pp., marked **"Draft — For Review Purposes Only."** It is a **framework / roadmap**, not a completed study: it scopes *how* Allotrope or NREL should perform the analysis. This makes NREL's framework the authoritative scope; the generic EPRI/ICA/IEEE standards above remain valid as a *depth ceiling*. Reconciliations:
+
+- **Criteria (NREL §1.1.1):** NREL lists five — voltage limits, thermal overloads, power quality, protection (fault current), and **increased power losses**. Voltage + thermal are core; protection and power quality are "worthwhile to consider" since the HCA may feed an interconnection study. → Add **power losses** as a tracked criterion (`dss-grid` already computes `pct_losses` in [solver.py:71](src/dss_grid/solver.py)); fold flicker under **power quality**; treat back-feed/reverse-flow as a **project constraint** (Vietnam/EVN no-back-feed rule), not a formal ICA-OF criterion.
+- **Scenarios (NREL §1.1.2):** explicitly names **minimum daytime load, maximum DER output, minimum net load, maximum load** — direct validation of the min-load gap. Snapshot vs dynamic "comes down to data availability."
+- **DER addition (NREL §1.1.3):** for THIS project NREL recommends **fixed-location / iterative (centralized)** analysis because the IP has a pre-selected install location — *not* a stochastic/full per-bus sweep. → Locational per-bus mapping is a value-add; the core deliverable is iterative HC at the candidate interconnection point(s).
+- **Stack (NREL §1.2.2):** NREL's chosen stack is **OpenDSS via OpenDSSDirect.py**, model-built with **SHIFT**, HCA run with **EMeRGE** or **DISCO** — `dss-grid` is effectively an open re-implementation of EMeRGE/DISCO on the same engine. Strong alignment.
+- **Two tasks, not one:** the framework scopes (1) the rooftop-solar+storage HCA *and* (2) a **Private Wire / DPPA** grid-impact analysis (new 22 kV line to a remote solar+BESS farm, BESS sizing, **back-feed prevention** per Vietnam's DPPA decree — 22 kV loads ≥220 MWh/month), plus (3) a **capacity-expansion / techno-economic** lens via NREL's **CADET** (unreleased). The original gap/plan covered only (1).
+- **Validation (NREL §1.2.1):** NREL points to Nagarajan & Zakai 2022 (NREL/IREC, "Data Validation for HCA," NREL/TP-6A40-82450) §4.2–4.3 as the model-QC and result-validation standard — feeds the study-document plan.
+
+[NOTE] Project provenance: **DOS-funded**; the IP's advisory firm is **Allotrope Partners** (the user's org); **NREL (Haley Ross) is the "partner"** whose OpenDSS work `dss-grid` replicated (the `hross2` path in `ip_feeder.py`). A **REopt/PySAM** checkout exists at `Downloads/reopt-pysam/` — the natural open-source path for the techno-economic / capacity-expansion task (REopt is NREL's open DER techno-economic optimizer).
+
+---
+
 ## Domain
 
 ### Discovery
