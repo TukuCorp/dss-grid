@@ -115,6 +115,27 @@ def check_line_overloads(
     return overloaded, unloaded
 
 
+def check_voltage_fluctuation(
+    der_on_pu: dict[str, float],
+    der_off_pu: dict[str, float],
+    max_step: float = 0.03,
+) -> dict[str, float]:
+    """Return ``{bus: delta_pu}`` for buses where DER switching exceeds ``max_step``.
+
+    Takes two per-bus p.u. voltage dicts (DER on / DER off) and returns the
+    buses whose absolute voltage step exceeds the configurable threshold.
+    """
+    violations: dict[str, float] = {}
+    all_buses = set(der_on_pu) | set(der_off_pu)
+    for bus in all_buses:
+        von = der_on_pu.get(bus, 1.0)
+        voff = der_off_pu.get(bus, 1.0)
+        delta = abs(von - voff)
+        if delta > max_step + 1e-9:
+            violations[bus] = delta
+    return violations
+
+
 def check_reverse_power_flow(dss: Any) -> dict[str, float]:
     """Return ``{element_name: net_kW}`` for elements with net reverse power flow.
 

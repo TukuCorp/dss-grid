@@ -103,6 +103,7 @@ def sweep(
     line_max_pu: float = 1.0,
     dss: Any | None = None,
     scenarios: list | None = None,
+    voltage_step_pct: float = 0.03,
 ) -> list[HCSample]:
     """Run a PV penetration sweep and return one :class:`HCSample` per level per scenario.
 
@@ -146,6 +147,17 @@ def sweep(
             max_v = bus_v[-1][0] if bus_v else 0.0
             losses_kw = dss.Circuit.Losses()[0] / 1000.0
 
+            der_on_v: dict[str, float] = {name: v for v, name in bus_v}
+
+            for name in _existing_pv_names(dss):
+                _command(dss, f"Edit PVSystem.{name} irradiance=0")
+            _command(dss, "Solve")
+            der_off_bus_v, _, _ = bus_pu_voltages(dss)
+            der_off_v: dict[str, float] = {name: v for v, name in der_off_bus_v}
+            n_flicker = len(checks.check_voltage_fluctuation(
+                der_on_v, der_off_v, max_step=voltage_step_pct,
+            ))
+
             fault_currents = fault_study(master_file, dss=dss)
             n_prot_violations = len(checks.check_fault_current_violations(fault_currents))
 
@@ -162,6 +174,7 @@ def sweep(
                     max_pu_voltage=max_v,
                     converged=converged,
                     n_protection_violations=n_prot_violations,
+                    n_flicker_violations=n_flicker,
                     pct_losses=losses_kw,
                 )
             )
