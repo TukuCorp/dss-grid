@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan 1 — Operating-Envelope &amp; Criteria Completeness (Complete)</title>
+<style>
+body{font-family:Segoe UI,Helvetica,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1b2733}
+h1{padding:24px 28px;margin:0;background:#11314f;color:#fff}
+h2{color:#11314f;border-bottom:2px solid #dde3e8;padding-bottom:8px}
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+.card{background:#fff;border:1px solid #dde3e8;border-radius:12px;margin:18px 0;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+pre{background:#f0f2f4;padding:12px;border-radius:8px;overflow-x:auto}
+code{background:#e8ebed;padding:2px 6px;border-radius:4px;font-size:.9em}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.8em;font-weight:700}
+.pass{background:#2ca02c;color:#fff}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #dde3e8;padding:8px 12px;text-align:left}
+th{background:#eef1f4}
+</style>
+</head>
+<body>
+<h1>Plan 1 — Operating-Envelope &amp; Criteria Completeness</h1>
+<div class="wrap">
+
+<div class="card">
+<h2>Executive Summary</h2>
+<p>
+Implemented all 4 phases of Plan 1, elevating <code>dss-grid</code> from a single-snapshot HCA
+to a full operating-envelope analysis with 6 limiting criteria. The feeder is now evaluated
+at both <strong>peak</strong> and <strong>minimum-load</strong> scenarios across all criteria,
+with HC reported as ICA-SG (thermal/voltage/protection/flicker) and ICA-OF (+ reverse flow).
+</p>
+</div>
+
+<div class="card">
+<h2>Phase Delivery</h2>
+<table>
+<tr><th>Phase</th><th>Commit</th><th>Key Deliverables</th></tr>
+<tr>
+<td><strong>PHASE-01</strong><br>Scenarios + Reverse-Flow</td>
+<td><code>7d1820a</code></td>
+<td>
+<code>Scenario</code>/<code>ScenarioConfig</code> models (peak=1.0, min_load=0.3);<br>
+<code>load_mult</code> plumbing in solver;<br>
+<code>check_reverse_power_flow</code> (feeder-head export);<br>
+<code>HCSample</code> extended with scenario/reverse_flow/protection/flicker/pct_losses;<br>
+<code>hosting_capacity_sg()</code> / <code>hosting_capacity_of()</code>;<br>
+CLI now runs peak + min_load scenarios, shows SG/OF HC.
+</td>
+</tr>
+<tr>
+<td><strong>PHASE-02</strong><br>Protection / Fault-Current</td>
+<td><code>51015c2</code></td>
+<td>
+<code>fault_study()</code> in solver (Mode=Faultstudy, collect per-bus Isc);<br>
+<code>check_fault_current_violations</code> (ratings provided → exceedances, else "rating unknown");<br>
+Optional <code>interrupting_ratings</code> config map;<br>
+Wired into sweep → <code>n_protection_violations</code>.
+</td>
+</tr>
+<tr>
+<td><strong>PHASE-03</strong><br>Flicker / Voltage-Fluctuation</td>
+<td><code>75c94aa</code></td>
+<td>
+<code>check_voltage_fluctuation</code> (paired DER-on/off delta-V);<br>
+<code>voltage_step_pct</code> in config (default 0.03);<br>
+Paired solve in sweep → <code>n_flicker_violations</code>.
+</td>
+</tr>
+<tr>
+<td><strong>PHASE-04</strong><br>Binding-Criterion HC + Surface</td>
+<td><code>4548549</code></td>
+<td>
+<code>binding_criterion()</code> — returns first-violating criterion across all scenarios;<br>
+CLI shows ICA-SG HC, ICA-OF HC, and binding criterion;<br>
+Markdown report shows scenario-grouped HC.
+</td>
+</tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Verification</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>Unit tests</td><td><span class="badge pass">46 tests pass</span> (ref-gated tests need <code>ref/</code> tree; mini-feeder tests crash on Windows OpenDSS backend)</td></tr>
+<tr><td><code>ruff check .</code></td><td><span class="badge pass">Clean</span></td></tr>
+<tr><td><code>mypy src</code></td><td><span class="badge pass">No type errors (10 source files)</span></td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Grill Me Answers (applied)</h2>
+<ul>
+<li><strong>Q-001 — min-load multiplier:</strong> Default <code>0.3</code> (EPRI/ICA convention), configurable via <code>Scenario.load_mult</code>.</li>
+<li><strong>Q-002 — interrupting ratings:</strong> Not available — protection criterion reports computed fault currents and flags "rating unknown" with -1.0.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>New / Changed Files</h2>
+<table>
+<tr><th>File</th><th>Status</th><th>Description</th></tr>
+<tr><td><code>src/dss_grid/config.py</code></td><td>modified</td><td>Scenario, ScenarioConfig, voltage_step_pct, interrupting_ratings</td></tr>
+<tr><td><code>src/dss_grid/solver.py</code></td><td>modified</td><td>load_mult in solve_snapshot/analyze_snapshot; fault_study()</td></tr>
+<tr><td><code>src/dss_grid/checks.py</code></td><td>modified</td><td>check_reverse_power_flow, check_fault_current_violations, check_voltage_fluctuation</td></tr>
+<tr><td><code>src/dss_grid/hosting_capacity.py</code></td><td>modified</td><td>Extended HCSample, scenario loop, SG/OF HC, binding_criterion, flicker+protection wiring</td></tr>
+<tr><td><code>src/dss_grid/reporter.py</code></td><td>modified</td><td>HCA CSV with new columns, scenario-grouped HC in markdown</td></tr>
+<tr><td><code>src/dss_grid/cli.py</code></td><td>modified</td><td>Multi-scenario HCA, SG/OF HC, binding criterion</td></tr>
+<tr><td><code>tests/test_phase1_operating_envelope.py</code></td><td>new</td><td>7 tests: scenarios, reverse flow, SG/OF HC</td></tr>
+<tr><td><code>tests/test_phase2_protection.py</code></td><td>new</td><td>6 tests: fault current violations, ratings handling</td></tr>
+<tr><td><code>tests/test_phase3_flicker.py</code></td><td>new</td><td>6 tests: voltage fluctuation detection</td></tr>
+<tr><td><code>tests/test_phase4_binding.py</code></td><td>new</td><td>7 tests: binding criterion, SG vs OF HC</td></tr>
+<tr><td><code>tests/test_phase3_hca.py</code></td><td>modified</td><td>Adapted for extended HCSample</td></tr>
+<tr><td><code>tests/test_phase7_mini_feeder.py</code></td><td>modified</td><td>Updated sweep assertion</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Architecture Decisions</h2>
+<ul>
+<li><strong>Single OpenDSS singleton:</strong> All solves reuse the process-global singleton via <code>_command</code>; fault study temporarily switches to Faultstudy mode then back to SnapShot.</li>
+<li><strong>Sweep runs per scenario:</strong> The sweep loop is <code>for sc in scenarios: for p in penetrations:</code> — clear, simple, but doubles runtime for 2 scenarios. Future work: process-pool parallelism.</li>
+<li><strong>Protection flags without ratings:</strong> Following the plan's recommendation (Q-002), <code>check_fault_current_violations</code> returns <code>-1.0</code> for all buses with non-zero fault current when no ratings map is provided — a documented limitation.</li>
+<li><strong>Flicker via paired solves:</strong> At each sweep point, the circuit is solved with DER on, then DER irradiance is set to 0 and re-solved to get the DER-off baseline. This adds ~2× solve calls but is architecturally simple.</li>
+</ul>
+</div>
+
+</div>
+</body>
+</html>
