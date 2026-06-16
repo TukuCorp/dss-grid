@@ -207,3 +207,46 @@ def hosting_capacity_of(samples: list[HCSample]) -> float:
         if s.converged and s.total_violations == 0 and not s.reverse_flow
     ]
     return max(clean) if clean else 0.0
+
+
+def binding_criterion(samples: list[HCSample]) -> str:
+    """Return the name of the criterion that first binds the HC across scenarios.
+
+    Evaluates each criterion independently and returns the one that first
+    produces a violation as penetration increases. Scenarios are considered
+    together — the worst-case criterion across all scenarios is reported.
+    If no violations occur across all penetrations, returns 'none'.
+    """
+    criteria: dict[str, list[int]] = {
+        "overvoltage": [],
+        "undervoltage": [],
+        "xfmr_overload": [],
+        "line_overload": [],
+        "reverse_flow": [],
+        "protection": [],
+        "flicker": [],
+    }
+    for s in samples:
+        if not s.converged:
+            continue
+        criteria["overvoltage"].append(s.n_overvoltages)
+        criteria["undervoltage"].append(s.n_undervoltages)
+        criteria["xfmr_overload"].append(s.n_xfmr_overloads)
+        criteria["line_overload"].append(s.n_line_overloads)
+        criteria["reverse_flow"].append(1 if s.reverse_flow else 0)
+        criteria["protection"].append(s.n_protection_violations)
+        criteria["flicker"].append(s.n_flicker_violations)
+
+    first_violation: dict[str, int | None] = {}
+    for name, counts in criteria.items():
+        for i, c in enumerate(counts):
+            if c > 0:
+                first_violation[name] = i
+                break
+        if name not in first_violation:
+            first_violation[name] = None
+
+    valid = {k: v for k, v in first_violation.items() if v is not None}
+    if not valid:
+        return "none"
+    return min(valid, key=valid.__getitem__)

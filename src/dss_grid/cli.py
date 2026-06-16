@@ -125,7 +125,11 @@ def hca(
     from rich.console import Console
     from rich.table import Table
 
-    from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg
+    from dss_grid.hosting_capacity import (
+        binding_criterion,
+        hosting_capacity_of,
+        hosting_capacity_sg,
+    )
     from dss_grid.hosting_capacity import sweep as run_sweep
     from dss_grid.reporter import write_hca_csv
 
@@ -163,8 +167,10 @@ def hca(
             f"{s.max_pu_voltage:.3f}",
         )
     console.print(table)
+    bc = binding_criterion(samples)
     console.print(f"[green]ICA-SG HC: {hc_sg:g}%[/green]")
     console.print(f"[green]ICA-OF HC: {hc_of:g}%[/green]")
+    console.print(f"[green]Binding criterion: {bc}[/green]")
     console.print(f"[green]Wrote {csv_path}[/green]")
 
 
