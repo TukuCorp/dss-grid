@@ -1,6 +1,35 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-06-08
+**Last updated:** 2026-06-16
+
+## Full grid-analytic report — research → gap → plan (2026-06-16) 📋 planned
+
+The prior NREL/UDICO hosting-capacity deliverable (Plans 1–2) was a **preliminary**
+study. Ran the research → gap → plan pipeline to scope a **full, study-grade**
+grid-analytic report (analytical parity with EPRI DRIVE / CA-IOU ICA Rule 21 /
+IEEE 1547-2018). Artifacts (committed, not yet implemented):
+
+- **Research:** [research/2026-06-16_full-grid-report-scope.md](research/2026-06-16_full-grid-report-scope.md)
+  — a full report = multi-criteria (6 limiting criteria: thermal, steady-state
+  voltage, voltage-fluctuation/flicker, protection/fault-current, reverse-power-flow/
+  operational-flexibility, safety/reliability), multi-scenario (incl. minimum-load),
+  *locational* HC, optionally QSTS, shipped as a defensible study document.
+- **Gap analysis:** [reports/2026-06-16-full-grid-report-gap-analysis.md](reports/2026-06-16-full-grid-report-gap-analysis.md)
+  — 13 gaps (2 CRITICAL, 4 HIGH); current repo covers ~2.5 criteria at a single peak
+  snapshot. Grouped into three sprints.
+- **Three multi-phase plans** (sequenced; Plan 1 first, 2–3 depend on it):
+  1. [plans/2026-06-16-operating-envelope-criteria-plan.md](plans/2026-06-16-operating-envelope-criteria-plan.md)
+     — min-load scenarios + reverse-flow/ICA-OF + protection/fault-current + flicker (4 phases).
+  2. [plans/2026-06-16-locational-exact-hosting-capacity-plan.md](plans/2026-06-16-locational-exact-hosting-capacity-plan.md)
+     — per-bus HC map + binary-search exact HC + load/EV HC (4 phases).
+  3. [plans/2026-06-16-study-grade-report-timeseries-plan.md](plans/2026-06-16-study-grade-report-timeseries-plan.md)
+     — study-grade report document + sensitivity + QSTS + regulator/cap modeling (5 phases).
+
+**Open (Grill Me across plans):** min-load multiplier default (0.3?); availability of
+breaker interrupting ratings; candidate-bus set for locational HC; primary deliverable
+(reproducible HTML/md doc vs deck); real vs synthetic time-series profiles.
+
+---
 
 ## Plan 2 — deck assembly (2026-06-08) ✅ complete
 
