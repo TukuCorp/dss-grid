@@ -340,6 +340,103 @@ def exact_hosting_capacity(
     return left
 
 
+def candidate_buses(master_file: Path) -> list[tuple[str, float, int]]:
+    """Return ``[(bus_name, kv, phases), ...]`` for load-bearing and 3-phase primary buses.
+
+    Uses an OpenDSS solve to discover the bus list, then filters to:
+    1. Buses that have a load element attached
+    2. Three-phase primary nodes (kv >= 10)
+    """
+    from dss_grid.solver import _command, _load_dss
+
+    dss = _load_dss()
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{master_file}"')
+    _command(dss, "Solve")
+
+    load_buses: set[str] = set()
+    dss.Circuit.SetActiveClass("Load")
+    f = dss.ActiveClass.First()
+    while f > 0:
+        bus1 = dss.Properties.Value("bus1").split(".")[0]
+        load_buses.add(bus1)
+        f = dss.ActiveClass.Next()
+
+    candidates: list[tuple[str, float, int]] = []
+    for name in dss.Circuit.AllBusNames():
+        dss.Circuit.SetActiveBus(name)
+        kv = abs(dss.Bus.kVBase())
+        phases = dss.Bus.NumNodes()
+        in_loads = name in load_buses
+        is_primary = phases >= 3 and kv >= 10.0
+        if in_loads or is_primary:
+            candidates.append((name, kv, phases))
+    return sorted(set(candidates))
+
+
+@dataclass
+class LocationalHCResult:
+    bus: str
+    hc_kva: float
+    kv: float
+    phases: int
+    distance_km: float
+    binding_criterion: str
+    feeder: str = ""
+
+
+def _locational_hc_one(args: tuple) -> LocationalHCResult:
+    """Worker for :func:`locational_hosting_capacity` (pickle-able for spawn)."""
+    master_file, bus, kv, phases, hi, tol_kva, feeder = args
+    from dss_grid.solver import _command, _load_dss
+
+    dss = _load_dss()
+    hc = exact_hosting_capacity(
+        Path(master_file), bus, kv, phases, hi=hi, tol_kva=tol_kva, dss=dss,
+    )
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{Path(master_file)}"')
+    _command(dss, "Solve")
+    dss.Circuit.SetActiveBus(bus)
+    dist = dss.Bus.Distance()
+    return LocationalHCResult(
+        bus=bus, hc_kva=hc, kv=kv, phases=phases,
+        distance_km=dist, binding_criterion="", feeder=feeder,
+    )
+
+
+def locational_hosting_capacity(
+    master_file: Path,
+    buses: list[tuple[str, float, int]] | None = None,
+    *,
+    hi: float = 10000.0,
+    tol_kva: float = 1.0,
+    max_workers: int | None = None,
+    feeder_label: str = "",
+) -> list[LocationalHCResult]:
+    """Compute centralized HC at every candidate bus in parallel.
+
+    Returns a list of :class:`LocationalHCResult` sorted by bus name.
+    When ``buses`` is None, auto-discovers candidates via :func:`candidate_buses`.
+    """
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    if buses is None:
+        buses = candidate_buses(master_file)
+
+    args_list = [
+        (str(master_file), bus, kv, phases, hi, tol_kva, feeder_label)
+        for bus, kv, phases in buses
+    ]
+
+    results: list[LocationalHCResult] = []
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        futures = {executor.submit(_locational_hc_one, args): args for args in args_list}
+        for future in as_completed(futures):
+            results.append(future.result())
+    return sorted(results, key=lambda r: r.bus)
+
+
 def hosting_capacity(samples: list[HCSample]) -> float:
     """Return the highest penetration_pct with no violations, else 0.0."""
     clean = [s.penetration_pct for s in samples if s.converged and s.total_violations == 0]

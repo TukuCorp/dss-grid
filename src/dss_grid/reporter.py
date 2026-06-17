@@ -163,6 +163,31 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
     return path
 
 
+def write_locational_hca_csv(
+    result_dir: Path, results: list, feeder_label: str = ""
+) -> Path:
+    """Write a per-bus locational HC table to ``locational_hca.csv``."""
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {
+            "Bus": r.bus,
+            "Feeder": r.feeder or feeder_label,
+            "kV": r.kv,
+            "Phases": r.phases,
+            "HC_kVA": r.hc_kva,
+            "Distance_km": r.distance_km,
+            "Binding_criterion": r.binding_criterion,
+        }
+        for r in results
+    ]
+    path = result_dir / "locational_hca.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
 def _read_run_csvs(run_dir: Path) -> dict:
     """Load whatever snapshot/HCA CSVs exist in ``run_dir`` into DataFrames."""
     import pandas as pd
