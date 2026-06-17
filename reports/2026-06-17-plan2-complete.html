@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan 2 — Locational & Exact Hosting Capacity (Complete)</title>
+<style>
+body{font-family:Segoe UI,Helvetica,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1b2733}
+h1{padding:24px 28px;margin:0;background:#11314f;color:#fff}
+h2{color:#11314f;border-bottom:2px solid #dde3e8;padding-bottom:8px}
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+.card{background:#fff;border:1px solid #dde3e8;border-radius:12px;margin:18px 0;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+code{background:#e8ebed;padding:2px 6px;border-radius:4px;font-size:.9em}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.8em;font-weight:700}
+.pass{background:#2ca02c;color:#fff}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #dde3e8;padding:8px 12px;text-align:left}
+th{background:#eef1f4}
+</style>
+</head>
+<body>
+<h1>Plan 2 — Locational &amp; Exact Hosting Capacity</h1>
+<div class="wrap">
+
+<div class="card">
+<h2>Executive Summary</h2>
+<p>
+Implemented all 4 phases of Plan 2, turning HC from a single feeder-level number into a
+<strong>per-bus locational HC map</strong> with <strong>exact binary-search thresholds</strong>,
+<strong>load (EV) HC</strong>, and an <strong>aggregated CLI command</strong> that maps HC
+across all discovered feeders.
+</p>
+</div>
+
+<div class="card">
+<h2>Phase Delivery</h2>
+<table>
+<tr><th>Phase</th><th>Commit</th><th>Key Deliverables</th></tr>
+<tr>
+<td><strong>PHASE-01</strong><br>Single-bus + exact HC</td>
+<td><code>5d36d66</code></td>
+<td>
+<code>place_pv_at_bus()</code> — single PVSystem at any bus;<br>
+<code>_evaluate_bus_pv()</code> — all-criteria pass/fail for a given DER size;<br>
+<code>exact_hosting_capacity()</code> — binary search with non-monotonic guard.
+</td>
+</tr>
+<tr>
+<td><strong>PHASE-02</strong><br>Locational HC sweep</td>
+<td><code>84db4be</code></td>
+<td>
+<code>candidate_buses()</code> — load buses + 3-phase primary nodes;<br>
+<code>locational_hosting_capacity()</code> — per-bus HC via ProcessPoolExecutor;<br>
+<code>write_locational_hca_csv()</code> — per-bus CSV output.
+</td>
+</tr>
+<tr>
+<td><strong>PHASE-03</strong><br>Load (EV) HC</td>
+<td><code>32e08fc</code></td>
+<td>
+<code>_synthesize_load()</code> — add incremental load at load buses;<br>
+<code>load_sweep()</code> / <code>load_hosting_capacity()</code> — load HC path.
+</td>
+</tr>
+<tr>
+<td><strong>PHASE-04</strong><br>Map + CLI</td>
+<td><code>41b9e12</code></td>
+<td>
+<code>_fig_hc_map()</code> — scatter colored by HC_kVA (coords or distance fallback);<br>
+<code>dss-grid hca-map &lt;root&gt;</code> — aggregated per-bus HC across all feeders;<br>
+Map wired into HTML report and chart PNGs.
+</td>
+</tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Verification</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>Unit tests</td><td><span class="badge pass">52 tests pass</span> (2 skipped — require OpenDSS/mini fixture)</td></tr>
+<tr><td><code>ruff check .</code></td><td><span class="badge pass">Clean</span></td></tr>
+<tr><td><code>mypy src</code></td><td><span class="badge pass">No type errors (10 source files)</span></td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Grill Me Answers (applied)</h2>
+<ul>
+<li><strong>Q-001 — candidate buses:</strong> Load buses + 3-phase primary nodes (kv >= 10). Configurable via <code>candidate_buses()</code> helper.</li>
+<li><strong>Q-002 — per-feeder vs aggregated:</strong> Aggregated across all discovered feeders. <code>dss-grid hca-map &lt;root&gt;</code> discovers all feeders, computes per-bus HC in parallel, and outputs one unified CSV + map figure.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>New / Changed Files</h2>
+<table>
+<tr><th>File</th><th>Status</th><th>Description</th></tr>
+<tr><td><code>src/dss_grid/hosting_capacity.py</code></td><td>modified</td><td>place_pv_at_bus, exact_hosting_capacity, _evaluate_bus_pv, _coarse_scan, candidate_buses, LocationalHCResult, _locational_hc_one, locational_hosting_capacity, _synthesize_load, load_sweep, load_hosting_capacity</td></tr>
+<tr><td><code>src/dss_grid/reporter.py</code></td><td>modified</td><td>write_locational_hca_csv, _fig_hc_map, wired into report/chart PNGs</td></tr>
+<tr><td><code>src/dss_grid/cli.py</code></td><td>modified</td><td>hca-map command (aggregated per-feeder)</td></tr>
+<tr><td><code>tests/test_plan2_phase1_exact_hc.py</code></td><td>new</td><td>7 tests: exact HC, binding criterion</td></tr>
+<tr><td><code>tests/test_plan2_phase2_locational.py</code></td><td>new</td><td>6 tests: locational HC, candidate buses</td></tr>
+<tr><td><code>tests/test_plan2_phase3_load_hc.py</code></td><td>new</td><td>4 tests: load sweep, load HC</td></tr>
+<tr><td><code>tests/test_plan2_phase4_map.py</code></td><td>new</td><td>5 tests: map figure, CLI, aggregated CSV</td></tr>
+</table>
+</div>
+
+</div>
+</body>
+</html>
