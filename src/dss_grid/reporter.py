@@ -204,6 +204,7 @@ def _read_run_csvs(run_dir: Path) -> dict:
         "summary": "Summary_data.csv",
         "hca": "hosting_capacity.csv",
         "crosscheck": "crosscheck.csv",
+    "locational_hca": "locational_hca.csv",
     }.items():
         path = run_dir / fname
         if path.exists():
@@ -329,6 +330,75 @@ def _fig_violation_summary(data: dict) -> go.Figure | None:
     return fig
 
 
+def _fig_hc_map(lhca: pd.DataFrame) -> go.Figure | None:
+    """Scatter of per-bus locational HC, colored by HC_kVA.
+
+    Uses x/y coordinates if available, otherwise falls back to distance
+    on the x-axis. Returns None if no coordinate data exists.
+    """
+    import plotly.graph_objects as go
+
+    has_coords = "x" in lhca.columns and "y" in lhca.columns
+    if has_coords:
+        fig = go.Figure(
+            go.Scatter(
+                x=lhca["x"],
+                y=lhca["y"],
+                mode="markers",
+                marker={
+                    "color": lhca["HC_kVA"],
+                    "colorscale": "Viridis",
+                    "size": 12,
+                    "colorbar": {"title": "HC (kVA)"},
+                    "showscale": True,
+                },
+                text=lhca["Bus"],
+                hovertemplate=(
+                    "<b>%{text}</b><br>"
+                    "HC: %{marker.color:.0f} kVA<br>"
+                    "<extra></extra>"
+                ),
+            )
+        )
+        fig.update_layout(
+            title="Locational hosting capacity by bus",
+            xaxis_title="x coordinate",
+            yaxis_title="y coordinate",
+            template="plotly_white",
+        )
+    elif "Distance_km" in lhca.columns:
+        fig = go.Figure(
+            go.Scatter(
+                x=lhca["Distance_km"],
+                y=lhca["HC_kVA"],
+                mode="markers",
+                marker={
+                    "color": lhca["HC_kVA"],
+                    "colorscale": "Viridis",
+                    "size": 12,
+                    "colorbar": {"title": "HC (kVA)"},
+                    "showscale": True,
+                },
+                text=lhca["Bus"],
+                hovertemplate=(
+                    "<b>%{text}</b><br>"
+                    "HC: %{marker.color:.0f} kVA<br>"
+                    "Dist: %{x:.1f} km<br>"
+                    "<extra></extra>"
+                ),
+            )
+        )
+        fig.update_layout(
+            title="Locational hosting capacity vs distance from source",
+            xaxis_title="distance from source (km)",
+            yaxis_title="hosting capacity (kVA)",
+            template="plotly_white",
+        )
+    else:
+        return None
+    return fig
+
+
 def _fig_crosscheck(xc: pd.DataFrame) -> go.Figure:
     """Scatter of OpenDSS vs pandapower bus p.u. voltages with a y=x reference."""
     import plotly.graph_objects as go
@@ -406,6 +476,12 @@ def write_html_report(run_dir: Path) -> Path:
     if hca is not None and len(hca):
         figures.append(to_html(_fig_hca_curve(hca), full_html=False, include_plotlyjs=False))
 
+    lhca = data.get("locational_hca")
+    if lhca is not None and len(lhca):
+        hc_map = _fig_hc_map(lhca)
+        if hc_map is not None:
+            figures.append(to_html(hc_map, full_html=False, include_plotlyjs=False))
+
     body = "\n".join(f'<div class="fig">{f}</div>' for f in figures) or (
         '<p class="empty">No plottable CSVs found in this run directory.</p>'
     )
@@ -466,6 +542,11 @@ def write_chart_pngs(
     xc = data.get("crosscheck")
     if xc is not None and len(xc):
         jobs.append(("crosscheck", _fig_crosscheck(xc)))
+    lhca = data.get("locational_hca")
+    if lhca is not None and len(lhca):
+        hc_map = _fig_hc_map(lhca)
+        if hc_map is not None:
+            jobs.append(("locational_hc_map", hc_map))
 
     written: list[Path] = []
     for name, fig in jobs:

@@ -175,6 +175,60 @@ def hca(
 
 
 @app.command()
+def hca_map(
+    root: Path,
+    output_dir: Path = Path("runs/hca-map"),
+    workers: int = 0,
+) -> None:
+    """Per-bus locational HC map across all discovered feeders (aggregated)."""
+    from rich.console import Console
+    from rich.progress import Progress
+    from rich.table import Table
+
+    from dss_grid.discover import find_feeders
+    from dss_grid.hosting_capacity import locational_hosting_capacity
+    from dss_grid.reporter import write_locational_hca_csv
+
+    console = Console()
+    feeders = find_feeders(root)
+    if not feeders:
+        console.print(f"[yellow]No leaf feeders found under {root}[/yellow]")
+        return
+
+    all_results: list = []
+    with Progress(console=console) as progress:
+        task = progress.add_task("Computing locational HC per feeder", total=len(feeders))
+        for f in feeders:
+            label = f"{f.station}/{f.feeder}"
+            try:
+                results = locational_hosting_capacity(
+                    f.master_file,
+                    max_workers=workers or None,
+                    feeder_label=label,
+                )
+                for r in results:
+                    r.feeder = label
+                all_results.extend(results)
+            except Exception as e:
+                console.print(f"[red]{label}: {e}[/red]")
+            progress.advance(task)
+
+    csv_path = write_locational_hca_csv(output_dir, all_results)
+
+    n_b = len(all_results)
+    n_f = len(feeders)
+    table = Table(title=f"Locational HC map ({n_b} buses across {n_f} feeders)")
+    table.add_column("Feeder")
+    table.add_column("Bus")
+    table.add_column("HC kVA", justify="right")
+    table.add_column("kV", justify="right")
+    for r in sorted(all_results, key=lambda x: (-x.hc_kva, x.feeder, x.bus))[:20]:
+        table.add_row(r.feeder, r.bus, f"{r.hc_kva:.0f}", f"{r.kv:.1f}")
+    console.print(table)
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def crosscheck(
     master_file: Path, tol: float = 0.005, output_dir: Path = Path("runs/crosscheck")
 ) -> None:
