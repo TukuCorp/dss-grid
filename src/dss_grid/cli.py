@@ -90,11 +90,12 @@ def solve(master_file: Path, output_dir: Path = Path("runs/snapshot")) -> None:
     from rich.console import Console
     from rich.table import Table
 
-    from dss_grid.reporter import write_snapshot_csvs
+    from dss_grid.reporter import write_run_meta, write_snapshot_csvs
     from dss_grid.solver import analyze_snapshot
 
     console = Console()
     analysis = analyze_snapshot(master_file)
+    write_run_meta(output_dir, master_file)
     written = write_snapshot_csvs(output_dir, analysis)
 
     r = analysis.result
@@ -131,7 +132,7 @@ def hca(
         hosting_capacity_sg,
     )
     from dss_grid.hosting_capacity import sweep as run_sweep
-    from dss_grid.reporter import write_hca_csv
+    from dss_grid.reporter import write_hca_csv, write_run_meta
 
     console = Console()
     penetrations = [float(x) for x in sweep.split(",") if x.strip()]
@@ -140,6 +141,7 @@ def hca(
         {"name": "min_load", "load_mult": 0.3},
     ]
     samples = run_sweep(master_file, penetrations, scenarios=scenarios)
+    write_run_meta(output_dir, master_file, scenarios=scenarios)
     csv_path = write_hca_csv(output_dir, samples)
     hc_sg = hosting_capacity_sg(samples)
     hc_of = hosting_capacity_of(samples)
@@ -187,7 +189,7 @@ def hca_map(
 
     from dss_grid.discover import find_feeders
     from dss_grid.hosting_capacity import locational_hosting_capacity
-    from dss_grid.reporter import write_locational_hca_csv
+    from dss_grid.reporter import write_locational_hca_csv, write_run_meta
 
     console = Console()
     feeders = find_feeders(root)
@@ -195,6 +197,7 @@ def hca_map(
         console.print(f"[yellow]No leaf feeders found under {root}[/yellow]")
         return
 
+    write_run_meta(output_dir, root, extra={"command": "hca-map", "feeder_count": len(feeders)})
     all_results: list = []
     with Progress(console=console) as progress:
         task = progress.add_task("Computing locational HC per feeder", total=len(feeders))
