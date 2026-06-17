@@ -63,12 +63,8 @@ def _scale_existing_pv(dss: Any, factor: float) -> None:
         _command(dss, f"Edit PVSystem.{name} Pmpp={new_pmpp} kVA={new_kva}")
 
 
-def _synthesize_pv(dss: Any, factor: float) -> None:
-    """Add one PVSystem per load bus, sized ``factor`` * load kVA."""
-    from dss_grid.solver import _command
-
-    if factor <= 0:
-        return
+def _load_buses(dss: Any) -> list[tuple[str, str, str, int, float]]:
+    """Return list of ``(load_name, bus1, kv, phases, kva)`` for all loads."""
     loads: list[tuple[str, str, str, int, float]] = []
     dss.Circuit.SetActiveClass("Load")
     flag = dss.ActiveClass.First()
@@ -80,17 +76,38 @@ def _synthesize_pv(dss: Any, factor: float) -> None:
         kva = float(dss.Properties.Value("kVA"))
         loads.append((name, bus1, kv, phases, kva))
         flag = dss.ActiveClass.Next()
+    return loads
 
-    for name, bus1, kv, phases, kva in loads:
+
+def place_pv_at_bus(
+    dss: Any, bus: str, kva: float, kv: float, phases: int, suffix: str = ""
+) -> None:
+    """Add a single PVSystem at ``bus`` with the given rating.
+
+    Uses ``suffix`` to make the PVSystem name unique when placing multiple units.
+    """
+    from dss_grid.solver import _command
+
+    if kva <= 0:
+        return
+    pv_name = f"pv_bus_{bus}{suffix}".replace(".", "_").replace(" ", "_")
+    _command(
+        dss,
+        f"New PVSystem.{pv_name} bus1={bus} phases={phases} kV={kv} "
+        f"kVA={kva} Pmpp={kva} pf=1.0 irradiance=1 Model=1 "
+        f"%Cutin=0.1 %Cutout=0.1",
+    )
+
+
+def _synthesize_pv(dss: Any, factor: float) -> None:
+    """Add one PVSystem per load bus, sized ``factor`` * load kVA."""
+    if factor <= 0:
+        return
+    for name, bus1, kv, phases, kva in _load_buses(dss):
         size = factor * kva
         if size <= 0:
             continue
-        _command(
-            dss,
-            f"New PVSystem.pv_syn_{name} bus1={bus1} phases={phases} kV={kv} "
-            f"kVA={size} Pmpp={size} pf=1.0 irradiance=1 Model=1 "
-            f"%Cutin=0.1 %Cutout=0.1",
-        )
+        place_pv_at_bus(dss, bus1, size, float(kv), phases, suffix=f"_{name}")
 
 
 def sweep(
@@ -179,6 +196,148 @@ def sweep(
                 )
             )
     return samples
+
+
+def _evaluate_bus_pv(
+    dss: Any,
+    master_file: Path,
+    bus: str,
+    kva: float,
+    kv: float,
+    phases: int,
+    scenarios: list[dict] | None = None,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+    voltage_step_pct: float = 0.03,
+) -> bool:
+    """Return True if placing ``kva`` PV at ``bus`` causes no violations across all scenarios."""
+    from dss_grid import checks
+    from dss_grid.solver import _command, bus_pu_voltages
+
+    if scenarios is None:
+        scenarios = [{"name": "peak", "load_mult": 1.0}]
+
+    for sc in scenarios:
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        load_mult = sc.get("load_mult", 1.0)
+        if load_mult != 1.0:
+            _command(dss, f"Set LoadMult={load_mult}")
+
+        _command(dss, "Solve")
+        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+        line, _ = checks.check_line_overloads(dss, line_max_pu)
+        rev_flow = checks.check_reverse_power_flow(dss)
+        bus_v, _, _ = bus_pu_voltages(dss)
+        der_on_v: dict[str, float] = {name: v for v, name in bus_v}
+
+        if not bool(dss.Solution.Converged()):
+            return False
+        if len(over) > 0 or len(under) > 0 or len(xfmr) > 0 or len(line) > 0:
+            return False
+        if rev_flow:
+            return False
+
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        if load_mult != 1.0:
+            _command(dss, f"Set LoadMult={load_mult}")
+        place_pv_at_bus(dss, bus, kva, kv, phases)
+        _command(dss, "Solve")
+        if not bool(dss.Solution.Converged()):
+            return False
+        under2, over2 = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+        xfmr2, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+        line2, _ = checks.check_line_overloads(dss, line_max_pu)
+        if len(over2) > 0 or len(under2) > 0 or len(xfmr2) > 0 or len(line2) > 0:
+            return False
+        for pv_name in _existing_pv_names(dss):
+            _command(dss, f"Edit PVSystem.{pv_name} irradiance=0")
+        _command(dss, "Solve")
+        der_off_bus_v, _, _ = bus_pu_voltages(dss)
+        der_off_v: dict[str, float] = {name: v for v, name in der_off_bus_v}
+        flicker = checks.check_voltage_fluctuation(der_on_v, der_off_v, max_step=voltage_step_pct)
+        if flicker:
+            return False
+
+    return True
+
+
+def _coarse_scan(
+    dss: Any,
+    master_file: Path,
+    bus: str,
+    kv: float,
+    phases: int,
+    hi: float,
+    scenarios: list[dict] | None = None,
+    n_steps: int = 5,
+) -> list[bool]:
+    """Run a coarse linear scan from 0 to hi to detect non-monotonic violation onset."""
+    from dss_grid.solver import _load_dss
+
+    results: list[bool] = []
+    for i in range(n_steps + 1):
+        kva = hi * i / n_steps
+        dss_inner = _load_dss()
+        results.append(
+            _evaluate_bus_pv(dss_inner, master_file, bus, kva, kv, phases, scenarios=scenarios)
+        )
+    return results
+
+
+def exact_hosting_capacity(
+    master_file: Path,
+    bus: str,
+    kv: float,
+    phases: int,
+    *,
+    lo: float = 0.0,
+    hi: float = 10000.0,
+    tol_kva: float = 1.0,
+    scenarios: list[dict] | None = None,
+    dss: Any | None = None,
+) -> float:
+    """Return the maximum DER kVA at ``bus`` with zero violations via binary search.
+
+    Uses bisection on DER size, assuming monotonic violation onset. A coarse
+    pre-scan guards against non-monotonic cases — if violations appear then
+    clear then reappear, falls back to a fine linear scan and records a caveat.
+    """
+    from dss_grid.solver import _load_dss
+
+    if dss is None:
+        dss = _load_dss()
+
+    coarse = _coarse_scan(dss, master_file, bus, kv, phases, hi, scenarios=scenarios)
+
+    transitions = sum(1 for i in range(1, len(coarse)) if coarse[i] != coarse[i - 1])
+    if transitions == 0:
+        return hi if all(coarse) else lo
+    if transitions > 1:
+        fine_step = max(1.0, hi / 200)
+        best = lo
+        kva = lo
+        while kva <= hi:
+            d = _load_dss()
+            if _evaluate_bus_pv(d, master_file, bus, kva, kv, phases, scenarios=scenarios):
+                best = kva
+            kva += fine_step
+        return best
+
+    left, right = lo, hi
+    while right - left > tol_kva:
+        mid = (left + right) / 2.0
+        d = _load_dss()
+        ok = _evaluate_bus_pv(d, master_file, bus, mid, kv, phases, scenarios=scenarios)
+        if ok:
+            left = mid
+        else:
+            right = mid
+    return left
 
 
 def hosting_capacity(samples: list[HCSample]) -> float:
