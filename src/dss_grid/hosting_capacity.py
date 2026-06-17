@@ -181,7 +181,7 @@ def sweep(
             samples.append(
                 HCSample(
                     penetration_pct=p,
-                    scenario=sc["name"],
+                    scenario=str(sc["name"]),
                     n_overvoltages=len(over),
                     n_undervoltages=len(under),
                     n_xfmr_overloads=len(xfmr),
@@ -463,6 +463,123 @@ def hosting_capacity_of(samples: list[HCSample]) -> float:
         if s.converged and s.total_violations == 0 and not s.reverse_flow
     ]
     return max(clean) if clean else 0.0
+
+
+def _synthesize_load(dss: Any, factor: float) -> None:
+    """Add incremental load at each load bus, sized ``factor`` * existing kVA."""
+    from dss_grid.solver import _command
+
+    if factor <= 0:
+        return
+    for name, bus1, kv, phases, kva in _load_buses(dss):
+        add_kva = factor * kva
+        if add_kva <= 0:
+            continue
+        load_name = f"ev_load_{name}"
+        _command(
+            dss,
+            f"New Load.{load_name} bus1={bus1} phases={phases} kV={kv} "
+            f"kVA={add_kva} pf=0.95",
+        )
+
+
+def load_sweep(
+    master_file: Path,
+    load_factors: list[float],
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+    dss: Any | None = None,
+) -> list[HCSample]:
+    """Run a load (EV) hosting-capacity sweep and return one :class:`HCSample` per level.
+
+    Sweeps load multipliers (e.g. ``[0.0, 0.1, 0.2, ...]``) added on top of
+    existing load at every load bus. Binding criteria are undervoltage and
+    thermal overload. Uses peak scenario only.
+    """
+    from dss_grid import checks
+    from dss_grid.solver import _command, _load_dss, bus_pu_voltages
+
+    if dss is None:
+        dss = _load_dss()
+    master_file = Path(master_file)
+    samples: list[HCSample] = []
+    scenarios = [{"name": "peak", "load_mult": 1.0}]
+
+    for sc in scenarios:
+        for lf in load_factors:
+            _command(dss, "Clear")
+            _command(dss, f'Redirect "{master_file}"')
+            load_mult = sc.get("load_mult", 1.0)
+            if load_mult != 1.0:
+                _command(dss, f"Set LoadMult={load_mult}")
+            if lf > 0:
+                _synthesize_load(dss, lf)
+            _command(dss, "Solve")
+
+            converged = bool(dss.Solution.Converged())
+            under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+            xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+            line, _ = checks.check_line_overloads(dss, line_max_pu)
+            bus_v, _, _ = bus_pu_voltages(dss)
+            min_v = bus_v[0][0] if bus_v else 0.0
+            max_v = bus_v[-1][0] if bus_v else 0.0
+            losses_kw = dss.Circuit.Losses()[0] / 1000.0
+            samples.append(
+                HCSample(
+                    penetration_pct=lf * 100,
+                    scenario=str(sc["name"]),
+                    n_overvoltages=len(over),
+                    n_undervoltages=len(under),
+                    n_xfmr_overloads=len(xfmr),
+                    n_line_overloads=len(line),
+                    reverse_flow=False,
+                    min_pu_voltage=min_v,
+                    max_pu_voltage=max_v,
+                    converged=converged,
+                    pct_losses=losses_kw,
+                )
+            )
+    return samples
+
+
+def load_hosting_capacity(
+    master_file: Path,
+    hi_factor: float = 1.0,
+    tol: float = 0.01,
+    dss: Any | None = None,
+) -> float:
+    """Return the maximum load multiplier with no violations (load HC).
+
+    Uses binary search on the load factor (0 to ``hi_factor``).
+    Buses are identified as load buses.
+    """
+    from dss_grid.solver import _load_dss
+
+    if dss is None:
+        dss = _load_dss()
+
+    def _ok(lf: float) -> bool:
+        d = _load_dss()
+        return all(
+            s.total_violations == 0 and s.converged
+            for s in load_sweep(master_file, [lf], dss=d)
+        )
+
+    if _ok(hi_factor):
+        return hi_factor
+    if not _ok(0.0):
+        return 0.0
+
+    lo, hi = 0.0, hi_factor
+    while hi - lo > tol:
+        mid = (lo + hi) / 2.0
+        if _ok(mid):
+            lo = mid
+        else:
+            hi = mid
+    return lo
 
 
 def binding_criterion(samples: list[HCSample]) -> str:
