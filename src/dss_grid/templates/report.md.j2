@@ -1,0 +1,149 @@
+# {{ title }}
+
+**Generated:** {{ timestamp }}
+**Model:** {{ master_file }}
+**dss-grid version:** {{ dss_grid_version }}
+
+---
+
+## 1. Executive Summary
+
+{{ executive_summary }}
+
+---
+
+## 2. Methodology
+
+This study applies NREL's hosting-capacity analysis (HCA) framework for industrial
+park energy assessments. The analytical approach mirrors EPRI DRIVE and CA-IOU
+Integration Capacity Analysis (Rule 21) at the *screening* level, positioned as
+an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
+
+**Tool stack:**
+- Power-flow engine: OpenDSS via OpenDSSDirect.py (v{{ opendssdirect_version }})
+- Independent cross-check: pandapower Newton-Raphson
+- Analysis framework: `dss-grid` v{{ dss_grid_version }} (open-source)
+
+**DER addition methods:**
+- Generation HC: scale existing PV or synthesize PVSystem per load bus
+- Locational HC: single-bus placement with binary-search exact threshold
+- Load HC: incremental load (EV proxy) at each load bus
+
+---
+
+## 3. Data Provenance
+
+| Item | Value |
+|---|---|
+| Master file | `{{ master_file }}` |
+| Master file hash (SHA-256, first 16) | `{{ master_file_sha256_16 }}` |
+| Scenarios evaluated | {{ scenarios_summary }} |
+
+---
+
+## 4. Assumptions
+
+- Minimum-load multiplier: {{ min_load_mult }}
+- Voltage bounds: {{ voltage_lower_pu }} – {{ voltage_upper_pu }} p.u.
+- Voltage fluctuation (flicker) threshold: {{ voltage_step_pct }} p.u. step
+- Transformer loading limit: {{ transformer_max_pu }} p.u.
+- Line loading limit: {{ line_max_pu }} p.u.
+- Interrupting ratings: {{ interrupting_ratings_status }}
+- QSTS profiles: synthetic 24-step illustrative shapes
+
+---
+
+## 5. Criteria & Thresholds
+
+| Criterion | Threshold | Source |
+|---|---|---|
+| Steady-state overvoltage | > {{ voltage_upper_pu }} p.u. | IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A |
+| Steady-state undervoltage | < {{ voltage_lower_pu }} p.u. | IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A |
+| Thermal loading (transformer) | > {{ transformer_max_pu }} p.u. | EPRI DRIVE; CA Rule 21 Screen B |
+| Thermal loading (line) | > {{ line_max_pu }} p.u. | EPRI DRIVE; CA Rule 21 Screen B |
+| Voltage fluctuation (flicker) | > {{ voltage_step_pct }} p.u. step | IEEE 1547-2018 §6.4.1.2; IEC 61000-3-7 |
+| Reverse power flow (ICA-OF) | Net export at feeder head | CA ICA OF screen; NREL §1.5 back-feed constraint |
+| Protection / fault current | Exceeds interrupting rating | IEEE 1547-2018 §6.4.2; EPRI DRIVE protection screen |
+| Power losses | Reported (informational) | EPRI DRIVE; NREL §1.1.1 |
+
+---
+
+## 6. Per-Criterion Results
+
+{% for criterion in criteria_results %}
+### 6.{{ loop.index }}. {{ criterion.name }}
+
+{{ criterion.description }}
+
+| Metric | Value |
+|---|---|
+| Violations (peak) | {{ criterion.violations_peak }} |
+| Violations (min-load) | {{ criterion.violations_min_load }} |
+| Binding? | {{ criterion.binding }} |
+
+{% endfor %}
+
+---
+
+## 7. Hosting Capacity
+
+### 7.1 Feeder-level HC
+
+| Scenario | ICA-SG HC (%) | ICA-OF HC (%) | Binding criterion |
+|---|---|---|---|
+| Peak | {{ hc_sg_peak }} | {{ hc_of_peak }} | {{ binding_criterion }} |
+| Min-load | {{ hc_sg_min_load }} | {{ hc_of_min_load }} | {{ binding_criterion }} |
+
+### 7.2 Locational HC
+
+{% if locational_hc_table %}
+| Bus | Feeder | HC (kVA) | Distance (km) | Binding |
+|---|---|---|---|---|
+{% for row in locational_hc_table %}
+| {{ row.bus }} | {{ row.feeder }} | {{ row.hc_kva }} | {{ row.distance_km }} | {{ row.binding }} |
+{% endfor %}
+{% else %}
+*Locational HC not computed for this run.*
+{% endif %}
+
+---
+
+## 8. Validation
+
+{{ validation_text }}
+
+---
+
+## 9. Sensitivity Analysis
+
+{{ sensitivity_text }}
+
+---
+
+## 10. Limitations
+
+- This study provides *analytical parity* with EPRI DRIVE / CA ICA screening methods;
+  it is not a Rule 21 / IEEE 1547 certification.
+- The UDICO network is a Vietnamese 22 kV industrial park; regulatory thresholds
+  are applied as engineering reference, not legal compliance.
+- QSTS uses synthetic illustrative load/PV shapes (no UDICO-specific time-series data).
+- Protection criterion flags "rating unknown" when interrupting ratings are absent.
+- Cross-reference: Plan 4 (Private Wire / DPPA) and Plan 5 (Capacity Expansion / TEA)
+  extend this document to NREL's full two-task + TEA scope.
+
+---
+
+## 11. Recommendations
+
+{{ recommendations }}
+
+---
+
+## References
+
+1. IEEE Standard 1547-2018, *Standard for Interconnection and Interoperability of Distributed Energy Resources with Associated Electric Power Systems Interfaces*.
+2. CPUC Rule 21, *Interconnection of Distributed Generation*.
+3. EPRI, *DRIVE (Distribution Resource Integration and Value Estimation)* tool.
+4. Nagarajan & Zakai, 2022, NREL/TP-6A40-82450, *Hosting Capacity Analysis Validation*.
+5. Ross, H. & Williams, S., NREL for U.S. Dept. of State, *Vietnam Industrial Park Energy Assessments* (Draft — For Review).
+6. IEC 61000-3-7, *Electromagnetic compatibility (EMC) — Limits — Assessment of emission limits for fluctuating loads*.

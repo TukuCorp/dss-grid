@@ -285,13 +285,15 @@ def report(run_dir: Path, llm: bool = False) -> None:
     """Render Plotly HTML + markdown report for a completed run."""
     from rich.console import Console
 
-    from dss_grid.reporter import write_html_report, write_markdown_report
+    from dss_grid.reporter import write_html_report, write_markdown_report, write_study_report
 
     console = Console()
     html = write_html_report(run_dir)
     md = write_markdown_report(run_dir, use_llm=llm)
+    study = write_study_report(run_dir, use_llm=llm)
     console.print(f"[green]Wrote {html}[/green]")
     console.print(f"[green]Wrote {md}[/green]")
+    console.print(f"[green]Wrote {study}[/green]")
 
 
 @app.command()

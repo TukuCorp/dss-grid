@@ -5,6 +5,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+CRITERIA_CITATIONS: dict[str, str] = {
+    "overvoltage": "IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
+    "undervoltage": "IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
+    "xfmr_overload": "EPRI DRIVE; CA Rule 21 Screen B",
+    "line_overload": "EPRI DRIVE; CA Rule 21 Screen B",
+    "flicker": "IEEE 1547-2018 §6.4.1.2; IEC 61000-3-7",
+    "reverse_flow": "CA ICA OF screen; NREL §1.5 back-feed constraint",
+    "protection": "IEEE 1547-2018 §6.4.2; EPRI DRIVE protection screen",
+    "losses": "EPRI DRIVE; NREL §1.1.1",
+}
+
 if TYPE_CHECKING:
     import pandas as pd
     import plotly.graph_objects as go
@@ -805,3 +816,173 @@ def _narrative(
                 "is 0% — upstream reinforcement is required before new PV can be hosted."
             )
     return head
+
+
+def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
+    """Render the full study-grade report from the Jinja2 template.
+
+    Reads ``run_meta.json`` + all run CSVs and produces ``STUDY_REPORT.md`` with
+    the full section skeleton: Executive Summary, Methodology, Data Provenance,
+    Assumptions, Criteria & Thresholds (cited), Per-Criterion Results, Hosting
+    Capacity (feeder + locational), Validation, Sensitivity, Limitations,
+    Recommendations, References.
+    """
+    import json
+
+    from jinja2 import Template
+
+    run_dir = Path(run_dir)
+    data = _read_run_csvs(run_dir)
+
+    meta_path = run_dir / "run_meta.json"
+    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+
+    title = f"dss-grid Study Report — {run_dir.name}"
+    timestamp = meta.get("timestamp", "unknown")
+    master_file = meta.get("master_file", "unknown")
+    master_hash = meta.get("master_file_sha256_16", "")
+    dss_grid_version = meta.get("dss_grid_version", "unknown")
+    opendssdirect_version = meta.get("opendssdirect_version", "unknown")
+    scenarios = meta.get("scenarios", [{"name": "peak", "load_mult": 1.0}])
+    scenarios_summary = ", ".join(
+        f"{s['name']} (load_mult={s.get('load_mult', 1.0)})" for s in scenarios
+    )
+    voltage = meta.get("voltage_bounds", {"upper_pu": 1.05, "lower_pu": 0.95})
+    loading = meta.get("loading_bounds", {"transformer_max_pu": 1.0, "line_max_pu": 1.0})
+    voltage_step_pct = meta.get("voltage_step_pct", 0.03)
+    min_load_mult = next(
+        (s.get("load_mult", 1.0) for s in scenarios if s["name"] == "min_load"), 1.0
+    )
+
+    hca = data.get("hca")
+    hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
+    hc_sg_peak = hc_of_peak = hc_sg_min = hc_of_min = 0.0
+    binding = "none"
+    if hca_rows:
+        peak_rows = [r for r in hca_rows if r.get("Scenario") == "peak"]
+        min_rows = [r for r in hca_rows if r.get("Scenario") == "min_load"]
+        clean_peak = [
+            r["PV penetration (%)"]
+            for r in peak_rows if r.get("Total violations", 1) == 0
+        ]
+        clean_min = [
+            r["PV penetration (%)"]
+            for r in min_rows if r.get("Total violations", 1) == 0
+        ]
+        hc_sg_peak = max(clean_peak) if clean_peak else 0.0
+        hc_sg_min = max(clean_min) if clean_min else 0.0
+        of_peak = [r["PV penetration (%)"] for r in peak_rows
+                    if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)]
+        of_min = [r["PV penetration (%)"] for r in min_rows
+                   if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)]
+        hc_of_peak = max(of_peak) if of_peak else 0.0
+        hc_of_min = max(of_min) if of_min else 0.0
+
+    lhca = data.get("locational_hca")
+    locational_table = []
+    if lhca is not None and len(lhca):
+        for _, row in lhca.head(20).iterrows():
+            locational_table.append({
+                "bus": row.get("Bus", ""),
+                "feeder": row.get("Feeder", ""),
+                "hc_kva": f"{row.get('HC_kVA', 0):.0f}",
+                "distance_km": f"{row.get('Distance_km', 0):.1f}",
+                "binding": row.get("Binding_criterion", ""),
+            })
+
+    criteria_results = [
+        {"name": "Overvoltage", "description": "Buses exceeding upper voltage limit.",
+         "violations_peak": _count_col(hca_rows, "Overvoltages", "peak"),
+         "violations_min_load": _count_col(hca_rows, "Overvoltages", "min_load"),
+         "binding": binding == "overvoltage"},
+        {"name": "Undervoltage", "description": "Buses below lower voltage limit.",
+         "violations_peak": _count_col(hca_rows, "Undervoltages", "peak"),
+         "violations_min_load": _count_col(hca_rows, "Undervoltages", "min_load"),
+         "binding": binding == "undervoltage"},
+        {"name": "Transformer Overload", "description": "Transformers exceeding loading limit.",
+         "violations_peak": _count_col(hca_rows, "Transformer overloads", "peak"),
+         "violations_min_load": _count_col(hca_rows, "Transformer overloads", "min_load"),
+         "binding": binding == "xfmr_overload"},
+        {"name": "Line Overload", "description": "Lines exceeding loading limit.",
+         "violations_peak": _count_col(hca_rows, "Line overloads", "peak"),
+         "violations_min_load": _count_col(hca_rows, "Line overloads", "min_load"),
+         "binding": binding == "line_overload"},
+        {"name": "Voltage Fluctuation (Flicker)",
+         "description": "DER switching voltage step exceeds threshold.",
+         "violations_peak": _count_col(hca_rows, "Flicker violations", "peak"),
+         "violations_min_load": _count_col(hca_rows, "Flicker violations", "min_load"),
+         "binding": binding == "flicker"},
+        {"name": "Reverse Power Flow (ICA-OF)", "description": "Net export at feeder head.",
+         "violations_peak": _count_rev(hca_rows, "peak"),
+         "violations_min_load": _count_rev(hca_rows, "min_load"),
+         "binding": binding == "reverse_flow"},
+    ]
+
+    xc = data.get("crosscheck")
+    if xc is not None and len(xc):
+        max_diff = float(xc["abs diff"].max()) if "abs diff" in xc.columns else 0.0
+        validation_text = (
+            f"Independent pandapower Newton-Raphson power flow agrees with OpenDSS "
+            f"to {max_diff*100:.3f}% max bus-voltage difference."
+        )
+    else:
+        validation_text = "*Pandapower cross-check not run for this study.*"
+
+    sensitivity_text = "*Sensitivity analysis not yet computed for this run.*"
+
+    executive_summary = _narrative(
+        _count_col(hca_rows, "Undervoltages", "peak"),
+        _count_col(hca_rows, "Overvoltages", "peak"),
+        _count_col(hca_rows, "Transformer overloads", "peak"),
+        _count_col(hca_rows, "Line overloads", "peak"),
+        None, None, hc_sg_peak, use_llm=use_llm,
+    )
+    recommendations = (
+        f"The feeder-level ICA-SG hosting capacity is {hc_sg_peak:g}% at peak load "
+        f"and {hc_sg_min:g}% at minimum load. The binding criterion is '{binding}'. "
+        "Refer to the per-criterion sections and locational HC table for siting guidance."
+    )
+
+    template_path = Path(__file__).parent / "templates" / "report.md.j2"
+    template = Template(template_path.read_text(encoding="utf-8"))
+    md = template.render(
+        title=title,
+        timestamp=timestamp,
+        master_file=master_file,
+        master_file_sha256_16=master_hash,
+        dss_grid_version=dss_grid_version,
+        opendssdirect_version=opendssdirect_version,
+        scenarios_summary=scenarios_summary,
+        min_load_mult=min_load_mult,
+        voltage_lower_pu=voltage.get("lower_pu", 0.95),
+        voltage_upper_pu=voltage.get("upper_pu", 1.05),
+        voltage_step_pct=voltage_step_pct,
+        transformer_max_pu=loading.get("transformer_max_pu", 1.0),
+        line_max_pu=loading.get("line_max_pu", 1.0),
+        interrupting_ratings_status="not available — 'rating unknown' flagged",
+        criteria_results=criteria_results,
+        hc_sg_peak=hc_sg_peak,
+        hc_of_peak=hc_of_peak,
+        hc_sg_min_load=hc_sg_min,
+        hc_of_min_load=hc_of_min,
+        binding_criterion=binding,
+        locational_hc_table=locational_table,
+        validation_text=validation_text,
+        sensitivity_text=sensitivity_text,
+        executive_summary=executive_summary,
+        recommendations=recommendations,
+    )
+    out = run_dir / "STUDY_REPORT.md"
+    out.write_text(md, encoding="utf-8")
+    return out
+
+
+def _count_col(rows: list[dict], col: str, scenario: str) -> int:
+    """Sum a violation column across rows matching ``scenario``."""
+    vals = [r.get(col, 0) for r in rows if r.get("Scenario") == scenario]
+    return sum(int(v) for v in vals if v is not None)
+
+
+def _count_rev(rows: list[dict], scenario: str) -> int:
+    """Count reverse-flow occurrences in a scenario."""
+    return sum(1 for r in rows if r.get("Scenario") == scenario and r.get("Reverse flow", False))
