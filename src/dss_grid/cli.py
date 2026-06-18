@@ -380,7 +380,7 @@ def sensitivity(
     table = Table(title=f"Sensitivity sweep: {master_file}")
     table.add_column("Parameter")
     table.add_column("Label")
-    table.add_column("Δ")
+    table.add_column("Delta")
     table.add_column("HC-SG peak (%)", justify="right")
     table.add_column("HC-SG min (%)", justify="right")
     table.add_column("Binding", justify="right")

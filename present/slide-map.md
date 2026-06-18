@@ -202,7 +202,7 @@ Final 10-slide order, by original template slide index, with documented deviatio
 planned map above:
 
 | # | Template slide | Title | Chart(s) |
-|---:|---:|---|---|
+|---|---|---|---|
 | 1 | 0 | dss-grid: Hosting-Capacity Study of the 22 kV Tuy Ha Network | — |
 | 2 | 2 | Why This Matters: Grid Capacity for DPPA-Procured Solar | — (DPPA illustration removed) |
 | 3 | 1 | The Network: Tuy Ha Substation, Feeders 475 & 477 | — |
@@ -213,6 +213,20 @@ planned map above:
 | 8 | 9 | Validation: Two Engines Agree to <0.5% | `crosscheck.png` |
 | 9 | 5 | Key Findings | — |
 | 10 | 14 | Recommendation & Next Steps | — |
+
+## Plan 3 Addendum (PHASE-06, 2026-06-18)
+
+Appended by `present/append_plan3_slides.py` to the existing findings deck, preserving
+Allotrope branding. The new slides use charts rendered from synthetic mini-feeder runs
+to demonstrate the sensitivity, QSTS, and voltage-control pipelines; swap in real
+475/477 run directories to replace the demo figures.
+
+| # | Title | Chart source | Chart PNG |
+|---|---|---|---|
+| 11 | Plan 3 Addendum: Sensitivity & Time-Series Rigor | — | — |
+| 12 | Sensitivity: ICA-SG HC moves with threshold assumptions | `runs/sensitivity` | `present/assets/charts/plan3/sensitivity.png` |
+| 13 | QSTS: voltage envelope and violations over 24 illustrative hours | `runs/timeseries` | `present/assets/charts/plan3/timeseries.png` |
+| 14 | Voltage controls: hosting capacity with vs without controls | `runs/controls` | `present/assets/charts/plan3/controls.png` |
 
 **Deviations from the planned map (intentional):**
 - The plan mapped both "Baseline Violations" and "Voltage Profile" to template slide 7 (a single

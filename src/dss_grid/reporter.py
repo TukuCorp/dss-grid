@@ -683,6 +683,36 @@ def _fig_timeseries(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _fig_controls(ctrl: pd.DataFrame) -> go.Figure:
+    """Bar chart comparing HC with and without voltage controls."""
+    import plotly.graph_objects as go
+
+    with_sg = _controls_val(ctrl, "HC with controls (ICA-SG %)", 0.0)
+    without_sg = _controls_val(ctrl, "HC without controls (ICA-SG %)", 0.0)
+    with_of = _controls_val(ctrl, "HC with controls (ICA-OF %)", 0.0)
+    without_of = _controls_val(ctrl, "HC without controls (ICA-OF %)", 0.0)
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(x=["ICA-SG", "ICA-OF"], y=[with_sg, with_of], name="With controls")
+    )
+    fig.add_trace(
+        go.Bar(
+            x=["ICA-SG", "ICA-OF"],
+            y=[without_sg, without_of],
+            name="Without controls",
+        )
+    )
+    fig.update_layout(
+        title="Hosting capacity: with vs without voltage controls",
+        xaxis_title="Hosting capacity definition",
+        yaxis_title="HC (% PV penetration)",
+        barmode="group",
+        template="plotly_white",
+    )
+    return fig
+
+
 def write_html_report(run_dir: Path) -> Path:
     """Render a self-contained Plotly HTML dashboard for a completed run.
 
@@ -721,6 +751,10 @@ def write_html_report(run_dir: Path) -> Path:
     ts = data.get("timeseries")
     if ts is not None and len(ts):
         figures.append(to_html(_fig_timeseries(ts), full_html=False, include_plotlyjs=False))
+
+    ctrl = data.get("controls")
+    if ctrl is not None and len(ctrl):
+        figures.append(to_html(_fig_controls(ctrl), full_html=False, include_plotlyjs=False))
 
     lhca = data.get("locational_hca")
     if lhca is not None and len(lhca):
@@ -799,6 +833,9 @@ def write_chart_pngs(
     ts = data.get("timeseries")
     if ts is not None and len(ts):
         jobs.append(("timeseries", _fig_timeseries(ts)))
+    ctrl = data.get("controls")
+    if ctrl is not None and len(ctrl):
+        jobs.append(("controls", _fig_controls(ctrl)))
 
     written: list[Path] = []
     for name, fig in jobs:
