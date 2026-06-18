@@ -1224,12 +1224,16 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     else:
         controls_text = "*Voltage-control comparison not yet computed for this run.*"
 
-    executive_summary = _narrative(
-        _count_col(hca_rows, "Undervoltages", "peak"),
-        _count_col(hca_rows, "Overvoltages", "peak"),
-        _count_col(hca_rows, "Transformer overloads", "peak"),
-        _count_col(hca_rows, "Line overloads", "peak"),
-        None, None, hc_sg_peak, use_llm=use_llm,
+    executive_summary = _study_executive_summary(
+        hc_sg_peak=hc_sg_peak,
+        hc_of_peak=hc_of_peak,
+        binding=binding,
+        n_under=_count_col(hca_rows, "Undervoltages", "peak"),
+        n_over=_count_col(hca_rows, "Overvoltages", "peak"),
+        n_xfmr=_count_col(hca_rows, "Transformer overloads", "peak"),
+        n_line=_count_col(hca_rows, "Line overloads", "peak"),
+        n_rev=_count_rev(hca_rows, "peak"),
+        use_llm=use_llm,
     )
     recommendations = (
         f"The feeder-level ICA-SG hosting capacity is {hc_sg_peak:g}% at peak load "
@@ -1298,6 +1302,54 @@ def _controls_val(df: pd.DataFrame, metric: str, default: Any) -> Any:
     if isinstance(default, float):
         return float(raw)
     return raw
+
+
+def _study_executive_summary(
+    *,
+    hc_sg_peak: float,
+    hc_of_peak: float,
+    binding: str,
+    n_under: int,
+    n_over: int,
+    n_xfmr: int,
+    n_line: int,
+    n_rev: int,
+    use_llm: bool,
+) -> str:
+    """Build a coherent study-grade executive summary from HC facts."""
+    if use_llm:
+        try:
+            from dss_grid.agent import narrate_run
+
+            return narrate_run(n_under, n_over, n_xfmr, n_line, None, None, hc_sg_peak)
+        except Exception:
+            pass
+    thermal_voltage = n_under + n_over + n_xfmr + n_line
+    if thermal_voltage == 0 and n_rev == 0:
+        if hc_sg_peak > 0:
+            return (
+                f"The feeder is clean at the base case and can host up to {hc_sg_peak:g}% "
+                "PV penetration before voltage or thermal limits bind."
+            )
+        return (
+            "The feeder meets all voltage and thermal limits at the analysed operating point, "
+            "but the hosting capacity is 0% because no penetration levels were evaluated."
+        )
+    if binding == "reverse_flow":
+        return (
+            f"The feeder is electrically healthy from a voltage and thermal standpoint, but "
+            f"reverse power flow binds the ICA-OF hosting capacity at {hc_of_peak:g}%. "
+            f"The ICA-SG hosting capacity is {hc_sg_peak:g}%."
+        )
+    if binding != "none":
+        return (
+            f"The binding criterion is {binding}. The feeder-level ICA-SG hosting capacity is "
+            f"{hc_sg_peak:g}% and the ICA-OF hosting capacity is {hc_of_peak:g}%."
+        )
+    return (
+        f"The feeder-level ICA-SG hosting capacity is {hc_sg_peak:g}% and the ICA-OF hosting "
+        f"capacity is {hc_of_peak:g}%."
+    )
 
 
 def _binding_from_rows(rows: list[dict]) -> str:
