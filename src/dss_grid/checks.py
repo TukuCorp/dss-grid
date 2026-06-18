@@ -195,3 +195,17 @@ def check_blown_fuses(dss: Any) -> list[str]:
         if not dss.Fuses.Next() > 0:
             break
     return blown
+
+
+def controls_present(dss: Any) -> dict[str, bool]:
+    """Detect voltage-control devices: regulators/LTCs and capacitor controls."""
+    present: dict[str, bool] = {}
+    try:
+        present["regulator"] = dss.RegControls.Count() > 0
+    except Exception:
+        present["regulator"] = False
+    try:
+        present["capacitor"] = dss.CapControls.Count() > 0
+    except Exception:
+        present["capacitor"] = False
+    return present

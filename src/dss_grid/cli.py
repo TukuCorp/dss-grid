@@ -281,6 +281,38 @@ def crosscheck(
 
 
 @app.command()
+def controls(
+    master_file: Path,
+    output_dir: Path = Path("runs/controls"),
+) -> None:
+    """Compare hosting capacity with voltage controls active vs disabled."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.hosting_capacity import controls_comparison
+    from dss_grid.reporter import write_controls_comparison_csv, write_run_meta
+
+    console = Console()
+    result = controls_comparison(master_file)
+    write_run_meta(output_dir, master_file, extra={"command": "controls"})
+    csv_path = write_controls_comparison_csv(output_dir, result)
+
+    table = Table(title=f"Voltage-control comparison: {master_file}")
+    table.add_column("Metric")
+    table.add_column("Value", justify="right")
+    table.add_row("HC with controls (ICA-SG %)", f"{result['hc_with_controls_sg']:g}")
+    table.add_row("HC without controls (ICA-SG %)", f"{result['hc_without_controls_sg']:g}")
+    table.add_row("HC with controls (ICA-OF %)", f"{result['hc_with_controls_of']:g}")
+    table.add_row("HC without controls (ICA-OF %)", f"{result['hc_without_controls_of']:g}")
+    table.add_row("Delta ICA-SG (pp)", f"{result['delta_sg']:g}")
+    table.add_row("Delta ICA-OF (pp)", f"{result['delta_of']:g}")
+    table.add_row("Regulator present", str(result["regulator_present"]))
+    table.add_row("Capacitor control present", str(result["capacitor_present"]))
+    console.print(table)
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def timeseries(
     master_file: Path,
     n_steps: int = 24,

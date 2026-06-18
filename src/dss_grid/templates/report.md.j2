@@ -142,7 +142,23 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 
 ---
 
-## 11. Limitations
+## 11. Voltage-Control Comparison
+
+{{ controls_text }}
+
+{% if controls_row %}
+| Metric | Value |
+|---|---|
+| HC with controls (ICA-SG %) | {{ controls_row.hc_with_sg }} |
+| HC without controls (ICA-SG %) | {{ controls_row.hc_without_sg }} |
+| Δ ICA-SG (percentage points) | {{ controls_row.delta_sg }} |
+| Regulator / LTC present | {{ controls_row.regulator_present }} |
+| Capacitor control present | {{ controls_row.capacitor_present }} |
+{% endif %}
+
+---
+
+## 12. Limitations
 
 - This study provides *analytical parity* with EPRI DRIVE / CA ICA screening methods;
   it is not a Rule 21 / IEEE 1547 certification.
@@ -155,13 +171,13 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 
 ---
 
-## 12. Recommendations
+## 13. Recommendations
 
 {{ recommendations }}
 
 ---
 
-## 13. References
+## 14. References
 
 1. IEEE Standard 1547-2018, *Standard for Interconnection and Interoperability of Distributed Energy Resources with Associated Electric Power Systems Interfaces*.
 2. CPUC Rule 21, *Interconnection of Distributed Generation*.

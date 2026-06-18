@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 CRITERIA_CITATIONS: dict[str, str] = {
     "overvoltage": "IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
@@ -300,6 +300,51 @@ def write_timeseries_csv(result_dir: Path, results: list) -> Path:
     return path
 
 
+def write_controls_comparison_csv(result_dir: Path, result: dict) -> Path:
+    """Write the controls comparison result to ``controls_comparison.csv``."""
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {
+            "Metric": "HC with controls (ICA-SG %)",
+            "Value": result.get("hc_with_controls_sg", 0.0),
+        },
+        {
+            "Metric": "HC without controls (ICA-SG %)",
+            "Value": result.get("hc_without_controls_sg", 0.0),
+        },
+        {
+            "Metric": "HC with controls (ICA-OF %)",
+            "Value": result.get("hc_with_controls_of", 0.0),
+        },
+        {
+            "Metric": "HC without controls (ICA-OF %)",
+            "Value": result.get("hc_without_controls_of", 0.0),
+        },
+        {
+            "Metric": "Delta ICA-SG (pp)",
+            "Value": result.get("delta_sg", 0.0),
+        },
+        {
+            "Metric": "Delta ICA-OF (pp)",
+            "Value": result.get("delta_of", 0.0),
+        },
+        {
+            "Metric": "Regulator present",
+            "Value": result.get("regulator_present", False),
+        },
+        {
+            "Metric": "Capacitor control present",
+            "Value": result.get("capacitor_present", False),
+        },
+    ]
+    path = result_dir / "controls_comparison.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
 def _read_run_csvs(run_dir: Path) -> dict:
     """Load whatever snapshot/HCA CSVs exist in ``run_dir`` into DataFrames."""
     import pandas as pd
@@ -319,6 +364,7 @@ def _read_run_csvs(run_dir: Path) -> dict:
         "locational_hca": "locational_hca.csv",
         "sensitivity": "sensitivity.csv",
         "timeseries": "timeseries.csv",
+        "controls": "controls_comparison.csv",
     }.items():
         path = run_dir / fname
         if path.exists():
@@ -1109,6 +1155,38 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     else:
         timeseries_text = "*QSTS analysis not yet computed for this run.*"
 
+    controls = data.get("controls")
+    controls_row: dict | None = None
+    if controls is not None and len(controls):
+        controls_row = {
+            "hc_with_sg": _controls_val(controls, "HC with controls (ICA-SG %)", 0.0),
+            "hc_without_sg": _controls_val(
+                controls, "HC without controls (ICA-SG %)", 0.0
+            ),
+            "delta_sg": _controls_val(controls, "Delta ICA-SG (pp)", 0.0),
+            "regulator_present": _controls_val(
+                controls, "Regulator present", False
+            ),
+            "capacitor_present": _controls_val(
+                controls, "Capacitor control present", False
+            ),
+        }
+        if controls_row["regulator_present"] or controls_row["capacitor_present"]:
+            controls_text = (
+                f"Voltage controls are present (regulator={controls_row['regulator_present']}, "
+                f"capacitor={controls_row['capacitor_present']}). Disabling controls reduces the "
+                f"ICA-SG HC from {controls_row['hc_with_sg']:g}% to "
+                f"{controls_row['hc_without_sg']:g}% "
+                f"(delta {controls_row['delta_sg']:g} pp)."
+            )
+        else:
+            controls_text = (
+                "No regulator or capacitor controls were detected in the model; the "
+                "with-controls and without-controls HC values are identical."
+            )
+    else:
+        controls_text = "*Voltage-control comparison not yet computed for this run.*"
+
     executive_summary = _narrative(
         _count_col(hca_rows, "Undervoltages", "peak"),
         _count_col(hca_rows, "Overvoltages", "peak"),
@@ -1151,6 +1229,8 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         sensitivity_rows=sensitivity_rows,
         timeseries_text=timeseries_text,
         timeseries_rows=timeseries_rows,
+        controls_text=controls_text,
+        controls_row=controls_row,
         executive_summary=executive_summary,
         recommendations=recommendations,
     )
@@ -1168,6 +1248,19 @@ def _count_col(rows: list[dict], col: str, scenario: str) -> int:
 def _count_rev(rows: list[dict], scenario: str) -> int:
     """Count reverse-flow occurrences in a scenario."""
     return sum(1 for r in rows if r.get("Scenario") == scenario and r.get("Reverse flow", False))
+
+
+def _controls_val(df: pd.DataFrame, metric: str, default: Any) -> Any:
+    """Return a single value from the controls comparison CSV for ``metric``."""
+    rows = df[df["Metric"] == metric]
+    if rows.empty:
+        return default
+    raw = rows["Value"].iloc[0]
+    if isinstance(default, bool):
+        return str(raw).strip().lower() in {"true", "1", "yes"}
+    if isinstance(default, float):
+        return float(raw)
+    return raw
 
 
 def _binding_from_rows(rows: list[dict]) -> str:

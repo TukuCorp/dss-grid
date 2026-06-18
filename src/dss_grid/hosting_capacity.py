@@ -121,12 +121,16 @@ def sweep(
     dss: Any | None = None,
     scenarios: list | None = None,
     voltage_step_pct: float = 0.03,
+    control_mode: str = "default",
 ) -> list[HCSample]:
     """Run a PV penetration sweep and return one :class:`HCSample` per level per scenario.
 
     When ``scenarios`` is provided (list of dicts with ``name`` and ``load_mult``),
     the sweep runs each scenario for each penetration level. Otherwise only peak
     (load_mult=1.0) is used, preserving backward compatibility.
+
+    ``control_mode`` may be ``"default"`` (controls active) or ``"off"``
+    (``Set ControlMode=OFF``) for regulator/LTC/cap-bank comparison studies.
     """
     from dss_grid import checks
     from dss_grid.solver import _command, _load_dss, bus_pu_voltages, fault_study
@@ -145,6 +149,8 @@ def sweep(
             factor = p / 100.0
             _command(dss, "Clear")
             _command(dss, f'Redirect "{master_file}"')
+            if control_mode.lower() == "off":
+                _command(dss, "Set ControlMode=OFF")
             if _existing_pv_names(dss):
                 _scale_existing_pv(dss, factor)
             elif synthesize_pv_if_missing:
@@ -623,6 +629,56 @@ def binding_criterion(samples: list[HCSample]) -> str:
     if not valid:
         return "none"
     return min(valid, key=valid.__getitem__)
+
+
+def controls_comparison(
+    master_file: Path,
+    penetrations_pct: list[float] | None = None,
+) -> dict:
+    """Compare hosting capacity with voltage controls active vs disabled.
+
+    Returns a dict with ICA-SG/ICA-OF HC for the default (controls on) and
+    ``ControlMode=OFF`` (controls disabled) cases, plus the detected control
+    device presence.
+    """
+    from dss_grid.checks import controls_present
+    from dss_grid.solver import _command, _load_dss
+
+    if penetrations_pct is None:
+        penetrations_pct = [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+    scenarios = [
+        {"name": "peak", "load_mult": 1.0},
+        {"name": "min_load", "load_mult": 0.3},
+    ]
+
+    with_controls = sweep(
+        master_file, penetrations_pct, scenarios=scenarios, control_mode="default"
+    )
+    without_controls = sweep(
+        master_file, penetrations_pct, scenarios=scenarios, control_mode="off"
+    )
+
+    hc_with_sg = hosting_capacity_sg(with_controls)
+    hc_without_sg = hosting_capacity_sg(without_controls)
+    hc_with_of = hosting_capacity_of(with_controls)
+    hc_without_of = hosting_capacity_of(without_controls)
+
+    dss = _load_dss()
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{Path(master_file)}"')
+    _command(dss, "Solve")
+    ctrl = controls_present(dss)
+
+    return {
+        "hc_with_controls_sg": hc_with_sg,
+        "hc_without_controls_sg": hc_without_sg,
+        "hc_with_controls_of": hc_with_of,
+        "hc_without_controls_of": hc_without_of,
+        "delta_sg": hc_with_sg - hc_without_sg,
+        "delta_of": hc_with_of - hc_without_of,
+        "regulator_present": ctrl.get("regulator", False),
+        "capacitor_present": ctrl.get("capacitor", False),
+    }
 
 
 def sensitivity_sweep(
