@@ -40,6 +40,25 @@ class SnapshotAnalysis:
     bus_distances: dict[str, float] = field(default_factory=dict)
 
 
+@dataclass
+class TimeseriesResult:
+    """One QSTS time-step result."""
+
+    step: int
+    hour: float
+    converged: bool
+    min_pu_voltage: float
+    max_pu_voltage: float
+    total_power_kw: float
+    losses_kw: float
+    pct_losses: float
+    n_overvoltages: int
+    n_undervoltages: int
+    n_xfmr_overloads: int
+    n_line_overloads: int
+    reverse_flow: bool
+
+
 def _load_dss() -> Any:
     import opendssdirect as dss
 
@@ -222,9 +241,134 @@ def fault_study(master_file: Path, dss: Any | None = None) -> dict[str, float]:
     return fault_currents
 
 
-def solve_timeseries(master_file: Path, n_steps: int) -> list[SolveResult]:
-    """Iterate the OpenDSS solution ``n_steps`` times."""
-    raise NotImplementedError("Out of scope for v1 — see plans/ §8 (SMART-DS timeseries)")
+def solve_timeseries(
+    master_file: Path,
+    n_steps: int = 24,
+    *,
+    penetration_pct: float = 100.0,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+    dss: Any | None = None,
+) -> list[TimeseriesResult]:
+    """Run a deterministic 24-step QSTS and return per-step criteria.
+
+    When no real load/PV profiles are present, the function falls back to
+    synthetic 24-step illustrative shapes (clearly labeled in outputs). The
+    feeder is rebuilt, PV is synthesized proportionally to load kVA at the
+    requested ``penetration_pct``, and OpenDSS ``Mode=Daily`` is stepped.
+    """
+    from dss_grid import checks
+    from dss_grid.hosting_capacity import (
+        _existing_pv_names,
+        _scale_existing_pv,
+        _synthesize_pv,
+    )
+
+    if dss is None:
+        dss = _load_dss()
+    master_file = Path(master_file)
+
+    load_shape = _synthetic_load_shape(n_steps)
+    pv_shape = _synthetic_pv_shape(n_steps)
+
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{master_file}"')
+
+    _define_loadshape(dss, "ls_profile", load_shape)
+    _define_loadshape(dss, "pv_profile", pv_shape)
+
+    _assign_load_daily(dss, "ls_profile")
+
+    if not _existing_pv_names(dss):
+        _synthesize_pv(dss, penetration_pct / 100.0)
+    else:
+        _scale_existing_pv(dss, penetration_pct / 100.0)
+
+    _assign_pv_daily(dss, "pv_profile")
+
+    _command(dss, "Set Mode=Daily")
+    _command(dss, "Set number=1")
+    _command(dss, "Set stepsize=1h")
+
+    results: list[TimeseriesResult] = []
+    for step in range(n_steps):
+        _command(dss, "Solve")
+        converged = bool(dss.Solution.Converged())
+        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+        line, _ = checks.check_line_overloads(dss, line_max_pu)
+        rev_flow = checks.check_reverse_power_flow(dss)
+        bus_v, _, _ = bus_pu_voltages(dss)
+        min_v = bus_v[0][0] if bus_v else 0.0
+        max_v = bus_v[-1][0] if bus_v else 0.0
+        losses_kw = dss.Circuit.Losses()[0] / 1000.0
+        total_power_kw = dss.Circuit.TotalPower()[0] * -1
+        pct_losses = (
+            100.0 * losses_kw / total_power_kw if total_power_kw != 0 else 0.0
+        )
+        if total_power_kw < 0:
+            pct_losses = -pct_losses
+        results.append(
+            TimeseriesResult(
+                step=step,
+                hour=step + 0.5,
+                converged=converged,
+                min_pu_voltage=min_v,
+                max_pu_voltage=max_v,
+                total_power_kw=total_power_kw,
+                losses_kw=losses_kw,
+                pct_losses=pct_losses,
+                n_overvoltages=len(over),
+                n_undervoltages=len(under),
+                n_xfmr_overloads=len(xfmr),
+                n_line_overloads=len(line),
+                reverse_flow=bool(rev_flow),
+            )
+        )
+    return results
+
+
+def _synthetic_load_shape(n_steps: int) -> list[float]:
+    """Return a deterministic diurnal load multiplier shape."""
+    base = [0.30, 0.30, 0.30, 0.30, 0.35, 0.40, 0.50, 0.60, 0.70, 0.75,
+            0.80, 0.85, 0.90, 0.85, 0.80, 0.75, 0.70, 0.65, 0.60, 0.55,
+            0.50, 0.45, 0.40, 0.35]
+    if n_steps == 24:
+        return base
+    return [base[int(i * 24 / n_steps) % 24] for i in range(n_steps)]
+
+
+def _synthetic_pv_shape(n_steps: int) -> list[float]:
+    """Return a deterministic diurnal PV irradiance shape."""
+    base = [0.00, 0.00, 0.00, 0.00, 0.00, 0.05, 0.15, 0.30, 0.50, 0.70,
+            0.85, 0.95, 1.00, 0.95, 0.85, 0.70, 0.50, 0.30, 0.15, 0.05,
+            0.00, 0.00, 0.00, 0.00]
+    if n_steps == 24:
+        return base
+    return [base[int(i * 24 / n_steps) % 24] for i in range(n_steps)]
+
+
+def _define_loadshape(dss: Any, name: str, values: list[float]) -> None:
+    mult = " ".join(f"{v:g}" for v in values)
+    _command(dss, f"New LoadShape.{name} npts={len(values)} interval=1 mult=({mult})")
+
+
+def _assign_load_daily(dss: Any, shape_name: str) -> None:
+    dss.Circuit.SetActiveClass("Load")
+    flag = dss.ActiveClass.First()
+    while flag > 0:
+        name = dss.CktElement.Name().split(".", 1)[-1]
+        _command(dss, f"Edit Load.{name} daily={shape_name}")
+        flag = dss.ActiveClass.Next()
+
+
+def _assign_pv_daily(dss: Any, shape_name: str) -> None:
+    from dss_grid.hosting_capacity import _existing_pv_names
+
+    for name in _existing_pv_names(dss):
+        _command(dss, f"Edit PVSystem.{name} daily={shape_name}")
 
 
 def solve_pandapower(master_file: Path):

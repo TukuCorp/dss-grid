@@ -271,6 +271,35 @@ def write_sensitivity_csv(result_dir: Path, rows: list[dict]) -> Path:
     return path
 
 
+def write_timeseries_csv(result_dir: Path, results: list) -> Path:
+    """Write QSTS per-step results to ``timeseries.csv``."""
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {
+            "Step": r.step,
+            "Hour": r.hour,
+            "Converged": r.converged,
+            "Min p.u. voltage": r.min_pu_voltage,
+            "Max p.u. voltage": r.max_pu_voltage,
+            "Total power (kW)": r.total_power_kw,
+            "Losses (kW)": r.losses_kw,
+            "Losses (%)": r.pct_losses,
+            "Overvoltages": r.n_overvoltages,
+            "Undervoltages": r.n_undervoltages,
+            "Transformer overloads": r.n_xfmr_overloads,
+            "Line overloads": r.n_line_overloads,
+            "Reverse flow": r.reverse_flow,
+        }
+        for r in results
+    ]
+    path = result_dir / "timeseries.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
 def _read_run_csvs(run_dir: Path) -> dict:
     """Load whatever snapshot/HCA CSVs exist in ``run_dir`` into DataFrames."""
     import pandas as pd
@@ -289,6 +318,7 @@ def _read_run_csvs(run_dir: Path) -> dict:
         "crosscheck": "crosscheck.csv",
         "locational_hca": "locational_hca.csv",
         "sensitivity": "sensitivity.csv",
+        "timeseries": "timeseries.csv",
     }.items():
         path = run_dir / fname
         if path.exists():
@@ -558,6 +588,55 @@ def _fig_sensitivity(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _fig_timeseries(df: pd.DataFrame) -> go.Figure:
+    """Dual-axis QSTS plot: min/max voltage and violations over steps."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig.add_trace(
+        go.Scatter(
+            x=df["Hour"],
+            y=df["Max p.u. voltage"],
+            mode="lines+markers",
+            name="Max p.u. voltage",
+            line={"color": "#d94e41"},
+        ),
+        secondary_y=False,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["Hour"],
+            y=df["Min p.u. voltage"],
+            mode="lines+markers",
+            name="Min p.u. voltage",
+            line={"color": "#2a6fdb"},
+        ),
+        secondary_y=False,
+    )
+    total_violations = (
+        df["Overvoltages"] + df["Undervoltages"]
+        + df["Transformer overloads"] + df["Line overloads"]
+    )
+    fig.add_trace(
+        go.Bar(
+            x=df["Hour"],
+            y=total_violations,
+            name="Total violations",
+            marker_color="#888888",
+        ),
+        secondary_y=True,
+    )
+    fig.update_layout(
+        title="QSTS: voltage envelope and violations over 24 hours",
+        xaxis_title="Hour",
+        template="plotly_white",
+    )
+    fig.update_yaxes(title_text="p.u. voltage", secondary_y=False)
+    fig.update_yaxes(title_text="violation count", secondary_y=True)
+    return fig
+
+
 def write_html_report(run_dir: Path) -> Path:
     """Render a self-contained Plotly HTML dashboard for a completed run.
 
@@ -592,6 +671,10 @@ def write_html_report(run_dir: Path) -> Path:
     sens = data.get("sensitivity")
     if sens is not None and len(sens):
         figures.append(to_html(_fig_sensitivity(sens), full_html=False, include_plotlyjs=False))
+
+    ts = data.get("timeseries")
+    if ts is not None and len(ts):
+        figures.append(to_html(_fig_timeseries(ts), full_html=False, include_plotlyjs=False))
 
     lhca = data.get("locational_hca")
     if lhca is not None and len(lhca):
@@ -667,6 +750,9 @@ def write_chart_pngs(
     sens = data.get("sensitivity")
     if sens is not None and len(sens):
         jobs.append(("sensitivity", _fig_sensitivity(sens)))
+    ts = data.get("timeseries")
+    if ts is not None and len(ts):
+        jobs.append(("timeseries", _fig_timeseries(ts)))
 
     written: list[Path] = []
     for name, fig in jobs:
@@ -999,6 +1085,30 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     else:
         sensitivity_text = "*Sensitivity analysis not yet computed for this run.*"
 
+    ts = data.get("timeseries")
+    timeseries_rows = []
+    if ts is not None and len(ts):
+        for _, row in ts.iterrows():
+            timeseries_rows.append({
+                "step": int(row.get("Step", 0)),
+                "hour": float(row.get("Hour", 0.0)),
+                "min_v": float(row.get("Min p.u. voltage", 0.0)),
+                "max_v": float(row.get("Max p.u. voltage", 0.0)),
+                "losses_pct": float(row.get("Losses (%)", 0.0)),
+                "violations": int(row.get("Overvoltages", 0))
+                + int(row.get("Undervoltages", 0))
+                + int(row.get("Transformer overloads", 0))
+                + int(row.get("Line overloads", 0)),
+            })
+        n_violating_steps = sum(1 for r in timeseries_rows if r["violations"] > 0)
+        timeseries_text = (
+            f"A 24-hour quasi-static time-series (QSTS) run was performed using synthetic "
+            f"illustrative load and PV shapes. {n_violating_steps} of {len(timeseries_rows)} "
+            "steps recorded at least one violation."
+        )
+    else:
+        timeseries_text = "*QSTS analysis not yet computed for this run.*"
+
     executive_summary = _narrative(
         _count_col(hca_rows, "Undervoltages", "peak"),
         _count_col(hca_rows, "Overvoltages", "peak"),
@@ -1039,6 +1149,8 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         validation_text=validation_text,
         sensitivity_text=sensitivity_text,
         sensitivity_rows=sensitivity_rows,
+        timeseries_text=timeseries_text,
+        timeseries_rows=timeseries_rows,
         executive_summary=executive_summary,
         recommendations=recommendations,
     )

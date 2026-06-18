@@ -281,6 +281,54 @@ def crosscheck(
 
 
 @app.command()
+def timeseries(
+    master_file: Path,
+    n_steps: int = 24,
+    penetration_pct: float = 100.0,
+    output_dir: Path = Path("runs/timeseries"),
+) -> None:
+    """Run a 24-step QSTS with synthetic load/PV shapes and write per-step CSV."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.reporter import write_run_meta, write_timeseries_csv
+    from dss_grid.solver import solve_timeseries
+
+    console = Console()
+    results = solve_timeseries(
+        master_file,
+        n_steps=n_steps,
+        penetration_pct=penetration_pct,
+    )
+    write_run_meta(
+        output_dir,
+        master_file,
+        extra={"command": "timeseries", "n_steps": n_steps, "penetration_pct": penetration_pct},
+    )
+    csv_path = write_timeseries_csv(output_dir, results)
+
+    table = Table(title=f"QSTS ({n_steps} steps): {master_file}")
+    table.add_column("Step")
+    table.add_column("Hour", justify="right")
+    table.add_column("Min p.u.", justify="right")
+    table.add_column("Max p.u.", justify="right")
+    table.add_column("Losses %", justify="right")
+    table.add_column("Violations", justify="right")
+    for r in results:
+        total_v = r.n_overvoltages + r.n_undervoltages + r.n_xfmr_overloads + r.n_line_overloads
+        table.add_row(
+            str(r.step),
+            f"{r.hour:.1f}",
+            f"{r.min_pu_voltage:.3f}",
+            f"{r.max_pu_voltage:.3f}",
+            f"{r.pct_losses:.2f}",
+            str(total_v),
+        )
+    console.print(table)
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def sensitivity(
     master_file: Path,
     output_dir: Path = Path("runs/sensitivity"),

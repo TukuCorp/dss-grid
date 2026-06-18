@@ -128,7 +128,21 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 
 ---
 
-## 10. Limitations
+## 10. Time-Series Analysis (QSTS)
+
+{{ timeseries_text }}
+
+{% if timeseries_rows %}
+| Step | Hour | Min p.u. | Max p.u. | Losses (%) | Violations |
+|---|---|---|---|---|---|
+{% for row in timeseries_rows %}
+| {{ row.step }} | {{ row.hour }} | {{ row.min_v }} | {{ row.max_v }} | {{ row.losses_pct }} | {{ row.violations }} |
+{% endfor %}
+{% endif %}
+
+---
+
+## 11. Limitations
 
 - This study provides *analytical parity* with EPRI DRIVE / CA ICA screening methods;
   it is not a Rule 21 / IEEE 1547 certification.
@@ -141,13 +155,13 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 
 ---
 
-## 11. Recommendations
+## 12. Recommendations
 
 {{ recommendations }}
 
 ---
 
-## References
+## 13. References
 
 1. IEEE Standard 1547-2018, *Standard for Interconnection and Interoperability of Distributed Energy Resources with Associated Electric Power Systems Interfaces*.
 2. CPUC Rule 21, *Interconnection of Distributed Generation*.
