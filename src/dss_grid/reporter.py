@@ -260,6 +260,17 @@ def write_locational_hca_csv(
     return path
 
 
+def write_sensitivity_csv(result_dir: Path, rows: list[dict]) -> Path:
+    """Write sensitivity sweep results to ``sensitivity.csv``."""
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    path = result_dir / "sensitivity.csv"
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
 def _read_run_csvs(run_dir: Path) -> dict:
     """Load whatever snapshot/HCA CSVs exist in ``run_dir`` into DataFrames."""
     import pandas as pd
@@ -276,7 +287,8 @@ def _read_run_csvs(run_dir: Path) -> dict:
         "summary": "Summary_data.csv",
         "hca": "hosting_capacity.csv",
         "crosscheck": "crosscheck.csv",
-    "locational_hca": "locational_hca.csv",
+        "locational_hca": "locational_hca.csv",
+        "sensitivity": "sensitivity.csv",
     }.items():
         path = run_dir / fname
         if path.exists():
@@ -517,6 +529,35 @@ def _fig_crosscheck(xc: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _fig_sensitivity(df: pd.DataFrame) -> go.Figure:
+    """Tornado-style bar chart of HC sensitivity to threshold/assumption changes."""
+    import plotly.graph_objects as go
+
+    base_row = df[df["parameter"] == "base"].iloc[0]
+    df = df[df["parameter"] != "base"].copy()
+    df["hc_sg_peak_delta"] = df["hc_sg_peak"] - base_row["hc_sg_peak"]
+    df["label_delta"] = df.apply(
+        lambda r: f"{r['label']} ({r['delta']:+.3f})" if r["parameter"] != "base" else "base",
+        axis=1,
+    )
+
+    fig = go.Figure(
+        go.Bar(
+            y=df["label_delta"],
+            x=df["hc_sg_peak_delta"],
+            orientation="h",
+            marker_color=["#2a6fdb" if v >= 0 else "#d94e41" for v in df["hc_sg_peak_delta"]],
+        )
+    )
+    fig.update_layout(
+        title="Sensitivity of ICA-SG HC (peak) to threshold/assumption changes",
+        xaxis_title="Δ HC (% PV penetration)",
+        yaxis_title="Parameter variation",
+        template="plotly_white",
+    )
+    return fig
+
+
 def write_html_report(run_dir: Path) -> Path:
     """Render a self-contained Plotly HTML dashboard for a completed run.
 
@@ -547,6 +588,10 @@ def write_html_report(run_dir: Path) -> Path:
     hca = data.get("hca")
     if hca is not None and len(hca):
         figures.append(to_html(_fig_hca_curve(hca), full_html=False, include_plotlyjs=False))
+
+    sens = data.get("sensitivity")
+    if sens is not None and len(sens):
+        figures.append(to_html(_fig_sensitivity(sens), full_html=False, include_plotlyjs=False))
 
     lhca = data.get("locational_hca")
     if lhca is not None and len(lhca):
@@ -619,6 +664,9 @@ def write_chart_pngs(
         hc_map = _fig_hc_map(lhca)
         if hc_map is not None:
             jobs.append(("locational_hc_map", hc_map))
+    sens = data.get("sensitivity")
+    if sens is not None and len(sens):
+        jobs.append(("sensitivity", _fig_sensitivity(sens)))
 
     written: list[Path] = []
     for name, fig in jobs:
@@ -877,6 +925,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
                    if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)]
         hc_of_peak = max(of_peak) if of_peak else 0.0
         hc_of_min = max(of_min) if of_min else 0.0
+        binding = _binding_from_rows(hca_rows)
 
     lhca = data.get("locational_hca")
     locational_table = []
@@ -928,7 +977,27 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     else:
         validation_text = "*Pandapower cross-check not run for this study.*"
 
-    sensitivity_text = "*Sensitivity analysis not yet computed for this run.*"
+    sens = data.get("sensitivity")
+    sensitivity_rows = []
+    if sens is not None and len(sens):
+        for _, row in sens.iterrows():
+            sensitivity_rows.append({
+                "parameter": row.get("parameter", ""),
+                "label": row.get("label", ""),
+                "delta": row.get("delta", 0.0),
+                "value": row.get("value", ""),
+                "hc_sg_peak": row.get("hc_sg_peak", 0.0),
+                "hc_sg_min": row.get("hc_sg_min", 0.0),
+                "binding": row.get("binding_criterion", ""),
+            })
+        base_hc = next((r["hc_sg_peak"] for r in sensitivity_rows if r["parameter"] == "base"), 0.0)
+        sensitivity_text = (
+            f"A coarse sensitivity sweep around the base case (ICA-SG HC peak = {base_hc:g}%) "
+            "varied voltage bounds, flicker threshold, and thermal limits. "
+            "The table below shows how each assumption shifts the peak-load HC."
+        )
+    else:
+        sensitivity_text = "*Sensitivity analysis not yet computed for this run.*"
 
     executive_summary = _narrative(
         _count_col(hca_rows, "Undervoltages", "peak"),
@@ -969,6 +1038,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         locational_hc_table=locational_table,
         validation_text=validation_text,
         sensitivity_text=sensitivity_text,
+        sensitivity_rows=sensitivity_rows,
         executive_summary=executive_summary,
         recommendations=recommendations,
     )
@@ -986,3 +1056,31 @@ def _count_col(rows: list[dict], col: str, scenario: str) -> int:
 def _count_rev(rows: list[dict], scenario: str) -> int:
     """Count reverse-flow occurrences in a scenario."""
     return sum(1 for r in rows if r.get("Scenario") == scenario and r.get("Reverse flow", False))
+
+
+def _binding_from_rows(rows: list[dict]) -> str:
+    """Infer the binding criterion from HCA CSV rows (penetration ascending)."""
+    criteria_map = {
+        "overvoltage": "Overvoltages",
+        "undervoltage": "Undervoltages",
+        "xfmr_overload": "Transformer overloads",
+        "line_overload": "Line overloads",
+        "flicker": "Flicker violations",
+        "reverse_flow": "",
+        "protection": "Protection violations",
+    }
+    first: dict[str, int] = {}
+    for name, col in criteria_map.items():
+        if name == "reverse_flow":
+            for i, r in enumerate(rows):
+                if r.get("Reverse flow", False):
+                    first[name] = i
+                    break
+        else:
+            for i, r in enumerate(rows):
+                if r.get(col, 0) > 0:
+                    first[name] = i
+                    break
+    if not first:
+        return "none"
+    return min(first, key=first.__getitem__)

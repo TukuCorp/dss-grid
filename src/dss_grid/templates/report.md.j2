@@ -118,6 +118,14 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 
 {{ sensitivity_text }}
 
+{% if sensitivity_rows %}
+| Parameter | Label | Δ | Value | ICA-SG HC peak (%) | ICA-SG HC min-load (%) | Binding |
+|---|---|---|---|---|---|---|
+{% for row in sensitivity_rows %}
+| {{ row.parameter }} | {{ row.label }} | {{ row.delta }} | {{ row.value }} | {{ row.hc_sg_peak }} | {{ row.hc_sg_min }} | {{ row.binding }} |
+{% endfor %}
+{% endif %}
+
 ---
 
 ## 10. Limitations

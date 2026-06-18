@@ -281,6 +281,43 @@ def crosscheck(
 
 
 @app.command()
+def sensitivity(
+    master_file: Path,
+    output_dir: Path = Path("runs/sensitivity"),
+) -> None:
+    """Run a threshold/assumption sensitivity sweep and write CSV + study report."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.hosting_capacity import sensitivity_sweep
+    from dss_grid.reporter import write_run_meta, write_sensitivity_csv
+
+    console = Console()
+    rows = sensitivity_sweep(master_file)
+    write_run_meta(output_dir, master_file, extra={"command": "sensitivity"})
+    csv_path = write_sensitivity_csv(output_dir, rows)
+
+    table = Table(title=f"Sensitivity sweep: {master_file}")
+    table.add_column("Parameter")
+    table.add_column("Label")
+    table.add_column("Δ")
+    table.add_column("HC-SG peak (%)", justify="right")
+    table.add_column("HC-SG min (%)", justify="right")
+    table.add_column("Binding", justify="right")
+    for r in rows:
+        table.add_row(
+            r["parameter"],
+            r["label"],
+            f"{r['delta']:.3f}" if isinstance(r["delta"], float) else str(r["delta"]),
+            f"{r['hc_sg_peak']:g}",
+            f"{r['hc_sg_min']:g}",
+            r["binding_criterion"],
+        )
+    console.print(table)
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def report(run_dir: Path, llm: bool = False) -> None:
     """Render Plotly HTML + markdown report for a completed run."""
     from rich.console import Console

@@ -623,3 +623,78 @@ def binding_criterion(samples: list[HCSample]) -> str:
     if not valid:
         return "none"
     return min(valid, key=valid.__getitem__)
+
+
+def sensitivity_sweep(
+    master_file: Path,
+    base_params: dict | None = None,
+    penetrations_pct: list[float] | None = None,
+) -> list[dict]:
+    """Run a coarse HC sweep while varying key thresholds/assumptions.
+
+    Returns one row per parameter variation with the resulting ICA-SG and ICA-OF
+    hosting capacities. Base case is run first so the delta is easy to compute.
+    """
+    if base_params is None:
+        base_params = {
+            "upper_pu": 1.05,
+            "lower_pu": 0.95,
+            "transformer_max_pu": 1.0,
+            "line_max_pu": 1.0,
+            "voltage_step_pct": 0.03,
+        }
+    if penetrations_pct is None:
+        penetrations_pct = [0.0, 50.0, 100.0, 150.0, 200.0]
+
+    scenarios = [
+        {"name": "peak", "load_mult": 1.0},
+        {"name": "min_load", "load_mult": 0.3},
+    ]
+
+    variations: list[tuple[str, str, float]] = [
+        ("base", "base", 0.0),
+        ("lower_pu", "voltage lower bound", -0.01),
+        ("lower_pu", "voltage lower bound", +0.01),
+        ("upper_pu", "voltage upper bound", -0.01),
+        ("upper_pu", "voltage upper bound", +0.01),
+        ("voltage_step_pct", "flicker threshold", -0.01),
+        ("voltage_step_pct", "flicker threshold", +0.01),
+        ("transformer_max_pu", "transformer loading limit", -0.05),
+        ("transformer_max_pu", "transformer loading limit", +0.05),
+        ("line_max_pu", "line loading limit", -0.05),
+        ("line_max_pu", "line loading limit", +0.05),
+    ]
+
+    results: list[dict] = []
+    for param, label, delta in variations:
+        params = dict(base_params)
+        if param != "base":
+            params[param] = params[param] + delta
+        samples = sweep(
+            master_file,
+            penetrations_pct,
+            scenarios=scenarios,
+            **params,
+        )
+        results.append(
+            {
+                "parameter": param,
+                "label": label,
+                "delta": delta,
+                "value": params.get(param) if param != "base" else "base",
+                "hc_sg_peak": hosting_capacity_sg(
+                    [s for s in samples if s.scenario == "peak"]
+                ),
+                "hc_of_peak": hosting_capacity_of(
+                    [s for s in samples if s.scenario == "peak"]
+                ),
+                "hc_sg_min": hosting_capacity_sg(
+                    [s for s in samples if s.scenario == "min_load"]
+                ),
+                "hc_of_min": hosting_capacity_of(
+                    [s for s in samples if s.scenario == "min_load"]
+                ),
+                "binding_criterion": binding_criterion(samples),
+            }
+        )
+    return results
