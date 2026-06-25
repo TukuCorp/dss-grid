@@ -64,3 +64,19 @@ class ProjectConfig(BaseModel):
     runs_dir: Path = Path("runs")
     default_voltage: VoltageBounds = Field(default_factory=VoltageBounds)
     default_loading: LoadingBounds = Field(default_factory=LoadingBounds)
+
+
+class PrivateWireConfig(BaseModel):
+    """Plan 4: scenario for augmenting the feeder with a 22 kV private wire."""
+
+    master_file: Path
+    output_dir: Path
+    point_of_connection: str
+    line_length_km: float = 10.0
+    remote_pv_kw: float = 0.0
+    remote_bess_kw: float = 0.0
+    remote_bess_kwh: float = 0.0
+    scenario: str = "near"
+    allow_export: bool = False
+    voltage: VoltageBounds = Field(default_factory=VoltageBounds)
+    loading: LoadingBounds = Field(default_factory=LoadingBounds)
