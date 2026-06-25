@@ -209,3 +209,33 @@ def controls_present(dss: Any) -> dict[str, bool]:
     except Exception:
         present["capacitor"] = False
     return present
+
+
+def check_storage_summary(dss: Any) -> list[dict[str, float | str]]:
+    """Return one row per Storage element with name, state, and SOC.
+
+    Storage injection is already reflected in ``Circuit.TotalPower``; this
+    helper exists so the report can name the batteries present in the model.
+    """
+    rows: list[dict[str, float | str]] = []
+    try:
+        count = dss.Storages.Count()
+    except Exception:
+        return rows
+    if count == 0:
+        return rows
+    dss.Storages.First()
+    while True:
+        name = dss.Storages.Name()
+        try:
+            state = float(dss.Storages.State())
+        except Exception:
+            state = 0.0
+        try:
+            soc = float(dss.Storages.puSOC())
+        except Exception:
+            soc = 0.0
+        rows.append({"name": name, "state": state, "puSOC": soc})
+        if not dss.Storages.Next() > 0:
+            break
+    return rows

@@ -110,6 +110,46 @@ def _synthesize_pv(dss: Any, factor: float) -> None:
         place_pv_at_bus(dss, bus1, size, float(kv), phases, suffix=f"_{name}")
 
 
+def _existing_storage_names(dss: Any) -> list[str]:
+    """Return names of all Storage elements in the active circuit."""
+    try:
+        names = dss.Storages.AllNames()
+    except Exception:
+        return []
+    if not names or names == ["NONE"]:
+        return []
+    return list(names)
+
+
+def place_bess_at_bus(
+    dss: Any,
+    bus: str,
+    kw: float,
+    kwh: float,
+    *,
+    state: float = 0.5,
+    suffix: str = "",
+    charge_eff: float = 90.0,
+    discharge_eff: float = 90.0,
+) -> None:
+    """Add a single Storage element (BESS) at ``bus``.
+
+    ``kw`` is the rated real-power capability (kW), ``kwh`` is the energy
+    capacity, and ``state`` (0-100) is the initial state-of-charge percentage.
+    Uses ``suffix`` to make the Storage name unique when placing multiple units.
+    """
+    from dss_grid.solver import _command
+
+    if kw <= 0 or kwh <= 0:
+        return
+    name = f"bess_bus_{bus}{suffix}".replace(".", "_").replace(" ", "_")
+    _command(
+        dss,
+        f"New Storage.{name} bus1={bus} kWrated={kw:g} kWhrated={kwh:g} "
+        f"%stored={state:g} %EffCharge={charge_eff:g} %EffDischarge={discharge_eff:g}",
+    )
+
+
 def sweep(
     master_file: Path,
     penetrations_pct: list[float],
