@@ -8,6 +8,7 @@ circuit. NREL Vietnam IP Energy Assessments sections 1.4-1.7.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 # Default 22 kV overhead line parameters (per km) used for the near case.
@@ -141,4 +142,165 @@ def build_private_wire(
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
+    )
+
+
+@dataclass
+class BESSizingResult:
+    """Outcome of :func:`size_bess_for_constraints`."""
+
+    bess_kw: float
+    bess_kwh: float
+    criteria_ok: bool
+    backfeed_ok: bool
+    binding: str
+
+
+def _build_and_check(
+    dss: Any,
+    master_file: Path,
+    *,
+    point_of_connection: str,
+    line_length_km: float,
+    remote_pv_kw: float,
+    bess_kw: float,
+    bess_kwh: float,
+    upper_pu: float,
+    lower_pu: float,
+    transformer_max_pu: float,
+    line_max_pu: float,
+    allow_export: bool,
+) -> tuple[bool, bool, str]:
+    """Build the private wire, solve, and return (criteria_ok, backfeed_ok, binding)."""
+    from dss_grid import checks
+    from dss_grid.solver import _command
+
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{Path(master_file)}"')
+    _command(dss, "Set Voltagebases=[22, 0.4]")
+    _command(dss, "Calcvoltagebases")
+    build_private_wire(
+        dss,
+        point_of_connection=point_of_connection,
+        line_length_km=line_length_km,
+        remote_pv_kw=remote_pv_kw,
+        remote_bess_kw=bess_kw,
+        remote_bess_kwh=bess_kwh,
+    )
+    _command(dss, "Solve")
+    if not bool(dss.Solution.Converged()):
+        return False, False, "no_convergence"
+    under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+    xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+    line, _ = checks.check_line_overloads(dss, line_max_pu)
+    rev = checks.check_backfeed(dss, allow_export=allow_export)
+    criteria_ok = not (under or over or xfmr or line)
+    backfeed_ok = not rev
+    if not criteria_ok:
+        if over:
+            binding = "overvoltage"
+        elif under:
+            binding = "undervoltage"
+        elif xfmr:
+            binding = "xfmr_overload"
+        else:
+            binding = "line_overload"
+    elif not backfeed_ok:
+        binding = "backfeed"
+    else:
+        binding = "none"
+    return criteria_ok, backfeed_ok, binding
+
+
+def size_bess_for_constraints(
+    master_file: Path,
+    *,
+    point_of_connection: str,
+    line_length_km: float,
+    remote_pv_kw: float,
+    lo_kw: float = 0.0,
+    hi_kw: float = 5000.0,
+    tol_kw: float = 10.0,
+    duration_hours: float = 2.0,
+    allow_export: bool = False,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+) -> BESSizingResult:
+    """Find the smallest BESS that holds the augmented circuit within criteria.
+
+    Bisects on BESS kW with ``kWh = kW * duration_hours`` until the BESS just
+    clears all voltage/thermal criteria and the no-back-feed constraint (unless
+    ``allow_export`` is True). Returns a :class:`BESSizingResult` with the sized
+    BESS, the criteria/back-feed status, and the binding criterion.
+    """
+    from dss_grid.solver import _load_dss
+
+    dss = _load_dss()
+    bess_kw = hi_kw
+    bess_kwh = bess_kw * duration_hours
+    binding = "none"
+    criteria_ok = False
+    backfeed_ok = False
+
+    hi_crit, hi_back, hi_bind = _build_and_check(
+        dss,
+        master_file,
+        point_of_connection=point_of_connection,
+        line_length_km=line_length_km,
+        remote_pv_kw=remote_pv_kw,
+        bess_kw=hi_kw,
+        bess_kwh=hi_kw * duration_hours,
+        upper_pu=upper_pu,
+        lower_pu=lower_pu,
+        transformer_max_pu=transformer_max_pu,
+        line_max_pu=line_max_pu,
+        allow_export=allow_export,
+    )
+    if not (hi_crit and hi_back):
+        return BESSizingResult(
+            bess_kw=hi_kw,
+            bess_kwh=hi_kw * duration_hours,
+            criteria_ok=hi_crit,
+            backfeed_ok=hi_back,
+            binding=hi_bind,
+        )
+
+    lo, hi = lo_kw, hi_kw
+    while hi - lo > tol_kw:
+        mid = (lo + hi) / 2.0
+        crit, back, bind = _build_and_check(
+            dss,
+            master_file,
+            point_of_connection=point_of_connection,
+            line_length_km=line_length_km,
+            remote_pv_kw=remote_pv_kw,
+            bess_kw=mid,
+            bess_kwh=mid * duration_hours,
+            upper_pu=upper_pu,
+            lower_pu=lower_pu,
+            transformer_max_pu=transformer_max_pu,
+            line_max_pu=line_max_pu,
+            allow_export=allow_export,
+        )
+        if crit and back:
+            hi = mid
+            binding = "none"
+            criteria_ok = True
+            backfeed_ok = True
+        else:
+            lo = mid
+            binding = bind
+            criteria_ok = crit
+            backfeed_ok = back
+
+    bess_kw = hi
+    bess_kwh = hi * duration_hours
+    return BESSizingResult(
+        bess_kw=bess_kw,
+        bess_kwh=bess_kwh,
+        criteria_ok=criteria_ok,
+        backfeed_ok=backfeed_ok,
+        binding=binding,
     )

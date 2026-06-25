@@ -239,3 +239,15 @@ def check_storage_summary(dss: Any) -> list[dict[str, float | str]]:
         if not dss.Storages.Next() > 0:
             break
     return rows
+
+
+def check_backfeed(dss: Any, allow_export: bool = False) -> dict[str, float]:
+    """Return ``{element_name: net_kW}`` for elements with net export to the grid.
+
+    When ``allow_export`` is True, returns an empty dict (export is permitted).
+    Otherwise reuses :func:`check_reverse_power_flow` and returns the export
+    reading at the feeder head when the circuit is net-generating.
+    """
+    if allow_export:
+        return {}
+    return check_reverse_power_flow(dss)
