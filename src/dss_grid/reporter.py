@@ -365,6 +365,7 @@ def _read_run_csvs(run_dir: Path) -> dict:
         "sensitivity": "sensitivity.csv",
         "timeseries": "timeseries.csv",
         "controls": "controls_comparison.csv",
+        "private_wire": "private_wire.csv",
     }.items():
         path = run_dir / fname
         if path.exists():
@@ -713,6 +714,27 @@ def _fig_controls(ctrl: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _fig_private_wire(pw: pd.DataFrame) -> go.Figure:
+    """Bar chart of baseline vs augmented net feeder power."""
+    import plotly.graph_objects as go
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=pw["Scenario"],
+            y=pw["Net feeder power (kW)"],
+            name="Net feeder power",
+        )
+    )
+    fig.update_layout(
+        title="Private wire: net feeder power (baseline vs augmented)",
+        xaxis_title="Scenario",
+        yaxis_title="Net feeder power (kW)",
+        template="plotly_white",
+    )
+    return fig
+
+
 def write_html_report(run_dir: Path) -> Path:
     """Render a self-contained Plotly HTML dashboard for a completed run.
 
@@ -755,6 +777,10 @@ def write_html_report(run_dir: Path) -> Path:
     ctrl = data.get("controls")
     if ctrl is not None and len(ctrl):
         figures.append(to_html(_fig_controls(ctrl), full_html=False, include_plotlyjs=False))
+
+    pw = data.get("private_wire")
+    if pw is not None and len(pw):
+        figures.append(to_html(_fig_private_wire(pw), full_html=False, include_plotlyjs=False))
 
     lhca = data.get("locational_hca")
     if lhca is not None and len(lhca):
@@ -836,6 +862,9 @@ def write_chart_pngs(
     ctrl = data.get("controls")
     if ctrl is not None and len(ctrl):
         jobs.append(("controls", _fig_controls(ctrl)))
+    pw = data.get("private_wire")
+    if pw is not None and len(pw):
+        jobs.append(("private_wire", _fig_private_wire(pw)))
 
     written: list[Path] = []
     for name, fig in jobs:
@@ -1224,6 +1253,41 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     else:
         controls_text = "*Voltage-control comparison not yet computed for this run.*"
 
+    pw = data.get("private_wire")
+    private_wire_rows: list[dict] = []
+    if pw is not None and len(pw):
+        for _, row in pw.iterrows():
+            private_wire_rows.append({
+                "scenario": str(row.get("Scenario", "")),
+                "net_kw": float(row.get("Net feeder power (kW)", 0.0)),
+                "poc": str(row.get("POC bus", "")),
+                "pv_kw": float(row.get("Remote PV (kW)", 0.0)),
+                "bess_kw": float(row.get("Remote BESS (kW)", 0.0)),
+                "bess_kwh": float(row.get("Remote BESS (kWh)", 0.0)),
+            })
+        if private_wire_rows:
+            augmented = next(
+                (r for r in private_wire_rows if r["scenario"] == "with_private_wire"),
+                private_wire_rows[-1],
+            )
+            baseline = next(
+                (r for r in private_wire_rows if r["scenario"] == "baseline"),
+                private_wire_rows[0],
+            )
+            delta = augmented["net_kw"] - baseline["net_kw"]
+            private_wire_text = (
+                f"The private wire scenario augments the feeder with a new 22 kV line from "
+                f"bus `{augmented['poc']}` to a remote solar (+ optional BESS) facility. "
+                f"With {augmented['pv_kw']:g} kW remote PV and {augmented['bess_kw']:g} kW / "
+                f"{augmented['bess_kwh']:g} kWh BESS, the net feeder power shifts by "
+                f"{delta:+.0f} kW relative to the baseline. The NREL Vietnam IP scope "
+                "requires no back-feed; a sized BESS (via `--size-bess`) absorbs excess PV."
+            )
+        else:
+            private_wire_text = "*Private wire scenario not yet computed for this run.*"
+    else:
+        private_wire_text = "*Private wire scenario not yet computed for this run.*"
+
     executive_summary = _study_executive_summary(
         hc_sg_peak=hc_sg_peak,
         hc_of_peak=hc_of_peak,
@@ -1272,6 +1336,8 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         timeseries_rows=timeseries_rows,
         controls_text=controls_text,
         controls_row=controls_row,
+        private_wire_text=private_wire_text,
+        private_wire_rows=private_wire_rows,
         executive_summary=executive_summary,
         recommendations=recommendations,
     )

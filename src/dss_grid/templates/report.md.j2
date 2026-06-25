@@ -158,7 +158,21 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 
 ---
 
-## 12. Limitations
+## 12. Private Wire (DPPA / BESS)
+
+{{ private_wire_text }}
+
+{% if private_wire_rows %}
+| Scenario | Net feeder power (kW) | POC bus | Remote PV (kW) | Remote BESS (kW) | Remote BESS (kWh) |
+|---|---|---|---|---|---|
+{% for row in private_wire_rows %}
+| {{ row.scenario }} | {{ row.net_kw }} | {{ row.poc }} | {{ row.pv_kw }} | {{ row.bess_kw }} | {{ row.bess_kwh }} |
+{% endfor %}
+{% endif %}
+
+---
+
+## 13. Limitations
 
 - This study provides *analytical parity* with EPRI DRIVE / CA ICA screening methods;
   it is not a Rule 21 / IEEE 1547 certification.
@@ -166,18 +180,20 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
   are applied as engineering reference, not legal compliance.
 - QSTS uses synthetic illustrative load/PV shapes (no UDICO-specific time-series data).
 - Protection criterion flags "rating unknown" when interrupting ratings are absent.
-- Cross-reference: Plan 4 (Private Wire / DPPA) and Plan 5 (Capacity Expansion / TEA)
-  extend this document to NREL's full two-task + TEA scope.
+- Private-wire BESS sizing is snapshot-based; energy (kWh) adequacy and dispatch
+  optimization are Plan 5 territory.
+- Cross-reference: Plan 5 (Capacity Expansion / TEA) extends this document to
+  NREL's full two-task + TEA scope.
 
 ---
 
-## 13. Recommendations
+## 14. Recommendations
 
 {{ recommendations }}
 
 ---
 
-## 14. References
+## 15. References
 
 1. IEEE Standard 1547-2018, *Standard for Interconnection and Interoperability of Distributed Energy Resources with Associated Electric Power Systems Interfaces*.
 2. CPUC Rule 21, *Interconnection of Distributed Generation*.

@@ -232,6 +232,123 @@ def hca_map(
 
 
 @app.command()
+def private_wire(
+    master_file: Path,
+    poc: str = typer.Option(..., "--poc", help="Point of connection bus on the feeder"),
+    distance_km: float = typer.Option(10.0, "--distance-km", help="Private-wire length in km"),
+    remote_pv_kw: float = typer.Option(0.0, "--remote-pv-kw", help="Remote PV size in kW"),
+    remote_bess_kw: float = typer.Option(0.0, "--remote-bess-kw", help="Remote BESS power in kW"),
+    remote_bess_kwh: float = typer.Option(0.0, "--remote-bess-kwh", help="BESS energy (kWh)"),
+    allow_export: bool = typer.Option(False, "--allow-export", help="Allow back-feed/export"),
+    size_bess: bool = typer.Option(
+        False, "--size-bess", help="Bisect on BESS kW to find the minimum that holds criteria"
+    ),
+    output_dir: Path = Path("runs/private-wire"),
+) -> None:
+    """Plan 4: model a new private wire + remote solar/BESS and run grid-impact checks."""
+    import pandas as pd
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.private_wire import build_private_wire, size_bess_for_constraints
+    from dss_grid.reporter import write_run_meta
+
+    console = Console()
+    console.print(
+        f"[cyan]Building private wire: POC={poc}, {distance_km} km, {remote_pv_kw} kW PV[/cyan]"
+    )
+
+    if size_bess:
+        result = size_bess_for_constraints(
+            master_file,
+            point_of_connection=poc,
+            line_length_km=distance_km,
+            remote_pv_kw=remote_pv_kw,
+            allow_export=allow_export,
+        )
+        console.print(
+            f"[green]Sized BESS: {result.bess_kw:.0f} kW / {result.bess_kwh:.0f} kWh[/green]"
+        )
+        console.print(
+            f"[green]Criteria OK: {result.criteria_ok}, "
+            f"Backfeed OK: {result.backfeed_ok}, Binding: {result.binding}[/green]"
+        )
+        remote_bess_kw = result.bess_kw
+        remote_bess_kwh = result.bess_kwh
+
+    write_run_meta(
+        output_dir,
+        master_file,
+        extra={
+            "command": "private-wire",
+            "poc": poc,
+            "distance_km": distance_km,
+            "remote_pv_kw": remote_pv_kw,
+            "remote_bess_kw": remote_bess_kw,
+            "remote_bess_kwh": remote_bess_kwh,
+            "allow_export": allow_export,
+        },
+    )
+
+    from dss_grid.solver import _command, _load_dss
+
+    dss = _load_dss()
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{master_file}"')
+    _command(dss, "Set Voltagebases=[22, 0.4]")
+    _command(dss, "Calcvoltagebases")
+    _command(dss, "Solve")
+    baseline_kw = dss.Circuit.TotalPower()[0] * -1
+
+    build_private_wire(
+        dss,
+        point_of_connection=poc,
+        line_length_km=distance_km,
+        remote_pv_kw=remote_pv_kw,
+        remote_bess_kw=remote_bess_kw,
+        remote_bess_kwh=remote_bess_kwh,
+    )
+    _command(dss, "Solve")
+    augmented_kw = dss.Circuit.TotalPower()[0] * -1
+
+    rows = [
+        {
+            "Scenario": "baseline",
+            "Net feeder power (kW)": baseline_kw,
+            "POC bus": poc,
+            "Remote PV (kW)": 0.0,
+            "Remote BESS (kW)": 0.0,
+            "Remote BESS (kWh)": 0.0,
+        },
+        {
+            "Scenario": "with_private_wire",
+            "Net feeder power (kW)": augmented_kw,
+            "POC bus": poc,
+            "Remote PV (kW)": remote_pv_kw,
+            "Remote BESS (kW)": remote_bess_kw,
+            "Remote BESS (kWh)": remote_bess_kwh,
+        },
+    ]
+    csv_path = output_dir / "private_wire.csv"
+    pd.DataFrame(rows).to_csv(csv_path, index=False)
+
+    table = Table(title=f"Private wire: {master_file}")
+    table.add_column("Scenario")
+    table.add_column("Net kW", justify="right")
+    table.add_column("Remote PV (kW)", justify="right")
+    table.add_column("Remote BESS (kW)", justify="right")
+    for r in rows:
+        table.add_row(
+            r["Scenario"],
+            f"{r['Net feeder power (kW)']:,.0f}",
+            f"{r['Remote PV (kW)']:,.0f}",
+            f"{r['Remote BESS (kW)']:,.0f}",
+        )
+    console.print(table)
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def crosscheck(
     master_file: Path, tol: float = 0.005, output_dir: Path = Path("runs/crosscheck")
 ) -> None:
