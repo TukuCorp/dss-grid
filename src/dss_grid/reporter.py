@@ -177,7 +177,7 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
 def write_run_meta(
     run_dir: Path,
     master_file: Path,
-    scenarios: list[dict] | None = None,
+    scenarios: list[dict[str, Any]] | None = None,
     voltage: dict | None = None,
     loading: dict | None = None,
     voltage_step_pct: float = 0.03,
@@ -260,7 +260,7 @@ def write_locational_hca_csv(
     return path
 
 
-def write_sensitivity_csv(result_dir: Path, rows: list[dict]) -> Path:
+def write_sensitivity_csv(result_dir: Path, rows: list[dict[str, Any]]) -> Path:
     """Write sensitivity sweep results to ``sensitivity.csv``."""
     import pandas as pd
 
@@ -300,7 +300,7 @@ def write_timeseries_csv(result_dir: Path, results: list) -> Path:
     return path
 
 
-def write_controls_comparison_csv(result_dir: Path, result: dict) -> Path:
+def write_controls_comparison_csv(result_dir: Path, result: dict[str, Any]) -> Path:
     """Write the controls comparison result to ``controls_comparison.csv``."""
     import pandas as pd
 
@@ -464,7 +464,7 @@ def _fig_hca_curve(hca: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def _fig_violation_summary(data: dict) -> go.Figure | None:
+def _fig_violation_summary(data: dict[str, Any]) -> go.Figure | None:
     """Bar chart of baseline violation counts (row counts of the violation CSVs)."""
     import plotly.graph_objects as go
 
@@ -1254,7 +1254,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         controls_text = "*Voltage-control comparison not yet computed for this run.*"
 
     pw = data.get("private_wire")
-    private_wire_rows: list[dict] = []
+    private_wire_rows: list[dict[str, Any]] = []
     if pw is not None and len(pw):
         for _, row in pw.iterrows():
             private_wire_rows.append({
@@ -1346,13 +1346,13 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     return out
 
 
-def _count_col(rows: list[dict], col: str, scenario: str) -> int:
+def _count_col(rows: list[dict[str, Any]], col: str, scenario: str) -> int:
     """Sum a violation column across rows matching ``scenario``."""
     vals = [r.get(col, 0) for r in rows if r.get("Scenario") == scenario]
     return sum(int(v) for v in vals if v is not None)
 
 
-def _count_rev(rows: list[dict], scenario: str) -> int:
+def _count_rev(rows: list[dict[str, Any]], scenario: str) -> int:
     """Count reverse-flow occurrences in a scenario."""
     return sum(1 for r in rows if r.get("Scenario") == scenario and r.get("Reverse flow", False))
 
@@ -1418,8 +1418,14 @@ def _study_executive_summary(
     )
 
 
-def _binding_from_rows(rows: list[dict]) -> str:
-    """Infer the binding criterion from HCA CSV rows (penetration ascending)."""
+def _binding_from_rows(rows: list[dict[str, Any]]) -> str:
+    """Infer the binding criterion from HCA CSV rows.
+
+    Ranks by the lowest ``PV penetration (%)`` at which each criterion first
+    violates, not by raw row order — rows are written scenario-major (all of
+    one scenario, then all of the next), so row index conflates "which
+    scenario block" with "how early within it" a violation occurred.
+    """
     criteria_map = {
         "overvoltage": "Overvoltages",
         "undervoltage": "Undervoltages",
@@ -1429,18 +1435,14 @@ def _binding_from_rows(rows: list[dict]) -> str:
         "reverse_flow": "",
         "protection": "Protection violations",
     }
-    first: dict[str, int] = {}
+    first_pct: dict[str, float] = {}
     for name, col in criteria_map.items():
         if name == "reverse_flow":
-            for i, r in enumerate(rows):
-                if r.get("Reverse flow", False):
-                    first[name] = i
-                    break
+            pcts = [r["PV penetration (%)"] for r in rows if r.get("Reverse flow", False)]
         else:
-            for i, r in enumerate(rows):
-                if r.get(col, 0) > 0:
-                    first[name] = i
-                    break
-    if not first:
+            pcts = [r["PV penetration (%)"] for r in rows if r.get(col, 0) > 0]
+        if pcts:
+            first_pct[name] = min(pcts)
+    if not first_pct:
         return "none"
-    return min(first, key=first.__getitem__)
+    return min(first_pct, key=first_pct.__getitem__)

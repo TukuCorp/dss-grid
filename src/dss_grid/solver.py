@@ -30,8 +30,8 @@ class SnapshotAnalysis:
     result: SolveResult
     undervoltages: dict[str, float]
     overvoltages: dict[str, float]
-    transformer_overloads: dict[str, dict]
-    line_overloads: dict[str, dict]
+    transformer_overloads: dict[str, dict[str, Any]]
+    line_overloads: dict[str, dict[str, Any]]
     blown_fuses: list[str]
     # Sorted ascending list of (avg per-unit voltage, bus name) for energized buses.
     bus_voltages: list[tuple[float, str]] = field(default_factory=list)

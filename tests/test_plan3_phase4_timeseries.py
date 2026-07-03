@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -10,8 +9,8 @@ import pytest
 from dss_grid.reporter import write_html_report, write_study_report, write_timeseries_csv
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_solve_timeseries_returns_steps() -> None:
+    pytest.importorskip("opendssdirect")
     from dss_grid.solver import solve_timeseries
 
     results = solve_timeseries(Path("tests/fixtures/mini/Master.dss"), n_steps=24)
@@ -21,8 +20,8 @@ def test_solve_timeseries_returns_steps() -> None:
         assert 0.0 <= r.hour < 25.0
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_solve_timeseries_violations_non_negative() -> None:
+    pytest.importorskip("opendssdirect")
     from dss_grid.solver import solve_timeseries
 
     results = solve_timeseries(Path("tests/fixtures/mini/Master.dss"), n_steps=24)
@@ -57,19 +56,8 @@ def test_write_timeseries_csv(tmp_path: Path) -> None:
     assert "Hour" in content
 
 
-def test_study_report_with_timeseries_csv(tmp_path: Path) -> None:
-    meta = {
-        "master_file": "test.dss",
-        "master_file_sha256_16": "abc",
-        "scenarios": [{"name": "peak", "load_mult": 1.0}],
-        "voltage_bounds": {"upper_pu": 1.05, "lower_pu": 0.95},
-        "loading_bounds": {"transformer_max_pu": 1.0, "line_max_pu": 1.0},
-        "voltage_step_pct": 0.03,
-        "dss_grid_version": "0.1.0",
-        "opendssdirect_version": "0.5",
-        "timestamp": "2026-06-17T12:00:00",
-    }
-    (tmp_path / "run_meta.json").write_text(json.dumps(meta))
+def test_study_report_with_timeseries_csv(tmp_path: Path, write_run_meta_json) -> None:
+    write_run_meta_json()
     (tmp_path / "timeseries.csv").write_text(
         "Step,Hour,Converged,Min p.u. voltage,Max p.u. voltage,Total power (kW),"
         "Losses (kW),Losses (%),Overvoltages,Undervoltages,Transformer overloads,"

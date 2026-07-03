@@ -61,10 +61,28 @@ def test_locational_hc_imports() -> None:
     assert callable(locational_hosting_capacity)
 
 
-@pytest.mark.skip(reason="requires opendssdirect")
 def test_candidate_buses_on_mini(tmp_path: Path) -> None:
+    pytest.importorskip("opendssdirect")
     from pathlib import Path
 
     mini = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
     buses = candidate_buses(mini)
     assert len(buses) > 0
+
+
+def test_locational_hc_populates_binding_criterion() -> None:
+    pytest.importorskip("opendssdirect")
+    from pathlib import Path
+
+    from dss_grid.hosting_capacity import candidate_buses, locational_hosting_capacity
+
+    mini = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
+    lv_bus = next(b for b in candidate_buses(mini) if b[0] == "lv")
+    results = locational_hosting_capacity(
+        mini, buses=[lv_bus], hi=600.0, tol_kva=10.0, max_workers=1,
+    )
+    assert len(results) == 1
+    # "lv" hits the transformer's 500 kVA rating well before the 600 kVA
+    # search ceiling, so the binding criterion must be populated, not "".
+    assert results[0].binding_criterion != ""
+    assert results[0].hc_kva < 600.0

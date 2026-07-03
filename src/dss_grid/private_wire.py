@@ -238,11 +238,6 @@ def size_bess_for_constraints(
     from dss_grid.solver import _load_dss
 
     dss = _load_dss()
-    bess_kw = hi_kw
-    bess_kwh = bess_kw * duration_hours
-    binding = "none"
-    criteria_ok = False
-    backfeed_ok = False
 
     hi_crit, hi_back, hi_bind = _build_and_check(
         dss,
@@ -267,10 +262,14 @@ def size_bess_for_constraints(
             binding=hi_bind,
         )
 
+    # Invariant: `hi` always corresponds to a config that has already passed
+    # `_build_and_check` (established above and reasserted below), so the
+    # returned diagnostics for `bess_kw=hi` are always "all clear" — no need
+    # to carry over whichever branch the bisection loop happened to run last.
     lo, hi = lo_kw, hi_kw
     while hi - lo > tol_kw:
         mid = (lo + hi) / 2.0
-        crit, back, bind = _build_and_check(
+        crit, back, _bind = _build_and_check(
             dss,
             master_file,
             point_of_connection=point_of_connection,
@@ -286,21 +285,13 @@ def size_bess_for_constraints(
         )
         if crit and back:
             hi = mid
-            binding = "none"
-            criteria_ok = True
-            backfeed_ok = True
         else:
             lo = mid
-            binding = bind
-            criteria_ok = crit
-            backfeed_ok = back
 
-    bess_kw = hi
-    bess_kwh = hi * duration_hours
     return BESSizingResult(
-        bess_kw=bess_kw,
-        bess_kwh=bess_kwh,
-        criteria_ok=criteria_ok,
-        backfeed_ok=backfeed_ok,
-        binding=binding,
+        bess_kw=hi,
+        bess_kwh=hi * duration_hours,
+        criteria_ok=True,
+        backfeed_ok=True,
+        binding="none",
     )

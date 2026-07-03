@@ -57,12 +57,15 @@ def test_binding_criterion_first_violation() -> None:
 
 
 def test_binding_criterion_multiple_same_step() -> None:
+    # When two criteria first violate at the same penetration step, the tie
+    # is broken deterministically by criteria_flags' fixed iteration order
+    # (hosting_capacity.py's dict literal: overvoltage before line_overload),
+    # not by insertion order of violations or any other incidental factor.
     samples = [
         _s(0),
         _s(50, over=1, line=2),
     ]
-    bc = binding_criterion(samples)
-    assert bc in ("overvoltage", "line_overload")
+    assert binding_criterion(samples) == "overvoltage"
 
 
 def test_binding_criterion_no_violations() -> None:

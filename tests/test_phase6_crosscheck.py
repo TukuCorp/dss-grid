@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from dss_grid.crosscheck import CrossCheckResult, _strip_nodes
+from dss_grid.crosscheck import CrossCheckResult, _strip_nodes, _vsource_bus
 
 REF_ROOT = (
     Path(__file__).resolve().parents[1]
@@ -21,6 +21,43 @@ REF_ROOT = (
 def test_strip_nodes() -> None:
     assert _strip_nodes("BusName.1.2.3") == "busname"
     assert _strip_nodes("plain") == "plain"
+
+
+class _FakeCircuit:
+    def __init__(self) -> None:
+        self.active_element = ""
+
+    def SetActiveElement(self, name: str) -> None:
+        self.active_element = name
+
+
+class _FakeVsources:
+    def AllNames(self) -> list[str]:
+        return ["source"]
+
+
+class _FakeProperties:
+    def Value(self, key: str) -> str:
+        assert key == "bus1"
+        return "remotebus.1.2.3"
+
+
+class _FakeVsourceDSS:
+    """AllBusNames()[0] would be 'firstbus', but the Vsource is on 'remotebus'."""
+
+    def __init__(self) -> None:
+        self.Circuit = _FakeCircuit()
+        self.Vsources = _FakeVsources()
+        self.Properties = _FakeProperties()
+
+    def AllBusNames(self) -> list[str]:
+        return ["firstbus", "remotebus"]
+
+
+def test_vsource_bus_is_not_assumed_to_be_first_bus() -> None:
+    dss = _FakeVsourceDSS()
+    assert _vsource_bus(dss) == "remotebus"
+    assert dss.Circuit.active_element == "Vsource.source"
 
 
 def test_crosscheck_result_exceedances() -> None:

@@ -47,8 +47,8 @@ def test_binding_criterion_overvoltage() -> None:
     assert binding_criterion(samples) == "overvoltage"
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_exact_hc_on_mini_feeder() -> None:
+    pytest.importorskip("opendssdirect")
     from pathlib import Path
 
     from dss_grid.hosting_capacity import exact_hosting_capacity

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -10,8 +9,8 @@ import pytest
 from dss_grid.reporter import write_controls_comparison_csv, write_study_report
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_controls_present_detects_mini_has_no_controls() -> None:
+    pytest.importorskip("opendssdirect")
     import opendssdirect as dss
 
     from dss_grid.checks import controls_present
@@ -25,8 +24,8 @@ def test_controls_present_detects_mini_has_no_controls() -> None:
     assert ctrl["capacitor"] is False
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_controls_comparison_returns_keys() -> None:
+    pytest.importorskip("opendssdirect")
     from dss_grid.hosting_capacity import controls_comparison
 
     result = controls_comparison(Path("tests/fixtures/mini/Master.dss"))
@@ -39,8 +38,8 @@ def test_controls_comparison_returns_keys() -> None:
         assert key in result
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_controls_comparison_no_controls_delta_zero() -> None:
+    pytest.importorskip("opendssdirect")
     from dss_grid.hosting_capacity import controls_comparison
 
     result = controls_comparison(Path("tests/fixtures/mini/Master.dss"))
@@ -67,19 +66,8 @@ def test_write_controls_comparison_csv(tmp_path: Path) -> None:
     assert "Regulator present" in content
 
 
-def test_study_report_with_controls_csv(tmp_path: Path) -> None:
-    meta = {
-        "master_file": "test.dss",
-        "master_file_sha256_16": "abc",
-        "scenarios": [{"name": "peak", "load_mult": 1.0}],
-        "voltage_bounds": {"upper_pu": 1.05, "lower_pu": 0.95},
-        "loading_bounds": {"transformer_max_pu": 1.0, "line_max_pu": 1.0},
-        "voltage_step_pct": 0.03,
-        "dss_grid_version": "0.1.0",
-        "opendssdirect_version": "0.5",
-        "timestamp": "2026-06-17T12:00:00",
-    }
-    (tmp_path / "run_meta.json").write_text(json.dumps(meta))
+def test_study_report_with_controls_csv(tmp_path: Path, write_run_meta_json) -> None:
+    write_run_meta_json()
     (tmp_path / "controls_comparison.csv").write_text(
         "Metric,Value\n"
         "HC with controls (ICA-SG %),100.0\n"

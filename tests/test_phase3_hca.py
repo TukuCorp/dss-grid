@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from dss_grid.hosting_capacity import HCSample, hosting_capacity
+from dss_grid.hosting_capacity import HCSample, binding_criterion, hosting_capacity
 
 REF_ROOT = (
     Path(__file__).resolve().parents[1]
@@ -58,6 +58,29 @@ def test_hosting_capacity_ignores_nonconverged() -> None:
     samples = [_sample(0), _sample(200, converged=False)]
     # 200 is "clean" but didn't converge, so it must not count.
     assert hosting_capacity(samples) == 0.0
+
+
+def test_binding_criterion_compares_by_penetration_not_sample_order() -> None:
+    # Sample order is scenario-major (all "peak" samples, then all "min_load"
+    # samples) as produced by sweep(). "min_load" violates at 0% penetration
+    # (earliest possible) but sits at a later list index than the "peak"
+    # overvoltage at 100%. The true binding criterion is undervoltage, since
+    # 0% < 100%, even though undervoltage's first-violation index (3) is
+    # higher than overvoltage's (2).
+    samples = [
+        _sample(0, scenario="peak"),
+        _sample(50, scenario="peak"),
+        _sample(100, over=2, scenario="peak"),
+        _sample(0, under=5, scenario="min_load"),
+        _sample(50, scenario="min_load"),
+        _sample(100, scenario="min_load"),
+    ]
+    assert binding_criterion(samples) == "undervoltage"
+
+
+def test_binding_criterion_none_when_no_violations() -> None:
+    samples = [_sample(0), _sample(50), _sample(100)]
+    assert binding_criterion(samples) == "none"
 
 
 @pytest.mark.skipif(not REF_ROOT.exists(), reason="partner ref/ tree not present")

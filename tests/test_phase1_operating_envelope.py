@@ -27,7 +27,7 @@ class _FakeDSS:
     class Circuit:
         @staticmethod
         def TotalPower():
-            return (-500.0, 0.0)
+            return (500.0, 0.0)
 
     Solution = None
     Circuit = Circuit()
@@ -38,14 +38,14 @@ def test_check_reverse_power_flow_exporting() -> None:
 
     result = check_reverse_power_flow(_FakeDSS())
     assert "feeder_head" in result
-    assert result["feeder_head"] == 500.0  # -500 * -1 = +500
+    assert result["feeder_head"] == 500.0  # raw TotalPower > 0 == net export
 
 
 class _FakeDSSImporting:
     class Circuit:
         @staticmethod
         def TotalPower():
-            return (500.0, 0.0)
+            return (-500.0, 0.0)
 
     Solution = None
     Circuit = Circuit()
@@ -125,7 +125,7 @@ class _FakeDSSNoReverse:
     class Circuit:
         @staticmethod
         def TotalPower():
-            return (1000.0, 0.0)
+            return (-1000.0, 0.0)
 
     Solution = None
     Circuit = Circuit()

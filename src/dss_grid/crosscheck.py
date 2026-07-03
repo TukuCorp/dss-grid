@@ -36,6 +36,13 @@ def _strip_nodes(bus: str) -> str:
     return bus.split(".", 1)[0].lower()
 
 
+def _vsource_bus(dss: Any) -> str:
+    """Return the (stripped) bus the circuit's Vsource is actually connected to."""
+    name = dss.Vsources.AllNames()[0]
+    dss.Circuit.SetActiveElement(f"Vsource.{name}")
+    return _strip_nodes(dss.Properties.Value("bus1"))
+
+
 def _build_net(dss: Any):
     import pandapower as pp
 
@@ -46,8 +53,8 @@ def _build_net(dss: Any):
         vn_kv = dss.Bus.kVBase() * math.sqrt(3)  # kVBase is line-to-neutral
         bus_idx[name.lower()] = pp.create_bus(net, vn_kv=vn_kv, name=name)
 
-    # Slack: the Vsource sits on the circuit's first bus.
-    source_bus = dss.Circuit.AllBusNames()[0].lower()
+    # Slack: read the Vsource's actual bus, not assumed to be AllBusNames()[0].
+    source_bus = _vsource_bus(dss)
     pp.create_ext_grid(net, bus=bus_idx[source_bus], vm_pu=dss.Vsources.PU())
 
     # Lines

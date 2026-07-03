@@ -135,7 +135,11 @@ def hca(
     from dss_grid.reporter import write_hca_csv, write_run_meta
 
     console = Console()
-    penetrations = [float(x) for x in sweep.split(",") if x.strip()]
+    try:
+        penetrations = [float(x) for x in sweep.split(",") if x.strip()]
+    except ValueError as exc:
+        console.print(f"[red]Invalid --sweep value {sweep!r}: {exc}[/red]")
+        raise typer.Exit(1) from exc
     scenarios = [
         {"name": "peak", "load_mult": 1.0},
         {"name": "min_load", "load_mult": 0.3},
@@ -551,7 +555,7 @@ def charts(
 @app.command()
 def agent(
     goal: str,
-    root: Path = typer.Option(None, help="Model root dir (required for provider 'none')"),
+    root: Path | None = typer.Option(None, help="Model root dir (required for provider 'none')"),
     provider: str = typer.Option(
         "none", help="LLM provider: 'none' | 'anthropic' | 'openai-compatible'"
     ),

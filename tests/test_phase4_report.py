@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from dss_grid.reporter import _narrative, write_markdown_report
+from dss_grid.reporter import _binding_from_rows, _narrative, write_markdown_report
 
 
 def _make_run(tmp_path: Path) -> Path:
@@ -56,6 +56,30 @@ def test_narrative_clean() -> None:
     txt = _narrative(0, 0, 0, 0, 0.99, 1.01, 100, use_llm=False)
     assert "meets all" in txt
     assert "100%" in txt
+
+
+def test_binding_from_rows_compares_by_penetration_not_row_order() -> None:
+    # Rows are scenario-major (all "peak" rows, then all "min_load" rows), as
+    # written by write_hca_csv() from a sweep(). "min_load" undervoltage at 0%
+    # penetration is the true binding criterion even though its row index (3)
+    # is later than the "peak" overvoltage's row index (2) at 100%.
+    rows = [
+        {"PV penetration (%)": 0, "Scenario": "peak", "Overvoltages": 0, "Undervoltages": 0},
+        {"PV penetration (%)": 50, "Scenario": "peak", "Overvoltages": 0, "Undervoltages": 0},
+        {"PV penetration (%)": 100, "Scenario": "peak", "Overvoltages": 2, "Undervoltages": 0},
+        {"PV penetration (%)": 0, "Scenario": "min_load", "Overvoltages": 0, "Undervoltages": 5},
+        {"PV penetration (%)": 50, "Scenario": "min_load", "Overvoltages": 0, "Undervoltages": 0},
+        {"PV penetration (%)": 100, "Scenario": "min_load", "Overvoltages": 0, "Undervoltages": 0},
+    ]
+    assert _binding_from_rows(rows) == "undervoltage"
+
+
+def test_binding_from_rows_none_when_no_violations() -> None:
+    rows = [
+        {"PV penetration (%)": 0, "Scenario": "peak"},
+        {"PV penetration (%)": 100, "Scenario": "peak"},
+    ]
+    assert _binding_from_rows(rows) == "none"
 
 
 def test_write_markdown_report(tmp_path: Path) -> None:

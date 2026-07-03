@@ -64,6 +64,22 @@ def test_narrate_run_without_key_raises(monkeypatch: pytest.MonkeyPatch) -> None
         narrate_run(1, 0, 2, 3, 0.9, 1.0, 0.0)
 
 
+def test_agent_anthropic_without_key_raises_clear_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
+        Agent(provider="anthropic").run("x", root=tmp_path, output_dir=tmp_path)
+
+
+def test_agent_openai_without_key_raises_clear_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
+        Agent(provider="openai-compatible").run("x", root=tmp_path, output_dir=tmp_path)
+
+
 @pytest.mark.skipif(not REF_ROOT.exists(), reason="partner ref/ tree not present")
 def test_agent_scripted_end_to_end(tmp_path: Path) -> None:
     report = Agent(provider="none").run(

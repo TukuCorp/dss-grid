@@ -43,29 +43,48 @@ def check_voltage_violations(
 
 def check_transformer_overloads(
     dss: Any, max_pu: float = 1.0
-) -> tuple[dict[str, dict], dict[str, dict]]:
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """Return ``(overloaded_xfmrs, unloaded_xfmrs)``.
 
     Port of ``ip_feeder.py:26-74``. The per-phase ampacity limit is derived from
     the transformer's high-side kV and kVA rating; loading is the ratio of peak
     measured phase current to that limit.
     """
-    overloaded: dict[str, dict] = {}
-    unloaded: dict[str, dict] = {}
+    overloaded: dict[str, dict[str, Any]] = {}
+    unloaded: dict[str, dict[str, Any]] = {}
     dss.Circuit.SetActiveClass("Transformer")
     flag = dss.ActiveClass.First()
     while flag > 0:
         name = dss.CktElement.Name()
-        hs_kv = float(dss.Properties.Value("kVs").split("[")[1].split(",")[0])
+        kvs_raw = dss.Properties.Value("kVs")
+        if "[" not in kvs_raw:
+            # Malformed kVs string — rating can't be derived.
+            flag = dss.ActiveClass.Next()
+            continue
+        kvs_parts = kvs_raw.split("[")[1].split(",")
+        if len(kvs_parts) < 2:
+            # Malformed/single-winding kVs string — rating can't be derived.
+            flag = dss.ActiveClass.Next()
+            continue
+        hs_kv = float(kvs_parts[0])
         kva = float(dss.Properties.Value("kVA"))
         n_phases = dss.CktElement.NumPhases()
+        if hs_kv <= 0 or kva <= 0:
+            # Malformed/edge-case rating — can't compute a current limit.
+            flag = dss.ActiveClass.Next()
+            continue
         if n_phases > 1:
             limit_per_phase = kva / (hs_kv * math.sqrt(3))
         else:
             limit_per_phase = kva / hs_kv
-        primary_bus = dss.Properties.Value("buses").split("[")[1].split(",")[0]
+        buses_raw = dss.Properties.Value("buses")
+        primary_bus = buses_raw.split("[")[1].split(",")[0] if "[" in buses_raw else buses_raw
         currents = dss.CktElement.CurrentsMagAng()[: 2 * n_phases]
         magnitudes = currents[::2]
+        if not magnitudes:
+            # No measured phases — can't compute a loading ratio.
+            flag = dss.ActiveClass.Next()
+            continue
         loading = max(magnitudes) / limit_per_phase
         if loading > max_pu:
             overloaded[name] = {
@@ -86,14 +105,14 @@ def check_transformer_overloads(
 
 def check_line_overloads(
     dss: Any, max_pu: float = 1.0
-) -> tuple[dict[str, dict], dict[str, dict]]:
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """Return ``(overloaded_lines, unloaded_lines)``.
 
     Port of ``ip_feeder.py:76-107``. Loading is peak measured phase current over
     the line's ``NormalAmps`` rating.
     """
-    overloaded: dict[str, dict] = {}
-    unloaded: dict[str, dict] = {}
+    overloaded: dict[str, dict[str, Any]] = {}
+    unloaded: dict[str, dict[str, Any]] = {}
     dss.Circuit.SetActiveClass("Line")
     flag = dss.ActiveClass.First()
     while flag > 0:
@@ -101,11 +120,19 @@ def check_line_overloads(
         bus1 = dss.Properties.Value("bus1")
         bus2 = dss.Properties.Value("bus2")
         limit_per_phase = dss.CktElement.NormalAmps()
+        if limit_per_phase <= 0:
+            # Unset/edge-case ampacity — can't compute a loading ratio.
+            flag = dss.ActiveClass.Next()
+            continue
         # A line's Currents() vector holds [re, im] per node at both terminals;
         # one quarter of its length is the phase count at a single terminal.
         phase = int(0.25 * len(dss.CktElement.Currents()))
         currents = dss.CktElement.CurrentsMagAng()[: 2 * phase]
         magnitudes = currents[::2]
+        if not magnitudes:
+            # No measured phases — can't compute a loading ratio.
+            flag = dss.ActiveClass.Next()
+            continue
         loading = max(magnitudes) / float(limit_per_phase)
         if loading > max_pu:
             overloaded[name] = {"Bus1": bus1, "Bus2": bus2, "Loading (p.u.)": loading}
@@ -139,16 +166,19 @@ def check_voltage_fluctuation(
 def check_reverse_power_flow(dss: Any) -> dict[str, float]:
     """Return ``{element_name: net_kW}`` for elements with net reverse power flow.
 
-    Reads signed real power at the feeder head (substation transformer / circuit
-    ``TotalPower``). OpenDSS ``TotalPower`` uses generator sign convention
-    (positive = power into the circuit from the source). After the partner's
-    negation (``TotalPower * -1``) the value is positive when the circuit is
-    net-generating (reverse flow / export).
+    Reads signed real power at the feeder head (circuit ``TotalPower``).
+    OpenDSS's ``TotalPower()[0]`` is negative when the source is delivering
+    power into a load-dominated circuit (normal case) and positive when the
+    circuit is net-generating and exporting power back through the source
+    (reverse flow). This matches the partner's loss-percentage sign
+    correction in ``run_opendss_analysys.py:606`` (``if total_power < 0`` —
+    after the partner's own ``* -1`` — ``negate``), which only triggers in the
+    net-export case, i.e. when the raw, un-negated value is positive.
 
     Returns ``{"feeder_head": total_power_kw}`` when the circuit is exporting,
     otherwise an empty dict.
     """
-    total_power_kw = dss.Circuit.TotalPower()[0] * -1
+    total_power_kw = dss.Circuit.TotalPower()[0]
     if total_power_kw > 0:
         return {"feeder_head": total_power_kw}
     return {}

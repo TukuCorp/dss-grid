@@ -7,13 +7,7 @@ import pytest
 from dss_grid.config import PrivateWireConfig
 from dss_grid.private_wire import build_private_wire
 
-
-class _FakeTextCommand:
-    def __init__(self) -> None:
-        self.commands: list[str] = []
-
-    def Command(self, cmd: str) -> None:
-        self.commands.append(cmd)
+from .conftest import FakeTextCommand
 
 
 class _FakeBus:
@@ -40,7 +34,7 @@ class _FakeDss:
     def __init__(self, kv: float = 22.0) -> None:
         self.Circuit = _FakeCircuit(kv=kv)
         self.Bus = _FakeBus(kv=kv)
-        self._text = _FakeTextCommand()
+        self._text = FakeTextCommand()
         self.Text = self._text
 
 

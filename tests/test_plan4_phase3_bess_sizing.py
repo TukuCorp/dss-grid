@@ -10,21 +10,21 @@ from dss_grid.checks import check_backfeed
 
 
 class _FakeCircuit:
-    def __init__(self, total_kw: float) -> None:
-        self._total_kw = total_kw
+    def __init__(self, raw_total_power_kw: float) -> None:
+        self._raw_total_power_kw = raw_total_power_kw
 
     def TotalPower(self) -> list[float]:
-        return [-self._total_kw, 0.0]
+        return [self._raw_total_power_kw, 0.0]
 
 
 class _FakeDssExporting:
     def __init__(self) -> None:
-        self.Circuit = _FakeCircuit(150.0)  # net 150 kW export
+        self.Circuit = _FakeCircuit(150.0)  # raw TotalPower > 0 == net export
 
 
 class _FakeDssImporting:
     def __init__(self) -> None:
-        self.Circuit = _FakeCircuit(-50.0)  # net 50 kW import
+        self.Circuit = _FakeCircuit(-50.0)  # raw TotalPower < 0 == net import
 
 
 def test_check_backfeed_flags_export_when_not_allowed() -> None:
@@ -63,8 +63,8 @@ def test_bess_sizing_result_dataclass() -> None:
     assert r.bess_kwh == 1000.0
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_size_bess_for_constraints_mini_fixture() -> None:
+    pytest.importorskip("opendssdirect")
     from pathlib import Path
 
     from dss_grid.private_wire import size_bess_for_constraints

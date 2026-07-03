@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 Provider = Literal["none", "anthropic", "openai-compatible"]
 
@@ -53,7 +53,7 @@ class ToolRegistry:
     def names(self) -> list[str]:
         return list(self._tools)
 
-    def schemas(self) -> list[dict]:
+    def schemas(self) -> list[dict[str, Any]]:
         return [
             {"name": t.name, "description": t.description, "input_schema": t.schema}
             for t in self._tools.values()
@@ -66,7 +66,7 @@ class ToolRegistry:
 # --------------------------------------------------------------------------- #
 # Tool implementations (JSON-serializable in/out so an LLM can drive them)
 # --------------------------------------------------------------------------- #
-def _tool_discover_feeders(root: str) -> list[dict]:
+def _tool_discover_feeders(root: str) -> list[dict[str, Any]]:
     from dss_grid.discover import find_feeders
 
     return [
@@ -302,13 +302,17 @@ class Agent:
     # LLM-backed loops (require the [agent] extra + credentials)
     # ----------------------------------------------------------------- #
     def _run_anthropic(self, goal: str, output_dir: Path) -> str:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise RuntimeError(
+                "provider='anthropic' requires ANTHROPIC_API_KEY to be set."
+            )
         import anthropic
 
         output_dir.mkdir(parents=True, exist_ok=True)
         client = anthropic.Anthropic()
         model = os.environ.get("DSS_GRID_MODEL", "claude-sonnet-4-6")
         tools = self.registry.schemas()
-        messages: list[dict] = [{"role": "user", "content": goal}]
+        messages: list[dict[str, Any]] = [{"role": "user", "content": goal}]
         final_text = ""
         for _ in range(16):  # hard cap on tool-use turns
             resp = client.messages.create(
@@ -341,6 +345,10 @@ class Agent:
         return str(out)
 
     def _run_openai(self, goal: str, output_dir: Path) -> str:
+        if not os.environ.get("OPENAI_API_KEY"):
+            raise RuntimeError(
+                "provider='openai-compatible' requires OPENAI_API_KEY to be set."
+            )
         from openai import OpenAI
 
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -357,7 +365,7 @@ class Agent:
             }
             for s in self.registry.schemas()
         ]
-        messages: list[dict] = [
+        messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": goal},
         ]

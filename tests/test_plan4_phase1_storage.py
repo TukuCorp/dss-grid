@@ -10,6 +10,8 @@ from dss_grid.hosting_capacity import (
     place_bess_at_bus,
 )
 
+from .conftest import FakeTextCommand
+
 
 class _FakeStorages:
     def __init__(self, names: list[str]) -> None:
@@ -42,18 +44,10 @@ class _FakeStorages:
         return 0.5
 
 
-class _FakeTextCommand:
-    def __init__(self) -> None:
-        self.commands: list[str] = []
-
-    def Command(self, cmd: str) -> None:
-        self.commands.append(cmd)
-
-
 class _FakeDss:
     def __init__(self, names: list[str] | None = None) -> None:
         self.Storages = _FakeStorages(names or [])
-        self._text = _FakeTextCommand()
+        self._text = FakeTextCommand()
         self.Text = self._text
 
 
@@ -103,8 +97,8 @@ def test_check_storage_summary_returns_rows() -> None:
     assert rows[0]["puSOC"] == 0.5
 
 
-@pytest.mark.skip(reason="requires opendssdirect and the mini fixture")
 def test_mini_fixture_storage_shifts_net_power() -> None:
+    pytest.importorskip("opendssdirect")
     import opendssdirect as dss
 
     from dss_grid.solver import _command

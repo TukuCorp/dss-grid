@@ -244,21 +244,24 @@ def sweep(
     return samples
 
 
-def _evaluate_bus_pv(
+def _evaluate_bus_pv_detail(
     dss: Any,
     master_file: Path,
     bus: str,
     kva: float,
     kv: float,
     phases: int,
-    scenarios: list[dict] | None = None,
+    scenarios: list[dict[str, Any]] | None = None,
     upper_pu: float = 1.05,
     lower_pu: float = 0.95,
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
     voltage_step_pct: float = 0.03,
-) -> bool:
-    """Return True if placing ``kva`` PV at ``bus`` causes no violations across all scenarios."""
+) -> str:
+    """Return the first criterion that violates when placing ``kva`` PV at ``bus``.
+
+    Returns ``"none"`` if no scenario violates any criterion.
+    """
     from dss_grid import checks
     from dss_grid.solver import _command, bus_pu_voltages
 
@@ -281,11 +284,17 @@ def _evaluate_bus_pv(
         der_on_v: dict[str, float] = {name: v for v, name in bus_v}
 
         if not bool(dss.Solution.Converged()):
-            return False
-        if len(over) > 0 or len(under) > 0 or len(xfmr) > 0 or len(line) > 0:
-            return False
+            return "no_convergence"
+        if over:
+            return "overvoltage"
+        if under:
+            return "undervoltage"
+        if xfmr:
+            return "xfmr_overload"
+        if line:
+            return "line_overload"
         if rev_flow:
-            return False
+            return "reverse_flow"
 
         _command(dss, "Clear")
         _command(dss, f'Redirect "{master_file}"')
@@ -294,12 +303,18 @@ def _evaluate_bus_pv(
         place_pv_at_bus(dss, bus, kva, kv, phases)
         _command(dss, "Solve")
         if not bool(dss.Solution.Converged()):
-            return False
+            return "no_convergence"
         under2, over2 = checks.check_voltage_violations(dss, upper_pu, lower_pu)
         xfmr2, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
         line2, _ = checks.check_line_overloads(dss, line_max_pu)
-        if len(over2) > 0 or len(under2) > 0 or len(xfmr2) > 0 or len(line2) > 0:
-            return False
+        if over2:
+            return "overvoltage"
+        if under2:
+            return "undervoltage"
+        if xfmr2:
+            return "xfmr_overload"
+        if line2:
+            return "line_overload"
         for pv_name in _existing_pv_names(dss):
             _command(dss, f"Edit PVSystem.{pv_name} irradiance=0")
         _command(dss, "Solve")
@@ -307,9 +322,33 @@ def _evaluate_bus_pv(
         der_off_v: dict[str, float] = {name: v for v, name in der_off_bus_v}
         flicker = checks.check_voltage_fluctuation(der_on_v, der_off_v, max_step=voltage_step_pct)
         if flicker:
-            return False
+            return "flicker"
 
-    return True
+    return "none"
+
+
+def _evaluate_bus_pv(
+    dss: Any,
+    master_file: Path,
+    bus: str,
+    kva: float,
+    kv: float,
+    phases: int,
+    scenarios: list[dict[str, Any]] | None = None,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+    voltage_step_pct: float = 0.03,
+) -> bool:
+    """Return True if placing ``kva`` PV at ``bus`` causes no violations across all scenarios."""
+    return (
+        _evaluate_bus_pv_detail(
+            dss, master_file, bus, kva, kv, phases, scenarios,
+            upper_pu, lower_pu, transformer_max_pu, line_max_pu, voltage_step_pct,
+        )
+        == "none"
+    )
 
 
 def _coarse_scan(
@@ -319,7 +358,7 @@ def _coarse_scan(
     kv: float,
     phases: int,
     hi: float,
-    scenarios: list[dict] | None = None,
+    scenarios: list[dict[str, Any]] | None = None,
     n_steps: int = 5,
 ) -> list[bool]:
     """Run a coarse linear scan from 0 to hi to detect non-monotonic violation onset."""
@@ -344,7 +383,7 @@ def exact_hosting_capacity(
     lo: float = 0.0,
     hi: float = 10000.0,
     tol_kva: float = 1.0,
-    scenarios: list[dict] | None = None,
+    scenarios: list[dict[str, Any]] | None = None,
     dss: Any | None = None,
 ) -> float:
     """Return the maximum DER kVA at ``bus`` with zero violations via binary search.
@@ -440,6 +479,13 @@ def _locational_hc_one(args: tuple) -> LocationalHCResult:
     hc = exact_hosting_capacity(
         Path(master_file), bus, kv, phases, hi=hi, tol_kva=tol_kva, dss=dss,
     )
+    if hc >= hi:
+        # No violation found anywhere up to the search ceiling.
+        binding = "none"
+    else:
+        binding = _evaluate_bus_pv_detail(
+            dss, Path(master_file), bus, hc + tol_kva, kv, phases,
+        )
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
     _command(dss, "Solve")
@@ -447,7 +493,7 @@ def _locational_hc_one(args: tuple) -> LocationalHCResult:
     dist = dss.Bus.Distance()
     return LocationalHCResult(
         bus=bus, hc_kva=hc, kv=kv, phases=phases,
-        distance_km=dist, binding_criterion="", feeder=feeder,
+        distance_km=dist, binding_criterion=binding, feeder=feeder,
     )
 
 
@@ -656,25 +702,40 @@ def binding_criterion(samples: list[HCSample]) -> str:
         criteria["protection"].append(s.n_protection_violations)
         criteria["flicker"].append(s.n_flicker_violations)
 
-    first_violation: dict[str, int | None] = {}
-    for name, counts in criteria.items():
-        for i, c in enumerate(counts):
-            if c > 0:
-                first_violation[name] = i
-                break
-        if name not in first_violation:
-            first_violation[name] = None
+    converged_samples = [s for s in samples if s.converged]
+    criteria_flags: dict[str, list[bool]] = {
+        "overvoltage": [s.n_overvoltages > 0 for s in converged_samples],
+        "undervoltage": [s.n_undervoltages > 0 for s in converged_samples],
+        "xfmr_overload": [s.n_xfmr_overloads > 0 for s in converged_samples],
+        "line_overload": [s.n_line_overloads > 0 for s in converged_samples],
+        "reverse_flow": [s.reverse_flow for s in converged_samples],
+        "protection": [s.n_protection_violations > 0 for s in converged_samples],
+        "flicker": [s.n_flicker_violations > 0 for s in converged_samples],
+    }
 
-    valid = {k: v for k, v in first_violation.items() if v is not None}
-    if not valid:
+    # Rank by the lowest penetration_pct at which each criterion first
+    # violates (across all scenarios), not by raw sample order — samples are
+    # laid out scenario-major by sweep(), so raw index conflates "which
+    # scenario block" with "how early within it" a violation occurred.
+    first_violation_pct: dict[str, float] = {}
+    for name, flags in criteria_flags.items():
+        pcts = [
+            s.penetration_pct
+            for s, flag in zip(converged_samples, flags, strict=True)
+            if flag
+        ]
+        if pcts:
+            first_violation_pct[name] = min(pcts)
+
+    if not first_violation_pct:
         return "none"
-    return min(valid, key=valid.__getitem__)
+    return min(first_violation_pct, key=first_violation_pct.__getitem__)
 
 
 def controls_comparison(
     master_file: Path,
     penetrations_pct: list[float] | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Compare hosting capacity with voltage controls active vs disabled.
 
     Returns a dict with ICA-SG/ICA-OF HC for the default (controls on) and
@@ -725,7 +786,7 @@ def sensitivity_sweep(
     master_file: Path,
     base_params: dict | None = None,
     penetrations_pct: list[float] | None = None,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Run a coarse HC sweep while varying key thresholds/assumptions.
 
     Returns one row per parameter variation with the resulting ICA-SG and ICA-OF
@@ -761,7 +822,7 @@ def sensitivity_sweep(
         ("line_max_pu", "line loading limit", +0.05),
     ]
 
-    results: list[dict] = []
+    results: list[dict[str, Any]] = []
     for param, label, delta in variations:
         params = dict(base_params)
         if param != "base":
