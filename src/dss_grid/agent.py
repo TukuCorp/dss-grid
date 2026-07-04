@@ -283,9 +283,7 @@ class Agent:
                 + snap["n_line_overloads"]
             )
             state = (
-                "violation-free at base case"
-                if total == 0
-                else f"{total} base-case violation(s)"
+                "violation-free at base case" if total == 0 else f"{total} base-case violation(s)"
             )
             parts.append(
                 f"Feeder {f['feeder']} ({f['station']}): {state}, "
@@ -303,9 +301,7 @@ class Agent:
     # ----------------------------------------------------------------- #
     def _run_anthropic(self, goal: str, output_dir: Path) -> str:
         if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise RuntimeError(
-                "provider='anthropic' requires ANTHROPIC_API_KEY to be set."
-            )
+            raise RuntimeError("provider='anthropic' requires ANTHROPIC_API_KEY to be set.")
         import anthropic
 
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -346,9 +342,7 @@ class Agent:
 
     def _run_openai(self, goal: str, output_dir: Path) -> str:
         if not os.environ.get("OPENAI_API_KEY"):
-            raise RuntimeError(
-                "provider='openai-compatible' requires OPENAI_API_KEY to be set."
-            )
+            raise RuntimeError("provider='openai-compatible' requires OPENAI_API_KEY to be set.")
         from openai import OpenAI
 
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -384,9 +378,7 @@ class Agent:
                     content = json.dumps(out, default=str)
                 except Exception as exc:
                     content = json.dumps({"error": str(exc)})
-                messages.append(
-                    {"role": "tool", "tool_call_id": call.id, "content": content}
-                )
+                messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
         out = output_dir / "REPORT.md"
         out.write_text(f"# dss-grid agent report\n\n**Goal:** {goal}\n\n{final_text}\n", "utf-8")
         return str(out)
@@ -423,3 +415,20 @@ def narrate_run(n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting) -> str:
         ],
     )
     return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+
+
+def narrate_tea(results: list[dict[str, Any]], breakeven_km: float | None = None) -> str:
+    """Deterministic TEA narration suitable for offline reports and agent context."""
+    if not results:
+        return "No techno-economic results are available."
+    best = max(results, key=lambda row: float(row.get("npv_usd", 0.0)))
+    crossing = (
+        f" The private-wire breakeven distance is {breakeven_km:.1f} km."
+        if breakeven_km is not None
+        else " No breakeven crossing was found in the tested distance range."
+    )
+    return (
+        f"{best.get('scenario', 'The leading scenario')} has the highest recomputed NPV at "
+        f"USD {float(best.get('npv_usd', 0.0)):,.0f}.{crossing} Results compare DER against "
+        "the EVN baseline and exclude grid-upgrade deferral value."
+    )

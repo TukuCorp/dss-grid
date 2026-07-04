@@ -14,6 +14,97 @@ app = typer.Typer(
 
 
 @app.command()
+def tea(
+    master_file: Path,
+    scenario: str = typer.Option("all", help="baseline|rooftop|private-wire|far|all"),
+    from_run: Path | None = typer.Option(None, "--from-run"),
+    output_dir: Path = typer.Option(Path("runs/tea"), "--output-dir"),
+    sweep_distance: bool = typer.Option(False, "--sweep-distance"),
+) -> None:
+    """Run fixture-replayed REopt techno-economic scenarios."""
+    import pandas as pd
+    from rich.console import Console
+
+    from dss_grid.config import load_tea_config
+    from dss_grid.reopt_client import REoptClient
+    from dss_grid.reporter import write_run_meta
+    from dss_grid.tea import (
+        build_8760_profiles,
+        build_baseline_scenario,
+        build_rooftop_scenario,
+        extract_metrics,
+        read_run_inputs,
+        recompute_cashflow,
+        write_tea_outputs,
+    )
+
+    if scenario not in {"baseline", "rooftop", "private-wire", "far", "all"}:
+        raise typer.BadParameter("expected baseline, rooftop, private-wire, far, or all")
+    cfg = load_tea_config({"scenario": scenario})
+    inputs = read_run_inputs(from_run)
+    profiles = build_8760_profiles(
+        [max(inputs.get("load_kw", 1000.0), 0.0)] * 24,
+        [0.0] * 6
+        + [0.08, 0.25, 0.5, 0.72, 0.88, 0.98, 1.0, 0.95, 0.78, 0.5, 0.2, 0.05]
+        + [0.0] * 6,
+    )
+    payloads = []
+    names = []
+    if scenario in {"baseline", "all"}:
+        payloads.append(build_baseline_scenario(cfg, profiles))
+        names.append("baseline")
+    if scenario in {"rooftop", "all"}:
+        payloads.append(build_rooftop_scenario(cfg, profiles, inputs.get("hca_cap_kw", 1000.0)))
+        names.append("rooftop")
+    # Private-wire builders are added in phases 3-4 below.
+    from dss_grid.tea import build_far_scenario, build_private_wire_scenario
+
+    if scenario in {"private-wire", "all"}:
+        payloads.append(build_private_wire_scenario(cfg, profiles, inputs))
+        names.append("private-wire")
+    if scenario in {"far", "all"}:
+        payloads.append(build_far_scenario(cfg, profiles, inputs))
+        names.append("far")
+    client = REoptClient(output_dir / "reopt_cache")
+    responses = client.solve_many(payloads)
+    results = [
+        extract_metrics(response, name) for response, name in zip(responses, names, strict=True)
+    ]
+    cashflows = []
+    for result in results:
+        cashflows.extend(
+            {"scenario": result.scenario, **row}
+            for row in recompute_cashflow(
+                cfg,
+                capital_cost_usd=result.capital_cost_usd,
+                year1_bill_savings_usd=result.year1_bill_savings_usd,
+                pv_kw=result.pv_kw,
+                storage_kw=result.storage_kw,
+                storage_kwh=result.storage_kwh,
+            )
+        )
+    write_tea_outputs(output_dir, results, cashflows)
+    if sweep_distance:
+        from dss_grid.tea import breakeven_distance_sweep
+
+        sweep = breakeven_distance_sweep(cfg, profiles, inputs, client, far=scenario == "far")
+        pd.DataFrame(sweep).to_csv(output_dir / "tea_sweep.csv", index=False)
+    write_run_meta(
+        output_dir,
+        master_file,
+        extra={
+            "command": "tea",
+            "scenario": scenario,
+            "fixture_replay": not bool(client.api_key),
+            "cache_hits": client.cache_hits,
+            "fx_vnd_per_usd": cfg.fx_vnd_per_usd,
+            "source_run": str(from_run) if from_run else None,
+        },
+    )
+    Console().print(f"[green]Wrote TEA outputs to {output_dir}[/green]")
+
+
+@app.command()
 def discover(root: Path) -> None:
     """Walk ``root`` and list every discovered (station, feeder, master_file)."""
     from rich.console import Console
@@ -244,6 +335,9 @@ def private_wire(
     remote_bess_kw: float = typer.Option(0.0, "--remote-bess-kw", help="Remote BESS power in kW"),
     remote_bess_kwh: float = typer.Option(0.0, "--remote-bess-kwh", help="BESS energy (kWh)"),
     allow_export: bool = typer.Option(False, "--allow-export", help="Allow back-feed/export"),
+    scenario: str = typer.Option("near", help="near or far"),
+    substation_sc_mva: float = typer.Option(350.0, help="Far-case fault level (assumed MVA)"),
+    substation_xr_ratio: float = typer.Option(9.0, help="Far-case source X/R (assumed)"),
     size_bess: bool = typer.Option(
         False, "--size-bess", help="Bisect on BESS kW to find the minimum that holds criteria"
     ),
@@ -258,6 +352,8 @@ def private_wire(
     from dss_grid.reporter import write_run_meta
 
     console = Console()
+    if scenario not in {"near", "far"}:
+        raise typer.BadParameter("--scenario must be near or far")
     console.print(
         f"[cyan]Building private wire: POC={poc}, {distance_km} km, {remote_pv_kw} kW PV[/cyan]"
     )
@@ -269,6 +365,9 @@ def private_wire(
             line_length_km=distance_km,
             remote_pv_kw=remote_pv_kw,
             allow_export=allow_export,
+            scenario=scenario,
+            substation_sc_mva=substation_sc_mva,
+            substation_xr_ratio=substation_xr_ratio,
         )
         console.print(
             f"[green]Sized BESS: {result.bess_kw:.0f} kW / {result.bess_kwh:.0f} kWh[/green]"
@@ -291,6 +390,10 @@ def private_wire(
             "remote_bess_kw": remote_bess_kw,
             "remote_bess_kwh": remote_bess_kwh,
             "allow_export": allow_export,
+            "scenario": scenario,
+            "substation_sc_mva": substation_sc_mva,
+            "substation_xr_ratio": substation_xr_ratio,
+            "far_source_parameters_assumed": scenario == "far",
         },
     )
 
@@ -311,6 +414,9 @@ def private_wire(
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
+        scenario=scenario,
+        substation_sc_mva=substation_sc_mva,
+        substation_xr_ratio=substation_xr_ratio,
     )
     _command(dss, "Solve")
     augmented_kw = dss.Circuit.TotalPower()[0] * -1
@@ -391,12 +497,14 @@ def crosscheck(
             f"{r['abs diff']:.5f}",
         )
     console.print(table)
-    console.print(f"Max abs diff: {result.max_abs_diff*100:.3f}%")
+    console.print(f"Max abs diff: {result.max_abs_diff * 100:.3f}%")
     if exceed:
-        console.print(f"[yellow]{len(exceed)} bus(es) exceed the {tol*100:.2f}% tolerance[/yellow]")
+        console.print(
+            f"[yellow]{len(exceed)} bus(es) exceed the {tol * 100:.2f}% tolerance[/yellow]"
+        )
     else:
         console.print(
-            f"[green]All buses agree within {tol*100:.2f}% — models are consistent[/green]"
+            f"[green]All buses agree within {tol * 100:.2f}% — models are consistent[/green]"
         )
     console.print(f"[green]Wrote {csv_path}[/green]")
 

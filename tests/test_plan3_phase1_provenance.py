@@ -22,9 +22,14 @@ def test_run_meta_contains_required_keys(tmp_path: Path) -> None:
     path = write_run_meta(tmp_path, master)
     meta = json.loads(path.read_text())
     for key in (
-        "master_file", "master_file_sha256_16", "scenarios",
-        "voltage_bounds", "loading_bounds", "voltage_step_pct",
-        "dss_grid_version", "timestamp",
+        "master_file",
+        "master_file_sha256_16",
+        "scenarios",
+        "voltage_bounds",
+        "loading_bounds",
+        "voltage_step_pct",
+        "dss_grid_version",
+        "timestamp",
     ):
         assert key in meta, f"missing key: {key}"
 
@@ -54,7 +59,9 @@ def test_run_meta_extra_fields(tmp_path: Path) -> None:
     master = tmp_path / "Master.dss"
     master.write_text("Clear\n")
     path = write_run_meta(
-        tmp_path, master, extra={"command": "hca", "penetrations": [0, 50, 100]},
+        tmp_path,
+        master,
+        extra={"command": "hca", "penetrations": [0, 50, 100]},
     )
     meta = json.loads(path.read_text())
     assert meta["command"] == "hca"

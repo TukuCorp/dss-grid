@@ -9,8 +9,14 @@ from dss_grid.reporter import CRITERIA_CITATIONS, write_study_report
 
 def test_criteria_citations_has_all_criteria() -> None:
     expected = {
-        "overvoltage", "undervoltage", "xfmr_overload", "line_overload",
-        "flicker", "reverse_flow", "protection", "losses",
+        "overvoltage",
+        "undervoltage",
+        "xfmr_overload",
+        "line_overload",
+        "flicker",
+        "reverse_flow",
+        "protection",
+        "losses",
     }
     assert expected <= set(CRITERIA_CITATIONS)
 
@@ -41,9 +47,18 @@ def test_study_report_contains_all_sections(tmp_path: Path, write_run_meta_json)
     path = write_study_report(tmp_path)
     content = path.read_text()
     for section in (
-        "Executive Summary", "Methodology", "Data Provenance", "Assumptions",
-        "Criteria & Thresholds", "Per-Criterion Results", "Hosting Capacity",
-        "Validation", "Sensitivity", "Limitations", "Recommendations", "References",
+        "Executive Summary",
+        "Methodology",
+        "Data Provenance",
+        "Assumptions",
+        "Criteria & Thresholds",
+        "Per-Criterion Results",
+        "Hosting Capacity",
+        "Validation",
+        "Sensitivity",
+        "Limitations",
+        "Recommendations",
+        "References",
     ):
         assert section in content, f"missing section: {section}"
 

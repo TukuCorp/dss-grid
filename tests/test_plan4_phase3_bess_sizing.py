@@ -56,8 +56,11 @@ def test_bess_sizing_result_dataclass() -> None:
     from dss_grid.private_wire import BESSizingResult
 
     r = BESSizingResult(
-        bess_kw=500.0, bess_kwh=1000.0,
-        criteria_ok=True, backfeed_ok=True, binding="none",
+        bess_kw=500.0,
+        bess_kwh=1000.0,
+        criteria_ok=True,
+        backfeed_ok=True,
+        binding="none",
     )
     assert r.bess_kw == 500.0
     assert r.bess_kwh == 1000.0

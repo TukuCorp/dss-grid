@@ -204,8 +204,7 @@ def solve_all(
     results: dict = {}
     with ProcessPoolExecutor(max_workers=max_workers) as executor:
         futures = {
-            executor.submit(_analyze_one, (Path(f.master_file), analyze_kwargs)): f
-            for f in feeders
+            executor.submit(_analyze_one, (Path(f.master_file), analyze_kwargs)): f for f in feeders
         }
         for future in as_completed(futures):
             feeder = futures[future]
@@ -305,9 +304,7 @@ def solve_timeseries(
         max_v = bus_v[-1][0] if bus_v else 0.0
         losses_kw = dss.Circuit.Losses()[0] / 1000.0
         total_power_kw = dss.Circuit.TotalPower()[0] * -1
-        pct_losses = (
-            100.0 * losses_kw / total_power_kw if total_power_kw != 0 else 0.0
-        )
+        pct_losses = 100.0 * losses_kw / total_power_kw if total_power_kw != 0 else 0.0
         if total_power_kw < 0:
             pct_losses = -pct_losses
         results.append(
@@ -332,9 +329,32 @@ def solve_timeseries(
 
 def _synthetic_load_shape(n_steps: int) -> list[float]:
     """Return a deterministic diurnal load multiplier shape."""
-    base = [0.30, 0.30, 0.30, 0.30, 0.35, 0.40, 0.50, 0.60, 0.70, 0.75,
-            0.80, 0.85, 0.90, 0.85, 0.80, 0.75, 0.70, 0.65, 0.60, 0.55,
-            0.50, 0.45, 0.40, 0.35]
+    base = [
+        0.30,
+        0.30,
+        0.30,
+        0.30,
+        0.35,
+        0.40,
+        0.50,
+        0.60,
+        0.70,
+        0.75,
+        0.80,
+        0.85,
+        0.90,
+        0.85,
+        0.80,
+        0.75,
+        0.70,
+        0.65,
+        0.60,
+        0.55,
+        0.50,
+        0.45,
+        0.40,
+        0.35,
+    ]
     if n_steps == 24:
         return base
     return [base[int(i * 24 / n_steps) % 24] for i in range(n_steps)]
@@ -342,9 +362,32 @@ def _synthetic_load_shape(n_steps: int) -> list[float]:
 
 def _synthetic_pv_shape(n_steps: int) -> list[float]:
     """Return a deterministic diurnal PV irradiance shape."""
-    base = [0.00, 0.00, 0.00, 0.00, 0.00, 0.05, 0.15, 0.30, 0.50, 0.70,
-            0.85, 0.95, 1.00, 0.95, 0.85, 0.70, 0.50, 0.30, 0.15, 0.05,
-            0.00, 0.00, 0.00, 0.00]
+    base = [
+        0.00,
+        0.00,
+        0.00,
+        0.00,
+        0.00,
+        0.05,
+        0.15,
+        0.30,
+        0.50,
+        0.70,
+        0.85,
+        0.95,
+        1.00,
+        0.95,
+        0.85,
+        0.70,
+        0.50,
+        0.30,
+        0.15,
+        0.05,
+        0.00,
+        0.00,
+        0.00,
+        0.00,
+    ]
     if n_steps == 24:
         return base
     return [base[int(i * 24 / n_steps) % 24] for i in range(n_steps)]

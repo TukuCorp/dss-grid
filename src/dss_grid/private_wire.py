@@ -108,6 +108,40 @@ def _build_near_private_wire(
     )
 
 
+def _build_far_private_wire(
+    dss: Any,
+    *,
+    point_of_connection: str,
+    line_length_km: float,
+    remote_pv_kw: float,
+    remote_bess_kw: float,
+    remote_bess_kwh: float,
+    substation_sc_mva: float = 350.0,
+    substation_xr_ratio: float = 9.0,
+) -> PrivateWireResult:
+    """Build an independent 22 kV bay behind a lumped Thevenin source."""
+    from dss_grid.solver import _command
+
+    suffix = _sanitize(point_of_connection)
+    bay_bus = f"pvt_far_bay_{suffix}"
+    _command(
+        dss,
+        f"New Vsource.pvt_far_source_{suffix} bus1={bay_bus} phases=3 basekv=22 pu=1 "
+        f"MVAsc3={substation_sc_mva:g} MVAsc1={substation_sc_mva:g} "
+        f"x1r1={substation_xr_ratio:g} x0r0={substation_xr_ratio:g}",
+    )
+    result = _build_near_private_wire(
+        dss,
+        point_of_connection=bay_bus,
+        line_length_km=line_length_km,
+        remote_pv_kw=remote_pv_kw,
+        remote_bess_kw=remote_bess_kw,
+        remote_bess_kwh=remote_bess_kwh,
+    )
+    result.point_of_connection = point_of_connection
+    return result
+
+
 def build_private_wire(
     dss: Any,
     *,
@@ -117,24 +151,31 @@ def build_private_wire(
     remote_bess_kw: float = 0.0,
     remote_bess_kwh: float = 0.0,
     scenario: str = "near",
+    substation_sc_mva: float = 350.0,
+    substation_xr_ratio: float = 9.0,
 ) -> PrivateWireResult:
     """Augment the active circuit with a private-wire scenario.
 
     ``scenario='near'`` (default) issues a direct 22 kV line from
     ``point_of_connection`` to a new remote bus carrying a PV system and an
-    optional BESS. ``scenario='far'`` raises ``NotImplementedError`` — the
-    substation/lumped-equivalent path is a Plan 4 follow-up (see the Grill Me
-    on Q-001 in the plan file).
+    optional BESS. ``scenario='far'`` uses an independent 22 kV bay behind a
+    lumped 110/22 kV Thevenin source equivalent.
     """
+    if line_length_km <= 0:
+        raise ValueError("line_length_km must be positive.")
     if scenario == "far":
-        raise NotImplementedError(
-            "Far-case private wire (110/22 kV substation / lumped-equivalent) "
-            "is not yet implemented; pass scenario='near'."
+        return _build_far_private_wire(
+            dss,
+            point_of_connection=point_of_connection,
+            line_length_km=line_length_km,
+            remote_pv_kw=remote_pv_kw,
+            remote_bess_kw=remote_bess_kw,
+            remote_bess_kwh=remote_bess_kwh,
+            substation_sc_mva=substation_sc_mva,
+            substation_xr_ratio=substation_xr_ratio,
         )
     if scenario != "near":
         raise ValueError(f"Unknown scenario: {scenario!r}; expected 'near' or 'far'.")
-    if line_length_km <= 0:
-        raise ValueError("line_length_km must be positive.")
     return _build_near_private_wire(
         dss,
         point_of_connection=point_of_connection,
@@ -170,6 +211,9 @@ def _build_and_check(
     transformer_max_pu: float,
     line_max_pu: float,
     allow_export: bool,
+    scenario: str = "near",
+    substation_sc_mva: float = 350.0,
+    substation_xr_ratio: float = 9.0,
 ) -> tuple[bool, bool, str]:
     """Build the private wire, solve, and return (criteria_ok, backfeed_ok, binding)."""
     from dss_grid import checks
@@ -186,6 +230,9 @@ def _build_and_check(
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=bess_kw,
         remote_bess_kwh=bess_kwh,
+        scenario=scenario,
+        substation_sc_mva=substation_sc_mva,
+        substation_xr_ratio=substation_xr_ratio,
     )
     _command(dss, "Solve")
     if not bool(dss.Solution.Converged()):
@@ -227,6 +274,9 @@ def size_bess_for_constraints(
     lower_pu: float = 0.95,
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
+    scenario: str = "near",
+    substation_sc_mva: float = 350.0,
+    substation_xr_ratio: float = 9.0,
 ) -> BESSizingResult:
     """Find the smallest BESS that holds the augmented circuit within criteria.
 
@@ -252,6 +302,9 @@ def size_bess_for_constraints(
         transformer_max_pu=transformer_max_pu,
         line_max_pu=line_max_pu,
         allow_export=allow_export,
+        scenario=scenario,
+        substation_sc_mva=substation_sc_mva,
+        substation_xr_ratio=substation_xr_ratio,
     )
     if not (hi_crit and hi_back):
         return BESSizingResult(
@@ -282,6 +335,9 @@ def size_bess_for_constraints(
             transformer_max_pu=transformer_max_pu,
             line_max_pu=line_max_pu,
             allow_export=allow_export,
+            scenario=scenario,
+            substation_sc_mva=substation_sc_mva,
+            substation_xr_ratio=substation_xr_ratio,
         )
         if crit and back:
             hi = mid

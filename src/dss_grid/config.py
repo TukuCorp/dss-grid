@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
+import yaml
 from pydantic import BaseModel, Field
 
 
@@ -77,6 +79,54 @@ class PrivateWireConfig(BaseModel):
     remote_bess_kw: float = 0.0
     remote_bess_kwh: float = 0.0
     scenario: str = "near"
+    substation_sc_mva: float = 350.0
+    substation_xr_ratio: float = 9.0
+    far_assumption_note: str = "Assumed 110/22 kV source strength; replace with utility data"
     allow_export: bool = False
     voltage: VoltageBounds = Field(default_factory=VoltageBounds)
     loading: LoadingBounds = Field(default_factory=LoadingBounds)
+
+
+class TEAConfig(BaseModel):
+    """Techno-economic assumptions and scenario controls."""
+
+    analysis_years: int = 25
+    discount_rate: float = 0.10
+    tariff_escalation: float = 0.03
+    fx_vnd_per_usd: float = 25_000.0
+    tariff_vnd_per_kwh: dict[str, float] = Field(
+        default_factory=lambda: {"off_peak": 1190.0, "standard": 1833.0, "peak": 3398.0}
+    )
+    pv_capex_usd_per_kw: float = 700.0
+    pv_om_usd_per_kw_year: float = 12.0
+    pv_degradation: float = 0.005
+    bess_capex_usd_per_kwh: float = 300.0
+    bess_capex_usd_per_kw: float = 200.0
+    bess_om_usd_per_kw_year: float = 8.0
+    bess_replacement_year: int = 12
+    bess_replacement_fraction: float = 0.55
+    cit_standard_rate: float = 0.20
+    cit_holiday_years: int = 4
+    cit_reduction_years: int = 9
+    wire_usd_per_km: float = 100_000.0
+    wire_termination_usd: float = 75_000.0
+    substation_bay_usd: float = 500_000.0
+    sweep_distances_km: list[float] = Field(
+        default_factory=lambda: [1, 2, 5, 10, 15, 20, 30, 40, 50]
+    )
+    sensitivity_fraction: float = 0.20
+    scenario: str = "all"
+    latitude: float = 10.72
+    longitude: float = 106.95
+
+
+def load_tea_config(overrides: dict[str, Any] | None = None) -> TEAConfig:
+    """Load packaged cited defaults, applying explicit shallow overrides."""
+    path = Path(__file__).with_name("data") / "tea_defaults.yaml"
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    values = {
+        key: item["value"] if isinstance(item, dict) and "value" in item else item
+        for key, item in raw.items()
+    }
+    values.update(overrides or {})
+    return TEAConfig.model_validate(values)

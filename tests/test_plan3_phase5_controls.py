@@ -30,10 +30,14 @@ def test_controls_comparison_returns_keys() -> None:
 
     result = controls_comparison(Path("tests/fixtures/mini/Master.dss"))
     for key in (
-        "hc_with_controls_sg", "hc_without_controls_sg",
-        "hc_with_controls_of", "hc_without_controls_of",
-        "delta_sg", "delta_of",
-        "regulator_present", "capacitor_present",
+        "hc_with_controls_sg",
+        "hc_without_controls_sg",
+        "hc_with_controls_of",
+        "hc_without_controls_of",
+        "delta_sg",
+        "delta_of",
+        "regulator_present",
+        "capacitor_present",
     ):
         assert key in result
 

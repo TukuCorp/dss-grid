@@ -45,10 +45,14 @@ def test_private_wire_cli_on_mini(tmp_path: Path) -> None:
         [
             "private-wire",
             "tests/fixtures/mini/Master.dss",
-            "--poc", "lv",
-            "--distance-km", "10",
-            "--remote-pv-kw", "500",
-            "--output-dir", str(output_dir),
+            "--poc",
+            "lv",
+            "--distance-km",
+            "10",
+            "--remote-pv-kw",
+            "500",
+            "--output-dir",
+            str(output_dir),
         ],
     )
     assert result.exit_code == 0, result.output

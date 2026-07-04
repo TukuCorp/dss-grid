@@ -65,10 +65,14 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
         }
         for name, v in analysis.transformer_overloads.items()
     ]
-    xfmr_df = pd.DataFrame(
-        xfmr_rows,
-        columns=["Loading (p.u.)", "Name", "Bus and Phases", "kVA", "Number of Phases"],
-    ).sort_values(by=["Loading (p.u.)"]).reset_index(drop=True)
+    xfmr_df = (
+        pd.DataFrame(
+            xfmr_rows,
+            columns=["Loading (p.u.)", "Name", "Bus and Phases", "kVA", "Number of Phases"],
+        )
+        .sort_values(by=["Loading (p.u.)"])
+        .reset_index(drop=True)
+    )
     path = result_dir / "peak_transformer_overloads.csv"
     xfmr_df.to_csv(path, header=True, index=False)
     written.append(path)
@@ -83,9 +87,11 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
         }
         for name, v in analysis.line_overloads.items()
     ]
-    line_df = pd.DataFrame(
-        line_rows, columns=["Loading (p.u.)", "Name", "Bus1", "Bus2"]
-    ).sort_values(by=["Loading (p.u.)"]).reset_index(drop=True)
+    line_df = (
+        pd.DataFrame(line_rows, columns=["Loading (p.u.)", "Name", "Bus1", "Bus2"])
+        .sort_values(by=["Loading (p.u.)"])
+        .reset_index(drop=True)
+    )
     path = result_dir / "peak_line_overloads.csv"
     line_df.to_csv(path, header=True, index=False)
     written.append(path)
@@ -235,9 +241,7 @@ def write_run_meta(
     return path
 
 
-def write_locational_hca_csv(
-    result_dir: Path, results: list, feeder_label: str = ""
-) -> Path:
+def write_locational_hca_csv(result_dir: Path, results: list, feeder_label: str = "") -> Path:
     """Write a per-bus locational HC table to ``locational_hca.csv``."""
     import pandas as pd
 
@@ -366,6 +370,10 @@ def _read_run_csvs(run_dir: Path) -> dict:
         "timeseries": "timeseries.csv",
         "controls": "controls_comparison.csv",
         "private_wire": "private_wire.csv",
+        "tea_results": "tea_results.csv",
+        "tea_sweep": "tea_sweep.csv",
+        "tea_tornado": "tea_tornado.csv",
+        "tea_dispatch": "tea_dispatch.csv",
     }.items():
         path = run_dir / fname
         if path.exists():
@@ -514,11 +522,7 @@ def _fig_hc_map(lhca: pd.DataFrame) -> go.Figure | None:
                     "showscale": True,
                 },
                 text=lhca["Bus"],
-                hovertemplate=(
-                    "<b>%{text}</b><br>"
-                    "HC: %{marker.color:.0f} kVA<br>"
-                    "<extra></extra>"
-                ),
+                hovertemplate=("<b>%{text}</b><br>HC: %{marker.color:.0f} kVA<br><extra></extra>"),
             )
         )
         fig.update_layout(
@@ -600,8 +604,13 @@ def _fig_crosscheck(xc: pd.DataFrame) -> go.Figure:
         template="plotly_white",
         # Points trend bottom-left -> top-right, so park the legend in the empty
         # top-left corner — keeps it clear of the colorbar on the right.
-        legend={"x": 0.02, "y": 0.98, "xanchor": "left", "yanchor": "top",
-                "bgcolor": "rgba(255,255,255,0.6)"},
+        legend={
+            "x": 0.02,
+            "y": 0.98,
+            "xanchor": "left",
+            "yanchor": "top",
+            "bgcolor": "rgba(255,255,255,0.6)",
+        },
     )
     return fig
 
@@ -662,8 +671,10 @@ def _fig_timeseries(df: pd.DataFrame) -> go.Figure:
         secondary_y=False,
     )
     total_violations = (
-        df["Overvoltages"] + df["Undervoltages"]
-        + df["Transformer overloads"] + df["Line overloads"]
+        df["Overvoltages"]
+        + df["Undervoltages"]
+        + df["Transformer overloads"]
+        + df["Line overloads"]
     )
     fig.add_trace(
         go.Bar(
@@ -694,9 +705,7 @@ def _fig_controls(ctrl: pd.DataFrame) -> go.Figure:
     without_of = _controls_val(ctrl, "HC without controls (ICA-OF %)", 0.0)
 
     fig = go.Figure()
-    fig.add_trace(
-        go.Bar(x=["ICA-SG", "ICA-OF"], y=[with_sg, with_of], name="With controls")
-    )
+    fig.add_trace(go.Bar(x=["ICA-SG", "ICA-OF"], y=[with_sg, with_of], name="With controls"))
     fig.add_trace(
         go.Bar(
             x=["ICA-SG", "ICA-OF"],
@@ -730,6 +739,74 @@ def _fig_private_wire(pw: pd.DataFrame) -> go.Figure:
         title="Private wire: net feeder power (baseline vs augmented)",
         xaxis_title="Scenario",
         yaxis_title="Net feeder power (kW)",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_tea_metrics(df: pd.DataFrame) -> go.Figure:
+    import plotly.graph_objects as go
+
+    fig = go.Figure(go.Bar(x=df["scenario"], y=df["npv_usd"], marker_color="#177e89"))
+    fig.update_layout(
+        title="TEA scenario comparison",
+        xaxis_title="Scenario",
+        yaxis_title="NPV (USD)",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_breakeven_distance(df: pd.DataFrame) -> go.Figure:
+    import plotly.graph_objects as go
+
+    fig = go.Figure(go.Scatter(x=df["distance_km"], y=df["npv_usd"], mode="lines+markers"))
+    fig.add_hline(y=0, line_dash="dash", line_color="red")
+    fig.update_layout(
+        title="Private-wire breakeven distance",
+        xaxis_title="Distance (km)",
+        yaxis_title="NPV (USD)",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_tea_tornado(df: pd.DataFrame) -> go.Figure:
+    import plotly.graph_objects as go
+
+    fig = go.Figure()
+    for case, color in (("low", "#d95f02"), ("high", "#1b9e77")):
+        subset = df[df["case"] == case]
+        fig.add_trace(
+            go.Bar(
+                y=subset["parameter"],
+                x=subset["npv_usd"],
+                orientation="h",
+                name=case,
+                marker_color=color,
+            )
+        )
+    fig.update_layout(
+        title="TEA tornado sensitivity",
+        barmode="group",
+        xaxis_title="NPV (USD)",
+        template="plotly_white",
+    )
+    return fig
+
+
+def _fig_tea_dispatch_day(df: pd.DataFrame) -> go.Figure:
+    import plotly.graph_objects as go
+
+    day = df.head(24)
+    fig = go.Figure()
+    for column in ("load_kw", "pv_kw", "storage_kw", "grid_kw"):
+        if column in day:
+            fig.add_trace(go.Scatter(x=list(range(len(day))), y=day[column], name=column))
+    fig.update_layout(
+        title="Representative-day dispatch",
+        xaxis_title="Hour",
+        yaxis_title="kW",
         template="plotly_white",
     )
     return fig
@@ -781,6 +858,27 @@ def write_html_report(run_dir: Path) -> Path:
     pw = data.get("private_wire")
     if pw is not None and len(pw):
         figures.append(to_html(_fig_private_wire(pw), full_html=False, include_plotlyjs=False))
+
+    tea_results = data.get("tea_results")
+    if tea_results is not None and len(tea_results):
+        figures.append(
+            to_html(_fig_tea_metrics(tea_results), full_html=False, include_plotlyjs=False)
+        )
+    tea_sweep = data.get("tea_sweep")
+    if tea_sweep is not None and len(tea_sweep):
+        figures.append(
+            to_html(_fig_breakeven_distance(tea_sweep), full_html=False, include_plotlyjs=False)
+        )
+    tea_tornado = data.get("tea_tornado")
+    if tea_tornado is not None and len(tea_tornado):
+        figures.append(
+            to_html(_fig_tea_tornado(tea_tornado), full_html=False, include_plotlyjs=False)
+        )
+    tea_dispatch = data.get("tea_dispatch")
+    if tea_dispatch is not None and len(tea_dispatch):
+        figures.append(
+            to_html(_fig_tea_dispatch_day(tea_dispatch), full_html=False, include_plotlyjs=False)
+        )
 
     lhca = data.get("locational_hca")
     if lhca is not None and len(lhca):
@@ -865,6 +963,18 @@ def write_chart_pngs(
     pw = data.get("private_wire")
     if pw is not None and len(pw):
         jobs.append(("private_wire", _fig_private_wire(pw)))
+    tea_results = data.get("tea_results")
+    if tea_results is not None and len(tea_results):
+        jobs.append(("tea_metrics", _fig_tea_metrics(tea_results)))
+    tea_sweep = data.get("tea_sweep")
+    if tea_sweep is not None and len(tea_sweep):
+        jobs.append(("tea_breakeven", _fig_breakeven_distance(tea_sweep)))
+    tea_tornado = data.get("tea_tornado")
+    if tea_tornado is not None and len(tea_tornado):
+        jobs.append(("tea_tornado", _fig_tea_tornado(tea_tornado)))
+    tea_dispatch = data.get("tea_dispatch")
+    if tea_dispatch is not None and len(tea_dispatch):
+        jobs.append(("tea_dispatch", _fig_tea_dispatch_day(tea_dispatch)))
 
     written: list[Path] = []
     for name, fig in jobs:
@@ -918,15 +1028,12 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
             if r.get("Total violations", 1) == 0:
                 scenario_hc[sc] = max(scenario_hc.get(sc, 0), r["PV penetration (%)"])
         hca_scenario_block = "".join(
-            f"- **{sc}:** {hc:g}%\n"
-            for sc, hc in sorted(scenario_hc.items())
+            f"- **{sc}:** {hc:g}%\n" for sc, hc in sorted(scenario_hc.items())
         )
     else:
         hca_scenario_block = ""
 
-    narrative = _narrative(
-        n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, use_llm=use_llm
-    )
+    narrative = _narrative(n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, use_llm=use_llm)
 
     # Precompute the variable-shape rows in Python to keep the template readable.
     power_lines = ""
@@ -971,18 +1078,12 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
                 )
                 for r in hca_rows
             )
-        hca_block = (
-            "## Hosting-capacity sweep\n\n"
-            f"| {header_cols} |\n"
-            f"|{sep_cols}|\n"
-            f"{rows}\n"
-        )
+        hca_block = f"## Hosting-capacity sweep\n\n| {header_cols} |\n|{sep_cols}|\n{rows}\n"
         if hca_scenario_block:
             hca_block += f"**Hosting capacity by scenario:**\n{hca_scenario_block}\n"
         else:
             hca_block += (
-                f"**Hosting capacity: {hosting:g}%** "
-                "(highest violation-free penetration).\n\n"
+                f"**Hosting capacity: {hosting:g}%** (highest violation-free penetration).\n\n"
             )
 
     template = Template(
@@ -1016,17 +1117,13 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     return out
 
 
-def _narrative(
-    n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, *, use_llm: bool
-) -> str:
+def _narrative(n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, *, use_llm: bool) -> str:
     """Deterministic prose summary (LLM-backed prose lands in Phase 5)."""
     if use_llm:
         try:
             from dss_grid.agent import narrate_run
 
-            return narrate_run(
-                n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting
-            )
+            return narrate_run(n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting)
         except Exception:
             pass  # fall back to deterministic prose
 
@@ -1044,9 +1141,7 @@ def _narrative(
         if n_line:
             parts.append(f"{n_line} overloaded line(s)")
         head = (
-            "The feeder violates limits at the analysed operating point: "
-            + ", ".join(parts)
-            + "."
+            "The feeder violates limits at the analysed operating point: " + ", ".join(parts) + "."
         )
     if min_v is not None:
         head += f" Bus voltages span {min_v:.3f} to {max_v:.3f} p.u."
@@ -1108,19 +1203,21 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         peak_rows = [r for r in hca_rows if r.get("Scenario") == "peak"]
         min_rows = [r for r in hca_rows if r.get("Scenario") == "min_load"]
         clean_peak = [
-            r["PV penetration (%)"]
-            for r in peak_rows if r.get("Total violations", 1) == 0
+            r["PV penetration (%)"] for r in peak_rows if r.get("Total violations", 1) == 0
         ]
-        clean_min = [
-            r["PV penetration (%)"]
-            for r in min_rows if r.get("Total violations", 1) == 0
-        ]
+        clean_min = [r["PV penetration (%)"] for r in min_rows if r.get("Total violations", 1) == 0]
         hc_sg_peak = max(clean_peak) if clean_peak else 0.0
         hc_sg_min = max(clean_min) if clean_min else 0.0
-        of_peak = [r["PV penetration (%)"] for r in peak_rows
-                    if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)]
-        of_min = [r["PV penetration (%)"] for r in min_rows
-                   if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)]
+        of_peak = [
+            r["PV penetration (%)"]
+            for r in peak_rows
+            if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)
+        ]
+        of_min = [
+            r["PV penetration (%)"]
+            for r in min_rows
+            if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)
+        ]
         hc_of_peak = max(of_peak) if of_peak else 0.0
         hc_of_min = max(of_min) if of_min else 0.0
         binding = _binding_from_rows(hca_rows)
@@ -1129,40 +1226,59 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     locational_table = []
     if lhca is not None and len(lhca):
         for _, row in lhca.head(20).iterrows():
-            locational_table.append({
-                "bus": row.get("Bus", ""),
-                "feeder": row.get("Feeder", ""),
-                "hc_kva": f"{row.get('HC_kVA', 0):.0f}",
-                "distance_km": f"{row.get('Distance_km', 0):.1f}",
-                "binding": row.get("Binding_criterion", ""),
-            })
+            locational_table.append(
+                {
+                    "bus": row.get("Bus", ""),
+                    "feeder": row.get("Feeder", ""),
+                    "hc_kva": f"{row.get('HC_kVA', 0):.0f}",
+                    "distance_km": f"{row.get('Distance_km', 0):.1f}",
+                    "binding": row.get("Binding_criterion", ""),
+                }
+            )
 
     criteria_results = [
-        {"name": "Overvoltage", "description": "Buses exceeding upper voltage limit.",
-         "violations_peak": _count_col(hca_rows, "Overvoltages", "peak"),
-         "violations_min_load": _count_col(hca_rows, "Overvoltages", "min_load"),
-         "binding": binding == "overvoltage"},
-        {"name": "Undervoltage", "description": "Buses below lower voltage limit.",
-         "violations_peak": _count_col(hca_rows, "Undervoltages", "peak"),
-         "violations_min_load": _count_col(hca_rows, "Undervoltages", "min_load"),
-         "binding": binding == "undervoltage"},
-        {"name": "Transformer Overload", "description": "Transformers exceeding loading limit.",
-         "violations_peak": _count_col(hca_rows, "Transformer overloads", "peak"),
-         "violations_min_load": _count_col(hca_rows, "Transformer overloads", "min_load"),
-         "binding": binding == "xfmr_overload"},
-        {"name": "Line Overload", "description": "Lines exceeding loading limit.",
-         "violations_peak": _count_col(hca_rows, "Line overloads", "peak"),
-         "violations_min_load": _count_col(hca_rows, "Line overloads", "min_load"),
-         "binding": binding == "line_overload"},
-        {"name": "Voltage Fluctuation (Flicker)",
-         "description": "DER switching voltage step exceeds threshold.",
-         "violations_peak": _count_col(hca_rows, "Flicker violations", "peak"),
-         "violations_min_load": _count_col(hca_rows, "Flicker violations", "min_load"),
-         "binding": binding == "flicker"},
-        {"name": "Reverse Power Flow (ICA-OF)", "description": "Net export at feeder head.",
-         "violations_peak": _count_rev(hca_rows, "peak"),
-         "violations_min_load": _count_rev(hca_rows, "min_load"),
-         "binding": binding == "reverse_flow"},
+        {
+            "name": "Overvoltage",
+            "description": "Buses exceeding upper voltage limit.",
+            "violations_peak": _count_col(hca_rows, "Overvoltages", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Overvoltages", "min_load"),
+            "binding": binding == "overvoltage",
+        },
+        {
+            "name": "Undervoltage",
+            "description": "Buses below lower voltage limit.",
+            "violations_peak": _count_col(hca_rows, "Undervoltages", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Undervoltages", "min_load"),
+            "binding": binding == "undervoltage",
+        },
+        {
+            "name": "Transformer Overload",
+            "description": "Transformers exceeding loading limit.",
+            "violations_peak": _count_col(hca_rows, "Transformer overloads", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Transformer overloads", "min_load"),
+            "binding": binding == "xfmr_overload",
+        },
+        {
+            "name": "Line Overload",
+            "description": "Lines exceeding loading limit.",
+            "violations_peak": _count_col(hca_rows, "Line overloads", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Line overloads", "min_load"),
+            "binding": binding == "line_overload",
+        },
+        {
+            "name": "Voltage Fluctuation (Flicker)",
+            "description": "DER switching voltage step exceeds threshold.",
+            "violations_peak": _count_col(hca_rows, "Flicker violations", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Flicker violations", "min_load"),
+            "binding": binding == "flicker",
+        },
+        {
+            "name": "Reverse Power Flow (ICA-OF)",
+            "description": "Net export at feeder head.",
+            "violations_peak": _count_rev(hca_rows, "peak"),
+            "violations_min_load": _count_rev(hca_rows, "min_load"),
+            "binding": binding == "reverse_flow",
+        },
     ]
 
     xc = data.get("crosscheck")
@@ -1170,7 +1286,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         max_diff = float(xc["abs diff"].max()) if "abs diff" in xc.columns else 0.0
         validation_text = (
             f"Independent pandapower Newton-Raphson power flow agrees with OpenDSS "
-            f"to {max_diff*100:.3f}% max bus-voltage difference."
+            f"to {max_diff * 100:.3f}% max bus-voltage difference."
         )
     else:
         validation_text = "*Pandapower cross-check not run for this study.*"
@@ -1179,15 +1295,17 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     sensitivity_rows = []
     if sens is not None and len(sens):
         for _, row in sens.iterrows():
-            sensitivity_rows.append({
-                "parameter": row.get("parameter", ""),
-                "label": row.get("label", ""),
-                "delta": row.get("delta", 0.0),
-                "value": row.get("value", ""),
-                "hc_sg_peak": row.get("hc_sg_peak", 0.0),
-                "hc_sg_min": row.get("hc_sg_min", 0.0),
-                "binding": row.get("binding_criterion", ""),
-            })
+            sensitivity_rows.append(
+                {
+                    "parameter": row.get("parameter", ""),
+                    "label": row.get("label", ""),
+                    "delta": row.get("delta", 0.0),
+                    "value": row.get("value", ""),
+                    "hc_sg_peak": row.get("hc_sg_peak", 0.0),
+                    "hc_sg_min": row.get("hc_sg_min", 0.0),
+                    "binding": row.get("binding_criterion", ""),
+                }
+            )
         base_hc = next((r["hc_sg_peak"] for r in sensitivity_rows if r["parameter"] == "base"), 0.0)
         sensitivity_text = (
             f"A coarse sensitivity sweep around the base case (ICA-SG HC peak = {base_hc:g}%) "
@@ -1201,17 +1319,19 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     timeseries_rows = []
     if ts is not None and len(ts):
         for _, row in ts.iterrows():
-            timeseries_rows.append({
-                "step": int(row.get("Step", 0)),
-                "hour": float(row.get("Hour", 0.0)),
-                "min_v": float(row.get("Min p.u. voltage", 0.0)),
-                "max_v": float(row.get("Max p.u. voltage", 0.0)),
-                "losses_pct": float(row.get("Losses (%)", 0.0)),
-                "violations": int(row.get("Overvoltages", 0))
-                + int(row.get("Undervoltages", 0))
-                + int(row.get("Transformer overloads", 0))
-                + int(row.get("Line overloads", 0)),
-            })
+            timeseries_rows.append(
+                {
+                    "step": int(row.get("Step", 0)),
+                    "hour": float(row.get("Hour", 0.0)),
+                    "min_v": float(row.get("Min p.u. voltage", 0.0)),
+                    "max_v": float(row.get("Max p.u. voltage", 0.0)),
+                    "losses_pct": float(row.get("Losses (%)", 0.0)),
+                    "violations": int(row.get("Overvoltages", 0))
+                    + int(row.get("Undervoltages", 0))
+                    + int(row.get("Transformer overloads", 0))
+                    + int(row.get("Line overloads", 0)),
+                }
+            )
         n_violating_steps = sum(1 for r in timeseries_rows if r["violations"] > 0)
         timeseries_text = (
             f"A 24-hour quasi-static time-series (QSTS) run was performed using synthetic "
@@ -1226,16 +1346,10 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     if controls is not None and len(controls):
         controls_row = {
             "hc_with_sg": _controls_val(controls, "HC with controls (ICA-SG %)", 0.0),
-            "hc_without_sg": _controls_val(
-                controls, "HC without controls (ICA-SG %)", 0.0
-            ),
+            "hc_without_sg": _controls_val(controls, "HC without controls (ICA-SG %)", 0.0),
             "delta_sg": _controls_val(controls, "Delta ICA-SG (pp)", 0.0),
-            "regulator_present": _controls_val(
-                controls, "Regulator present", False
-            ),
-            "capacitor_present": _controls_val(
-                controls, "Capacitor control present", False
-            ),
+            "regulator_present": _controls_val(controls, "Regulator present", False),
+            "capacitor_present": _controls_val(controls, "Capacitor control present", False),
         }
         if controls_row["regulator_present"] or controls_row["capacitor_present"]:
             controls_text = (
@@ -1257,14 +1371,16 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     private_wire_rows: list[dict[str, Any]] = []
     if pw is not None and len(pw):
         for _, row in pw.iterrows():
-            private_wire_rows.append({
-                "scenario": str(row.get("Scenario", "")),
-                "net_kw": float(row.get("Net feeder power (kW)", 0.0)),
-                "poc": str(row.get("POC bus", "")),
-                "pv_kw": float(row.get("Remote PV (kW)", 0.0)),
-                "bess_kw": float(row.get("Remote BESS (kW)", 0.0)),
-                "bess_kwh": float(row.get("Remote BESS (kWh)", 0.0)),
-            })
+            private_wire_rows.append(
+                {
+                    "scenario": str(row.get("Scenario", "")),
+                    "net_kw": float(row.get("Net feeder power (kW)", 0.0)),
+                    "poc": str(row.get("POC bus", "")),
+                    "pv_kw": float(row.get("Remote PV (kW)", 0.0)),
+                    "bess_kw": float(row.get("Remote BESS (kW)", 0.0)),
+                    "bess_kwh": float(row.get("Remote BESS (kWh)", 0.0)),
+                }
+            )
         if private_wire_rows:
             augmented = next(
                 (r for r in private_wire_rows if r["scenario"] == "with_private_wire"),
@@ -1341,6 +1457,40 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         executive_summary=executive_summary,
         recommendations=recommendations,
     )
+    tea_results = data.get("tea_results")
+    if tea_results is not None and len(tea_results):
+        fx = float(meta.get("fx_vnd_per_usd", 25000.0))
+        lines = [
+            "\n## Techno-economic analysis (REopt fixture replay)\n",
+            "| Scenario | NPV (USD) | NPV (VND equivalent) | LCOE (USD/kWh) | IRR | Payback |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        for _, row in tea_results.iterrows():
+            npv = float(row.get("npv_usd", 0.0))
+            lines.append(
+                f"| {row.get('scenario', '')} | {npv:,.0f} | {npv * fx:,.0f} | "
+                f"{float(row.get('lcoe_usd_per_kwh', 0.0)):.4f} | "
+                f"{row.get('irr', '')} | {row.get('simple_payback_years', '')} |"
+            )
+        lines.extend(
+            [
+                (
+                    "\nThe model reports DER-versus-EVN-baseline economics only; "
+                    "it does not assign grid-upgrade deferral value."
+                ),
+                "The far-case 350 MVA fault level and X/R=9 are assumed pending utility data.",
+                (
+                    "This is a single-site REopt approximation constrained by grid HCA, "
+                    "not CADET network capacity-expansion optimization."
+                ),
+                (
+                    "Tariff: EVN Decision 1279/QD-BCT (9 May 2025). FX: pinned "
+                    "State Bank of Vietnam central-rate study value; see "
+                    "`tea_defaults.yaml` for URLs and all assumptions.\n"
+                ),
+            ]
+        )
+        md += "\n".join(lines)
     out = run_dir / "STUDY_REPORT.md"
     out.write_text(md, encoding="utf-8")
     return out

@@ -149,9 +149,7 @@ class _FakeLineDSS:
         n = len(normal_amps)
         self.Circuit = _FakeCircuit()
         self.ActiveClass = _FakeActiveClass(n)
-        self.Properties = _FakeProperties(
-            [{"bus1": "a", "bus2": "b"} for _ in range(n)]
-        )
+        self.Properties = _FakeProperties([{"bus1": "a", "bus2": "b"} for _ in range(n)])
         self.CktElement = _FakeCktElement(
             names=[f"l{i}" for i in range(n)],
             n_phases=[3] * n,

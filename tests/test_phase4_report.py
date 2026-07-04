@@ -25,16 +25,12 @@ def _make_run(tmp_path: Path) -> Path:
     (tmp_path / "bus_voltages.csv").write_text(
         "Bus,Distance (km),OpenDSS Value (p.u.)\na,1.2,0.82\nb,0.6,0.95\nc,0.0,1.00\n"
     )
-    (tmp_path / "peak_under_voltages.csv").write_text(
-        "OpenDSS Value (p.u.),Bus\n0.82,a\n"
-    )
+    (tmp_path / "peak_under_voltages.csv").write_text("OpenDSS Value (p.u.),Bus\n0.82,a\n")
     (tmp_path / "peak_over_voltages.csv").write_text("OpenDSS Value (p.u.),Bus\n")
     (tmp_path / "peak_transformer_overloads.csv").write_text(
         "Loading (p.u.),Name,Bus and Phases,kVA,Number of Phases\n1.2,Transformer.t,a,100,3\n"
     )
-    (tmp_path / "peak_line_overloads.csv").write_text(
-        "Loading (p.u.),Name,Bus1,Bus2\n"
-    )
+    (tmp_path / "peak_line_overloads.csv").write_text("Loading (p.u.),Name,Bus1,Bus2\n")
     (tmp_path / "hosting_capacity.csv").write_text(
         "PV penetration (%),Overvoltages,Undervoltages,Transformer overloads,"
         "Line overloads,Total violations,Min p.u. voltage,Max p.u. voltage,Converged\n"

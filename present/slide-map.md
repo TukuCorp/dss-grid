@@ -240,3 +240,15 @@ to demonstrate the sensitivity, QSTS, and voltage-control pipelines; swap in rea
   template order would have placed Key Findings before the evidence.
 - Template slides **4, 6, 10, 11, 13** dropped (no dss-grid analogue); the DPPA illustration on
   slide 2 and the physical-DPPA wire diagram on slide 4 were stripped as leftover template content.
+
+## Task 3 TEA addendum (2026-07-05)
+
+| # | Title | Chart PNG |
+|---|---|---|
+| 15 | TEA: DER scenarios versus the EVN baseline | `tea_metrics.png` |
+| 16 | Private-wire economics: NPV and breakeven distance | `tea_breakeven.png` |
+| 17 | Economics sensitivity: principal value drivers | `tea_tornado.png` |
+
+The TEA chart builders are integrated in `reporter.write_chart_pngs`; PNGs are generated from an
+offline fixture-replay run directory containing `tea_results.csv`, `tea_sweep.csv`, and
+`tea_tornado.csv`.

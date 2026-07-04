@@ -17,8 +17,10 @@ def test_hca_invalid_sweep_exits_cleanly_instead_of_traceback(tmp_path: Path) ->
         [
             "hca",
             "tests/fixtures/mini/Master.dss",
-            "--sweep", "abc",
-            "--output-dir", str(tmp_path / "hca"),
+            "--sweep",
+            "abc",
+            "--output-dir",
+            str(tmp_path / "hca"),
         ],
     )
     assert result.exit_code == 1

@@ -32,6 +32,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+tea = [
+    "httpx>=0.27",
+]
 agent = [
     # Local-first agentic stack (no paid API required by default)
     "anthropic>=0.34",             # optional: Claude API if user wants

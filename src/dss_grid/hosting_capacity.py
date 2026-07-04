@@ -217,9 +217,13 @@ def sweep(
             _command(dss, "Solve")
             der_off_bus_v, _, _ = bus_pu_voltages(dss)
             der_off_v: dict[str, float] = {name: v for v, name in der_off_bus_v}
-            n_flicker = len(checks.check_voltage_fluctuation(
-                der_on_v, der_off_v, max_step=voltage_step_pct,
-            ))
+            n_flicker = len(
+                checks.check_voltage_fluctuation(
+                    der_on_v,
+                    der_off_v,
+                    max_step=voltage_step_pct,
+                )
+            )
 
             fault_currents = fault_study(master_file, dss=dss)
             n_prot_violations = len(checks.check_fault_current_violations(fault_currents))
@@ -344,8 +348,18 @@ def _evaluate_bus_pv(
     """Return True if placing ``kva`` PV at ``bus`` causes no violations across all scenarios."""
     return (
         _evaluate_bus_pv_detail(
-            dss, master_file, bus, kva, kv, phases, scenarios,
-            upper_pu, lower_pu, transformer_max_pu, line_max_pu, voltage_step_pct,
+            dss,
+            master_file,
+            bus,
+            kva,
+            kv,
+            phases,
+            scenarios,
+            upper_pu,
+            lower_pu,
+            transformer_max_pu,
+            line_max_pu,
+            voltage_step_pct,
         )
         == "none"
     )
@@ -477,14 +491,25 @@ def _locational_hc_one(args: tuple) -> LocationalHCResult:
 
     dss = _load_dss()
     hc = exact_hosting_capacity(
-        Path(master_file), bus, kv, phases, hi=hi, tol_kva=tol_kva, dss=dss,
+        Path(master_file),
+        bus,
+        kv,
+        phases,
+        hi=hi,
+        tol_kva=tol_kva,
+        dss=dss,
     )
     if hc >= hi:
         # No violation found anywhere up to the search ceiling.
         binding = "none"
     else:
         binding = _evaluate_bus_pv_detail(
-            dss, Path(master_file), bus, hc + tol_kva, kv, phases,
+            dss,
+            Path(master_file),
+            bus,
+            hc + tol_kva,
+            kv,
+            phases,
         )
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
@@ -492,8 +517,13 @@ def _locational_hc_one(args: tuple) -> LocationalHCResult:
     dss.Circuit.SetActiveBus(bus)
     dist = dss.Bus.Distance()
     return LocationalHCResult(
-        bus=bus, hc_kva=hc, kv=kv, phases=phases,
-        distance_km=dist, binding_criterion=binding, feeder=feeder,
+        bus=bus,
+        hc_kva=hc,
+        kv=kv,
+        phases=phases,
+        distance_km=dist,
+        binding_criterion=binding,
+        feeder=feeder,
     )
 
 
@@ -517,8 +547,7 @@ def locational_hosting_capacity(
         buses = candidate_buses(master_file)
 
     args_list = [
-        (str(master_file), bus, kv, phases, hi, tol_kva, feeder_label)
-        for bus, kv, phases in buses
+        (str(master_file), bus, kv, phases, hi, tol_kva, feeder_label) for bus, kv, phases in buses
     ]
 
     results: list[LocationalHCResult] = []
@@ -541,8 +570,15 @@ def hosting_capacity_sg(samples: list[HCSample]) -> float:
         s.penetration_pct
         for s in samples
         if s.converged
-        and (s.n_overvoltages + s.n_undervoltages + s.n_xfmr_overloads + s.n_line_overloads
-             + s.n_protection_violations + s.n_flicker_violations) == 0
+        and (
+            s.n_overvoltages
+            + s.n_undervoltages
+            + s.n_xfmr_overloads
+            + s.n_line_overloads
+            + s.n_protection_violations
+            + s.n_flicker_violations
+        )
+        == 0
     ]
     return max(clean) if clean else 0.0
 
@@ -570,8 +606,7 @@ def _synthesize_load(dss: Any, factor: float) -> None:
         load_name = f"ev_load_{name}"
         _command(
             dss,
-            f"New Load.{load_name} bus1={bus1} phases={phases} kV={kv} "
-            f"kVA={add_kva} pf=0.95",
+            f"New Load.{load_name} bus1={bus1} phases={phases} kV={kv} kVA={add_kva} pf=0.95",
         )
 
 
@@ -655,8 +690,7 @@ def load_hosting_capacity(
     def _ok(lf: float) -> bool:
         d = _load_dss()
         return all(
-            s.total_violations == 0 and s.converged
-            for s in load_sweep(master_file, [lf], dss=d)
+            s.total_violations == 0 and s.converged for s in load_sweep(master_file, [lf], dss=d)
         )
 
     if _ok(hi_factor):
@@ -719,11 +753,7 @@ def binding_criterion(samples: list[HCSample]) -> str:
     # scenario block" with "how early within it" a violation occurred.
     first_violation_pct: dict[str, float] = {}
     for name, flags in criteria_flags.items():
-        pcts = [
-            s.penetration_pct
-            for s, flag in zip(converged_samples, flags, strict=True)
-            if flag
-        ]
+        pcts = [s.penetration_pct for s, flag in zip(converged_samples, flags, strict=True) if flag]
         if pcts:
             first_violation_pct[name] = min(pcts)
 
@@ -755,9 +785,7 @@ def controls_comparison(
     with_controls = sweep(
         master_file, penetrations_pct, scenarios=scenarios, control_mode="default"
     )
-    without_controls = sweep(
-        master_file, penetrations_pct, scenarios=scenarios, control_mode="off"
-    )
+    without_controls = sweep(master_file, penetrations_pct, scenarios=scenarios, control_mode="off")
 
     hc_with_sg = hosting_capacity_sg(with_controls)
     hc_without_sg = hosting_capacity_sg(without_controls)
@@ -839,18 +867,10 @@ def sensitivity_sweep(
                 "label": label,
                 "delta": delta,
                 "value": params.get(param) if param != "base" else "base",
-                "hc_sg_peak": hosting_capacity_sg(
-                    [s for s in samples if s.scenario == "peak"]
-                ),
-                "hc_of_peak": hosting_capacity_of(
-                    [s for s in samples if s.scenario == "peak"]
-                ),
-                "hc_sg_min": hosting_capacity_sg(
-                    [s for s in samples if s.scenario == "min_load"]
-                ),
-                "hc_of_min": hosting_capacity_of(
-                    [s for s in samples if s.scenario == "min_load"]
-                ),
+                "hc_sg_peak": hosting_capacity_sg([s for s in samples if s.scenario == "peak"]),
+                "hc_of_peak": hosting_capacity_of([s for s in samples if s.scenario == "peak"]),
+                "hc_sg_min": hosting_capacity_sg([s for s in samples if s.scenario == "min_load"]),
+                "hc_of_min": hosting_capacity_of([s for s in samples if s.scenario == "min_load"]),
                 "binding_criterion": binding_criterion(samples),
             }
         )

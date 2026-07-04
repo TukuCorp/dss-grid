@@ -75,8 +75,7 @@ def test_write_chart_pngs_skips_absent_csvs(tmp_path: Path) -> None:
     """A crosscheck-only run dir renders just the crosscheck chart, no errors."""
     _require_export()
     (tmp_path / "crosscheck.csv").write_text(
-        "Bus,OpenDSS p.u.,pandapower p.u.,abs diff\n"
-        "a,0.82,0.816,0.004\nb,0.95,0.948,0.002\n"
+        "Bus,OpenDSS p.u.,pandapower p.u.,abs diff\na,0.82,0.816,0.004\nb,0.95,0.948,0.002\n"
     )
     out = tmp_path / "charts"
     pngs = write_chart_pngs(tmp_path, out)
