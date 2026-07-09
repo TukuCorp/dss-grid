@@ -236,7 +236,7 @@ class Agent:
                 "sweep_hosting_capacity", master_file=f["master_file"], output_dir=run_dir
             )
             self.registry.call("write_report", run_dir=run_dir, use_llm=False)
-            rows.append((f, snap, hca))
+            rows.append((f, snap, hca, Path(run_dir)))
 
         return self._write_comparison(goal, output_dir, rows)
 
@@ -254,7 +254,7 @@ class Agent:
             "min p.u. | Hosting capacity |",
             "|---|---|---:|---:|---:|---:|---:|---:|---:|",
         ]
-        for f, snap, hca in rows:
+        for f, snap, hca, *_ in rows:
             minv = snap["min_pu_voltage"]
             lines.append(
                 "| {st} | {fd} | {pl:.2f} | {uv} | {ov} | {x} | {ln} | {mn} | {hc:g}% |".format(
@@ -269,17 +269,47 @@ class Agent:
                     hc=hca["hosting_capacity_pct"],
                 )
             )
+
+        tea_narration = self._collect_tea_narration(rows)
+        if tea_narration:
+            lines += ["", "## Techno-economic analysis", "", tea_narration]
+
         lines += ["", "## Interpretation", "", self._compare_prose(rows), ""]
         out = output_dir / "REPORT.md"
         out.write_text("\n".join(lines), encoding="utf-8")
         return str(out)
 
     @staticmethod
+    def _collect_tea_narration(rows: list) -> str:
+        import csv as _csv
+
+        all_results: list[dict[str, Any]] = []
+        breakeven_km: float | None = None
+        for *_, run_dir in rows:
+            tea_csv = Path(run_dir) / "tea_results.csv"
+            if tea_csv.exists():
+                with open(tea_csv, encoding="utf-8") as fh:
+                    all_results.extend(_csv.DictReader(fh))
+            sweep_csv = Path(run_dir) / "tea_sweep.csv"
+            if sweep_csv.exists():
+                with open(sweep_csv, encoding="utf-8") as fh:
+                    for row in _csv.DictReader(fh):
+                        bk = row.get("breakeven_km")
+                        if bk and bk not in ("", "None", "nan"):
+                            try:
+                                breakeven_km = float(bk)
+                            except ValueError:
+                                pass
+        if not all_results:
+            return ""
+        return narrate_tea(all_results, breakeven_km)
+
+    @staticmethod
     def _compare_prose(rows: list) -> str:
         best = max(rows, key=lambda r: r[2]["hosting_capacity_pct"])
         worst = min(rows, key=lambda r: r[2]["hosting_capacity_pct"])
         parts = []
-        for f, snap, hca in rows:
+        for f, snap, hca, *_ in rows:
             total = (
                 snap["n_undervoltages"]
                 + snap["n_overvoltages"]

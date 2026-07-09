@@ -1,12 +1,12 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-07-05
+**Last updated:** 2026-07-09
 
 ## Current state
 
 Plans 1–4 of the NREL/UDICO replication are complete: operating-envelope criteria,
 locational exact hosting capacity, study-grade time series/reporting, and near-case
-private-wire/BESS analysis. Task 3 TEA integration is implemented across five phases.
+private-wire/BESS analysis. Task 3 TEA integration is complete across all five phases.
 
 ## Task 3 — TEA via REopt fixture replay
 
@@ -16,6 +16,8 @@ private-wire/BESS analysis. Task 3 TEA integration is implemented across five ph
 - Economics: exact CIT schedule recompute, NPV/LCOE/IRR/payback/bill savings, wire/bay adders.
 - Grid: far case uses an assumed 350 MVA, X/R=9 lumped 110/22 kV Thevenin equivalent.
 - Outputs: distance breakeven, tornado sensitivity, report/PNG figure builders, agent narration.
+- Deck: TEA slides (metrics, breakeven, tornado) appended via `present/append_tea_slides.py`.
+- Agent: `narrate_tea()` wired into the deterministic scripted plan's comparison report.
 
 ## Scope decisions
 
@@ -25,7 +27,8 @@ private-wire/BESS analysis. Task 3 TEA integration is implemented across five ph
 
 ## Review / results
 
-Implementation is present in the working tree. Per-phase commits and final push are blocked because
-the managed environment mounts `.git` read-only. Full pytest/mypy execution is also blocked by the
-repository venv referencing a missing uv-managed Python runtime; `ruff check src tests` remains the
-available validation gate.
+- **171 tests pass** offline; ruff clean.
+- **PHASE-03/04/05 gaps closed:** agent narration integrated, deck TEA slides + PNGs generated.
+- **Final report:** `reports/2026-05-30-final-dss-grid-replication.html` (from `.report_final.py`).
+- **Deck:** `present/dss-grid-hosting-capacity.pptx` now includes TEA addendum (4 slides).
+- **TEA PNGs:** `present/assets/charts/tea_metrics.png`, `tea_breakeven.png`, `tea_tornado.png`.

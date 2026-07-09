@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from dss_grid.agent import Agent, Tool, ToolRegistry, build_default_registry, narrate_run
+from dss_grid.agent import (
+    Agent,
+    Tool,
+    ToolRegistry,
+    build_default_registry,
+    narrate_run,
+    narrate_tea,
+)
 
 REF_ROOT = (
     Path(__file__).resolve().parents[1]
@@ -95,3 +102,56 @@ def test_agent_scripted_end_to_end(tmp_path: Path) -> None:
     # Per-feeder run artifacts were written too.
     assert (tmp_path / "TuyHaStation3T" / "475" / "REPORT.md").exists()
     assert (tmp_path / "TuyHaStation3T" / "475" / "hosting_capacity.csv").exists()
+
+
+def test_narrate_tea_picks_best_npv() -> None:
+    results = [
+        {"scenario": "baseline", "npv_usd": "0"},
+        {"scenario": "rooftop", "npv_usd": "150000"},
+        {"scenario": "private-wire", "npv_usd": "80000"},
+    ]
+    text = narrate_tea(results, breakeven_km=4.2)
+    assert "rooftop" in text
+    assert "150,000" in text
+    assert "4.2 km" in text
+
+
+def test_narrate_tea_no_breakeven() -> None:
+    results = [{"scenario": "baseline", "npv_usd": "100"}]
+    text = narrate_tea(results, breakeven_km=None)
+    assert "No breakeven crossing" in text
+
+
+def test_narrate_tea_empty() -> None:
+    assert "No techno-economic" in narrate_tea([])
+
+
+def test_agent_collects_tea_narration(tmp_path: Path) -> None:
+    run_dir = tmp_path / "station" / "feeder"
+    run_dir.mkdir(parents=True)
+    (run_dir / "tea_results.csv").write_text(
+        "scenario,npv_usd\nbaseline,0\nrooftop,100000\n", encoding="utf-8"
+    )
+    (run_dir / "tea_sweep.csv").write_text(
+        "distance_km,npv_usd,breakeven_km\n1,100,,\n10,-100,5.0\n", encoding="utf-8"
+    )
+    agent = Agent(provider="none")
+    fake_rows = [
+        (
+            {"station": "station", "feeder": "feeder"},
+            {
+                "pct_losses": 1.0,
+                "n_undervoltages": 0,
+                "n_overvoltages": 0,
+                "n_transformer_overloads": 0,
+                "n_line_overloads": 0,
+                "min_pu_voltage": 0.95,
+            },
+            {"hosting_capacity_pct": 50.0},
+            run_dir,
+        )
+    ]
+    report_path = agent._write_comparison("test", tmp_path, fake_rows)
+    text = Path(report_path).read_text(encoding="utf-8")
+    assert "Techno-economic analysis" in text
+    assert "rooftop" in text
