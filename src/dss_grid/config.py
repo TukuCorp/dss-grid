@@ -85,6 +85,7 @@ class PrivateWireConfig(BaseModel):
     allow_export: bool = False
     voltage: VoltageBounds = Field(default_factory=VoltageBounds)
     loading: LoadingBounds = Field(default_factory=LoadingBounds)
+    voltage_bases_kv: list[float] = Field(default_factory=lambda: [22.0, 0.4])
 
 
 class TEAConfig(BaseModel):
@@ -130,3 +131,25 @@ def load_tea_config(overrides: dict[str, Any] | None = None) -> TEAConfig:
     }
     values.update(overrides or {})
     return TEAConfig.model_validate(values)
+
+
+class StudyConfig(BaseModel):
+    """Unified study configuration composing HCA, private-wire, and TEA."""
+
+    project_name: str = "dss-grid study"
+    master_file: Path
+    output_dir: Path = Path("runs/study")
+    voltage: VoltageBounds = Field(default_factory=VoltageBounds)
+    loading: LoadingBounds = Field(default_factory=LoadingBounds)
+    scenarios: ScenarioConfig = Field(default_factory=ScenarioConfig)
+    hca_penetrations_pct: list[float] = Field(
+        default_factory=lambda: [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+    )
+    private_wire: PrivateWireConfig | None = None
+    tea: TEAConfig | None = None
+
+
+def load_study_config(path: Path) -> StudyConfig:
+    """Load a StudyConfig from a YAML file."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return StudyConfig.model_validate(raw)

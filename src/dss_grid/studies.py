@@ -1,0 +1,266 @@
+"""Library-level study orchestration functions.
+
+This module contains the orchestration logic for running complete studies
+(TEA, private-wire) that was previously embedded in CLI commands. The CLI
+commands are now thin adapters that call these functions and handle display.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+
+def run_tea_study(
+    master_file: Path,
+    scenario: str = "all",
+    from_run: Path | None = None,
+    output_dir: Path = Path("runs/tea"),
+    sweep_distance: bool = False,
+) -> list[dict[str, Any]]:
+    """Run fixture-replayed REopt techno-economic scenarios.
+
+    Returns a list of per-scenario metric rows.
+    """
+    from dss_grid.config import load_tea_config
+    from dss_grid.reopt_client import REoptClient
+    from dss_grid.reporter import write_run_meta
+    from dss_grid.tea import (
+        breakeven_distance_sweep,
+        build_8760_profiles,
+        build_baseline_scenario,
+        build_far_scenario,
+        build_private_wire_scenario,
+        build_rooftop_scenario,
+        extract_metrics,
+        read_run_inputs,
+        recompute_cashflow,
+        write_tea_outputs,
+    )
+
+    if scenario not in {"baseline", "rooftop", "private-wire", "far", "all"}:
+        raise ValueError("expected baseline, rooftop, private-wire, far, or all")
+    cfg = load_tea_config({"scenario": scenario})
+    inputs = read_run_inputs(from_run)
+    profiles = build_8760_profiles(
+        [max(inputs.get("load_kw", 1000.0), 0.0)] * 24,
+        [0.0] * 6
+        + [0.08, 0.25, 0.5, 0.72, 0.88, 0.98, 1.0, 0.95, 0.78, 0.5, 0.2, 0.05]
+        + [0.0] * 6,
+    )
+    payloads = []
+    names = []
+    if scenario in {"baseline", "all"}:
+        payloads.append(build_baseline_scenario(cfg, profiles))
+        names.append("baseline")
+    if scenario in {"rooftop", "all"}:
+        payloads.append(build_rooftop_scenario(cfg, profiles, inputs.get("hca_cap_kw", 1000.0)))
+        names.append("rooftop")
+    if scenario in {"private-wire", "all"}:
+        payloads.append(build_private_wire_scenario(cfg, profiles, inputs))
+        names.append("private-wire")
+    if scenario in {"far", "all"}:
+        payloads.append(build_far_scenario(cfg, profiles, inputs))
+        names.append("far")
+    client = REoptClient(output_dir / "reopt_cache")
+    responses = client.solve_many(payloads)
+    results = [
+        extract_metrics(response, name) for response, name in zip(responses, names, strict=True)
+    ]
+    cashflows: list[dict] = []
+    for result in results:
+        cashflows.extend(
+            {"scenario": result.scenario, **row}
+            for row in recompute_cashflow(
+                cfg,
+                capital_cost_usd=result.capital_cost_usd,
+                year1_bill_savings_usd=result.year1_bill_savings_usd,
+                pv_kw=result.pv_kw,
+                storage_kw=result.storage_kw,
+                storage_kwh=result.storage_kwh,
+            )
+        )
+    write_tea_outputs(output_dir, results, cashflows)
+    if sweep_distance:
+        sweep = breakeven_distance_sweep(cfg, profiles, inputs, client, far=scenario == "far")
+        pd.DataFrame(sweep).to_csv(output_dir / "tea_sweep.csv", index=False)
+    write_run_meta(
+        output_dir,
+        master_file,
+        extra={
+            "command": "tea",
+            "scenario": scenario,
+            "fixture_replay": not bool(client.api_key),
+            "cache_hits": client.cache_hits,
+            "fx_vnd_per_usd": cfg.fx_vnd_per_usd,
+            "source_run": str(from_run) if from_run else None,
+        },
+    )
+    return [result.__dict__ for result in results]
+
+
+def run_private_wire_study(
+    master_file: Path,
+    *,
+    poc: str,
+    distance_km: float = 10.0,
+    remote_pv_kw: float = 0.0,
+    remote_bess_kw: float = 0.0,
+    remote_bess_kwh: float = 0.0,
+    allow_export: bool = False,
+    scenario: str = "near",
+    substation_sc_mva: float = 350.0,
+    substation_xr_ratio: float = 9.0,
+    size_bess: bool = False,
+    output_dir: Path = Path("runs/private-wire"),
+) -> dict[str, Any]:
+    """Run a private-wire study with grid-impact checks.
+
+    Returns a dict with baseline and augmented net-kW values.
+    """
+    from dss_grid.private_wire import build_private_wire, size_bess_for_constraints
+    from dss_grid.reporter import write_run_meta
+    from dss_grid.solver import _command, _load_dss
+
+    if scenario not in {"near", "far"}:
+        raise ValueError("--scenario must be near or far")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    if size_bess:
+        result = size_bess_for_constraints(
+            master_file,
+            point_of_connection=poc,
+            line_length_km=distance_km,
+            remote_pv_kw=remote_pv_kw,
+            allow_export=allow_export,
+            scenario=scenario,
+            substation_sc_mva=substation_sc_mva,
+            substation_xr_ratio=substation_xr_ratio,
+        )
+        remote_bess_kw = result.bess_kw
+        remote_bess_kwh = result.bess_kwh
+
+    write_run_meta(
+        output_dir,
+        master_file,
+        extra={
+            "command": "private-wire",
+            "poc": poc,
+            "distance_km": distance_km,
+            "remote_pv_kw": remote_pv_kw,
+            "remote_bess_kw": remote_bess_kw,
+            "remote_bess_kwh": remote_bess_kwh,
+            "allow_export": allow_export,
+            "scenario": scenario,
+            "substation_sc_mva": substation_sc_mva,
+            "substation_xr_ratio": substation_xr_ratio,
+            "far_source_parameters_assumed": scenario == "far",
+        },
+    )
+
+    dss = _load_dss()
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{master_file}"')
+    voltage_bases_kv = [22.0, 0.4]
+    bases_str = ", ".join(str(v) for v in voltage_bases_kv)
+    _command(dss, f"Set Voltagebases=[{bases_str}]")
+    _command(dss, "Calcvoltagebases")
+    _command(dss, "Solve")
+    baseline_kw = dss.Circuit.TotalPower()[0] * -1
+
+    build_private_wire(
+        dss,
+        point_of_connection=poc,
+        line_length_km=distance_km,
+        remote_pv_kw=remote_pv_kw,
+        remote_bess_kw=remote_bess_kw,
+        remote_bess_kwh=remote_bess_kwh,
+        scenario=scenario,
+        substation_sc_mva=substation_sc_mva,
+        substation_xr_ratio=substation_xr_ratio,
+    )
+    _command(dss, "Solve")
+    augmented_kw = dss.Circuit.TotalPower()[0] * -1
+
+    rows = [
+        {
+            "Scenario": "baseline",
+            "Net feeder power (kW)": baseline_kw,
+            "POC bus": poc,
+            "Remote PV (kW)": 0.0,
+            "Remote BESS (kW)": 0.0,
+            "Remote BESS (kWh)": 0.0,
+        },
+        {
+            "Scenario": "with_private_wire",
+            "Net feeder power (kW)": augmented_kw,
+            "POC bus": poc,
+            "Remote PV (kW)": remote_pv_kw,
+            "Remote BESS (kW)": remote_bess_kw,
+            "Remote BESS (kWh)": remote_bess_kwh,
+        },
+    ]
+    csv_path = output_dir / "private_wire.csv"
+    pd.DataFrame(rows).to_csv(csv_path, index=False)
+
+    return {
+        "baseline_kw": baseline_kw,
+        "augmented_kw": augmented_kw,
+        "csv_path": str(csv_path),
+    }
+
+
+def run_study(cfg: Any) -> Path:
+    """Run a unified study composing HCA, private-wire, and TEA.
+
+    Returns the path to the combined study report.
+    """
+    from dss_grid.hosting_capacity import hosting_capacity, sweep
+    from dss_grid.reporter import (
+        write_hca_csv,
+        write_run_meta,
+        write_snapshot_csvs,
+        write_study_report,
+    )
+    from dss_grid.solver import analyze_snapshot
+
+    cfg.output_dir.mkdir(parents=True, exist_ok=True)
+
+    write_run_meta(cfg.output_dir, cfg.master_file, extra={"command": "study"})
+
+    analysis = analyze_snapshot(cfg.master_file)
+    write_snapshot_csvs(cfg.output_dir, analysis)
+
+    samples = sweep(cfg.master_file, cfg.hca_penetrations_pct)
+    write_hca_csv(cfg.output_dir, samples)
+    hosting_capacity(samples)
+
+    if cfg.private_wire is not None:
+        pw = cfg.private_wire
+        run_private_wire_study(
+            cfg.master_file,
+            poc=pw.point_of_connection,
+            distance_km=pw.line_length_km,
+            remote_pv_kw=pw.remote_pv_kw,
+            remote_bess_kw=pw.remote_bess_kw,
+            remote_bess_kwh=pw.remote_bess_kwh,
+            allow_export=pw.allow_export,
+            scenario=pw.scenario,
+            substation_sc_mva=pw.substation_sc_mva,
+            substation_xr_ratio=pw.substation_xr_ratio,
+            output_dir=cfg.output_dir / "private-wire",
+        )
+
+    if cfg.tea is not None:
+        tea_cfg = cfg.tea
+        run_tea_study(
+            cfg.master_file,
+            scenario=tea_cfg.scenario,
+            output_dir=cfg.output_dir / "tea",
+        )
+
+    report = write_study_report(cfg.output_dir)
+    return report

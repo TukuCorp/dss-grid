@@ -22,86 +22,29 @@ def tea(
     sweep_distance: bool = typer.Option(False, "--sweep-distance"),
 ) -> None:
     """Run fixture-replayed REopt techno-economic scenarios."""
-    import pandas as pd
     from rich.console import Console
 
-    from dss_grid.config import load_tea_config
-    from dss_grid.reopt_client import REoptClient
-    from dss_grid.reporter import write_run_meta
-    from dss_grid.tea import (
-        build_8760_profiles,
-        build_baseline_scenario,
-        build_rooftop_scenario,
-        extract_metrics,
-        read_run_inputs,
-        recompute_cashflow,
-        write_tea_outputs,
-    )
+    from dss_grid.studies import run_tea_study
 
     if scenario not in {"baseline", "rooftop", "private-wire", "far", "all"}:
         raise typer.BadParameter("expected baseline, rooftop, private-wire, far, or all")
-    cfg = load_tea_config({"scenario": scenario})
-    inputs = read_run_inputs(from_run)
-    profiles = build_8760_profiles(
-        [max(inputs.get("load_kw", 1000.0), 0.0)] * 24,
-        [0.0] * 6
-        + [0.08, 0.25, 0.5, 0.72, 0.88, 0.98, 1.0, 0.95, 0.78, 0.5, 0.2, 0.05]
-        + [0.0] * 6,
-    )
-    payloads = []
-    names = []
-    if scenario in {"baseline", "all"}:
-        payloads.append(build_baseline_scenario(cfg, profiles))
-        names.append("baseline")
-    if scenario in {"rooftop", "all"}:
-        payloads.append(build_rooftop_scenario(cfg, profiles, inputs.get("hca_cap_kw", 1000.0)))
-        names.append("rooftop")
-    # Private-wire builders are added in phases 3-4 below.
-    from dss_grid.tea import build_far_scenario, build_private_wire_scenario
-
-    if scenario in {"private-wire", "all"}:
-        payloads.append(build_private_wire_scenario(cfg, profiles, inputs))
-        names.append("private-wire")
-    if scenario in {"far", "all"}:
-        payloads.append(build_far_scenario(cfg, profiles, inputs))
-        names.append("far")
-    client = REoptClient(output_dir / "reopt_cache")
-    responses = client.solve_many(payloads)
-    results = [
-        extract_metrics(response, name) for response, name in zip(responses, names, strict=True)
-    ]
-    cashflows: list[dict] = []
-    for result in results:
-        cashflows.extend(
-            {"scenario": result.scenario, **row}
-            for row in recompute_cashflow(
-                cfg,
-                capital_cost_usd=result.capital_cost_usd,
-                year1_bill_savings_usd=result.year1_bill_savings_usd,
-                pv_kw=result.pv_kw,
-                storage_kw=result.storage_kw,
-                storage_kwh=result.storage_kwh,
-            )
-        )
-    write_tea_outputs(output_dir, results, cashflows)
-    if sweep_distance:
-        from dss_grid.tea import breakeven_distance_sweep
-
-        sweep = breakeven_distance_sweep(cfg, profiles, inputs, client, far=scenario == "far")
-        pd.DataFrame(sweep).to_csv(output_dir / "tea_sweep.csv", index=False)
-    write_run_meta(
-        output_dir,
-        master_file,
-        extra={
-            "command": "tea",
-            "scenario": scenario,
-            "fixture_replay": not bool(client.api_key),
-            "cache_hits": client.cache_hits,
-            "fx_vnd_per_usd": cfg.fx_vnd_per_usd,
-            "source_run": str(from_run) if from_run else None,
-        },
-    )
+    run_tea_study(master_file, scenario, from_run, output_dir, sweep_distance)
     Console().print(f"[green]Wrote TEA outputs to {output_dir}[/green]")
+
+
+@app.command()
+def study(config_file: Path) -> None:
+    """Run a unified study from a YAML config (HCA + private-wire + TEA)."""
+    from rich.console import Console
+
+    from dss_grid.config import load_study_config
+    from dss_grid.studies import run_study
+
+    console = Console()
+    cfg = load_study_config(config_file)
+    console.print(f"[cyan]Running study: {cfg.project_name}[/cyan]")
+    report = run_study(cfg)
+    console.print(f"[green]Study complete. Report: {report}[/green]")
 
 
 @app.command()
@@ -344,12 +287,10 @@ def private_wire(
     output_dir: Path = Path("runs/private-wire"),
 ) -> None:
     """Plan 4: model a new private wire + remote solar/BESS and run grid-impact checks."""
-    import pandas as pd
     from rich.console import Console
     from rich.table import Table
 
-    from dss_grid.private_wire import build_private_wire, size_bess_for_constraints
-    from dss_grid.reporter import write_run_meta
+    from dss_grid.studies import run_private_wire_study
 
     console = Console()
     if scenario not in {"near", "far"}:
@@ -358,90 +299,24 @@ def private_wire(
         f"[cyan]Building private wire: POC={poc}, {distance_km} km, {remote_pv_kw} kW PV[/cyan]"
     )
 
-    if size_bess:
-        result = size_bess_for_constraints(
-            master_file,
-            point_of_connection=poc,
-            line_length_km=distance_km,
-            remote_pv_kw=remote_pv_kw,
-            allow_export=allow_export,
-            scenario=scenario,
-            substation_sc_mva=substation_sc_mva,
-            substation_xr_ratio=substation_xr_ratio,
-        )
-        console.print(
-            f"[green]Sized BESS: {result.bess_kw:.0f} kW / {result.bess_kwh:.0f} kWh[/green]"
-        )
-        console.print(
-            f"[green]Criteria OK: {result.criteria_ok}, "
-            f"Backfeed OK: {result.backfeed_ok}, Binding: {result.binding}[/green]"
-        )
-        remote_bess_kw = result.bess_kw
-        remote_bess_kwh = result.bess_kwh
-
-    write_run_meta(
-        output_dir,
+    result = run_private_wire_study(
         master_file,
-        extra={
-            "command": "private-wire",
-            "poc": poc,
-            "distance_km": distance_km,
-            "remote_pv_kw": remote_pv_kw,
-            "remote_bess_kw": remote_bess_kw,
-            "remote_bess_kwh": remote_bess_kwh,
-            "allow_export": allow_export,
-            "scenario": scenario,
-            "substation_sc_mva": substation_sc_mva,
-            "substation_xr_ratio": substation_xr_ratio,
-            "far_source_parameters_assumed": scenario == "far",
-        },
-    )
-
-    from dss_grid.solver import _command, _load_dss
-
-    dss = _load_dss()
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{master_file}"')
-    _command(dss, "Set Voltagebases=[22, 0.4]")
-    _command(dss, "Calcvoltagebases")
-    _command(dss, "Solve")
-    baseline_kw = dss.Circuit.TotalPower()[0] * -1
-
-    build_private_wire(
-        dss,
-        point_of_connection=poc,
-        line_length_km=distance_km,
+        poc=poc,
+        distance_km=distance_km,
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
+        allow_export=allow_export,
         scenario=scenario,
         substation_sc_mva=substation_sc_mva,
         substation_xr_ratio=substation_xr_ratio,
+        size_bess=size_bess,
+        output_dir=output_dir,
     )
-    _command(dss, "Solve")
-    augmented_kw = dss.Circuit.TotalPower()[0] * -1
 
-    rows = [
-        {
-            "Scenario": "baseline",
-            "Net feeder power (kW)": baseline_kw,
-            "POC bus": poc,
-            "Remote PV (kW)": 0.0,
-            "Remote BESS (kW)": 0.0,
-            "Remote BESS (kWh)": 0.0,
-        },
-        {
-            "Scenario": "with_private_wire",
-            "Net feeder power (kW)": augmented_kw,
-            "POC bus": poc,
-            "Remote PV (kW)": remote_pv_kw,
-            "Remote BESS (kW)": remote_bess_kw,
-            "Remote BESS (kWh)": remote_bess_kwh,
-        },
-    ]
-    csv_path = output_dir / "private_wire.csv"
-    pd.DataFrame(rows).to_csv(csv_path, index=False)
+    import pandas as pd
 
+    rows = pd.read_csv(result["csv_path"]).to_dict("records")
     table = Table(title=f"Private wire: {master_file}")
     table.add_column("Scenario")
     table.add_column("Net kW", justify="right")
@@ -455,7 +330,7 @@ def private_wire(
             f"{r['Remote BESS (kW)']:,.0f}",
         )
     console.print(table)
-    console.print(f"[green]Wrote {csv_path}[/green]")
+    console.print(f"[green]Wrote {result['csv_path']}[/green]")
 
 
 @app.command()

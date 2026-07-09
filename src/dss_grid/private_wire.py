@@ -214,14 +214,19 @@ def _build_and_check(
     scenario: str = "near",
     substation_sc_mva: float = 350.0,
     substation_xr_ratio: float = 9.0,
+    voltage_bases_kv: list[float] | None = None,
 ) -> tuple[bool, bool, str]:
     """Build the private wire, solve, and return (criteria_ok, backfeed_ok, binding)."""
     from dss_grid import checks
     from dss_grid.solver import _command
 
+    if voltage_bases_kv is None:
+        voltage_bases_kv = [22.0, 0.4]
+    bases_str = ", ".join(str(v) for v in voltage_bases_kv)
+
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
-    _command(dss, "Set Voltagebases=[22, 0.4]")
+    _command(dss, f"Set Voltagebases=[{bases_str}]")
     _command(dss, "Calcvoltagebases")
     build_private_wire(
         dss,
