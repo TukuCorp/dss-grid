@@ -1,0 +1,450 @@
+"""Study-grade report writer (``STUDY_REPORT.md``) + its helpers.
+
+Split out of the former monolithic ``dss_grid.reporter`` module; behaviour is
+unchanged. ``CRITERIA_CITATIONS`` lives here alongside the study report that
+documents the cited criteria.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from dss_grid.reporting.csv import _controls_val, _read_run_csvs
+
+CRITERIA_CITATIONS: dict[str, str] = {
+    "overvoltage": "IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
+    "undervoltage": "IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
+    "xfmr_overload": "EPRI DRIVE; CA Rule 21 Screen B",
+    "line_overload": "EPRI DRIVE; CA Rule 21 Screen B",
+    "flicker": "IEEE 1547-2018 §6.4.1.2; IEC 61000-3-7",
+    "reverse_flow": "CA ICA OF screen; NREL §1.5 back-feed constraint",
+    "protection": "IEEE 1547-2018 §6.4.2; EPRI DRIVE protection screen",
+    "losses": "EPRI DRIVE; NREL §1.1.1",
+}
+
+
+def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
+    """Render the full study-grade report from the Jinja2 template.
+
+    Reads ``run_meta.json`` + all run CSVs and produces ``STUDY_REPORT.md`` with
+    the full section skeleton: Executive Summary, Methodology, Data Provenance,
+    Assumptions, Criteria & Thresholds (cited), Per-Criterion Results, Hosting
+    Capacity (feeder + locational), Validation, Sensitivity, Limitations,
+    Recommendations, References.
+    """
+    import json
+
+    from jinja2 import Template
+
+    run_dir = Path(run_dir)
+    data = _read_run_csvs(run_dir)
+
+    meta_path = run_dir / "run_meta.json"
+    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+
+    title = f"dss-grid Study Report — {run_dir.name}"
+    timestamp = meta.get("timestamp", "unknown")
+    master_file = meta.get("master_file", "unknown")
+    master_hash = meta.get("master_file_sha256_16", "")
+    dss_grid_version = meta.get("dss_grid_version", "unknown")
+    opendssdirect_version = meta.get("opendssdirect_version", "unknown")
+    scenarios = meta.get("scenarios", [{"name": "peak", "load_mult": 1.0}])
+    scenarios_summary = ", ".join(
+        f"{s['name']} (load_mult={s.get('load_mult', 1.0)})" for s in scenarios
+    )
+    voltage = meta.get("voltage_bounds", {"upper_pu": 1.05, "lower_pu": 0.95})
+    loading = meta.get("loading_bounds", {"transformer_max_pu": 1.0, "line_max_pu": 1.0})
+    voltage_step_pct = meta.get("voltage_step_pct", 0.03)
+    min_load_mult = next(
+        (s.get("load_mult", 1.0) for s in scenarios if s["name"] == "min_load"), 1.0
+    )
+
+    hca = data.get("hca")
+    hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
+    hc_sg_peak = hc_of_peak = hc_sg_min = hc_of_min = 0.0
+    binding = "none"
+    if hca_rows:
+        peak_rows = [r for r in hca_rows if r.get("Scenario") == "peak"]
+        min_rows = [r for r in hca_rows if r.get("Scenario") == "min_load"]
+        clean_peak = [
+            r["PV penetration (%)"] for r in peak_rows if r.get("Total violations", 1) == 0
+        ]
+        clean_min = [r["PV penetration (%)"] for r in min_rows if r.get("Total violations", 1) == 0]
+        hc_sg_peak = max(clean_peak) if clean_peak else 0.0
+        hc_sg_min = max(clean_min) if clean_min else 0.0
+        of_peak = [
+            r["PV penetration (%)"]
+            for r in peak_rows
+            if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)
+        ]
+        of_min = [
+            r["PV penetration (%)"]
+            for r in min_rows
+            if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)
+        ]
+        hc_of_peak = max(of_peak) if of_peak else 0.0
+        hc_of_min = max(of_min) if of_min else 0.0
+        binding = _binding_from_rows(hca_rows)
+
+    lhca = data.get("locational_hca")
+    locational_table = []
+    if lhca is not None and len(lhca):
+        for _, row in lhca.head(20).iterrows():
+            locational_table.append(
+                {
+                    "bus": row.get("Bus", ""),
+                    "feeder": row.get("Feeder", ""),
+                    "hc_kva": f"{row.get('HC_kVA', 0):.0f}",
+                    "distance_km": f"{row.get('Distance_km', 0):.1f}",
+                    "binding": row.get("Binding_criterion", ""),
+                }
+            )
+
+    criteria_results = [
+        {
+            "name": "Overvoltage",
+            "description": "Buses exceeding upper voltage limit.",
+            "violations_peak": _count_col(hca_rows, "Overvoltages", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Overvoltages", "min_load"),
+            "binding": binding == "overvoltage",
+        },
+        {
+            "name": "Undervoltage",
+            "description": "Buses below lower voltage limit.",
+            "violations_peak": _count_col(hca_rows, "Undervoltages", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Undervoltages", "min_load"),
+            "binding": binding == "undervoltage",
+        },
+        {
+            "name": "Transformer Overload",
+            "description": "Transformers exceeding loading limit.",
+            "violations_peak": _count_col(hca_rows, "Transformer overloads", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Transformer overloads", "min_load"),
+            "binding": binding == "xfmr_overload",
+        },
+        {
+            "name": "Line Overload",
+            "description": "Lines exceeding loading limit.",
+            "violations_peak": _count_col(hca_rows, "Line overloads", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Line overloads", "min_load"),
+            "binding": binding == "line_overload",
+        },
+        {
+            "name": "Voltage Fluctuation (Flicker)",
+            "description": "DER switching voltage step exceeds threshold.",
+            "violations_peak": _count_col(hca_rows, "Flicker violations", "peak"),
+            "violations_min_load": _count_col(hca_rows, "Flicker violations", "min_load"),
+            "binding": binding == "flicker",
+        },
+        {
+            "name": "Reverse Power Flow (ICA-OF)",
+            "description": "Net export at feeder head.",
+            "violations_peak": _count_rev(hca_rows, "peak"),
+            "violations_min_load": _count_rev(hca_rows, "min_load"),
+            "binding": binding == "reverse_flow",
+        },
+    ]
+
+    xc = data.get("crosscheck")
+    if xc is not None and len(xc):
+        max_diff = float(xc["abs diff"].max()) if "abs diff" in xc.columns else 0.0
+        validation_text = (
+            f"Independent pandapower Newton-Raphson power flow agrees with OpenDSS "
+            f"to {max_diff * 100:.3f}% max bus-voltage difference."
+        )
+    else:
+        validation_text = "*Pandapower cross-check not run for this study.*"
+
+    sens = data.get("sensitivity")
+    sensitivity_rows = []
+    if sens is not None and len(sens):
+        for _, row in sens.iterrows():
+            sensitivity_rows.append(
+                {
+                    "parameter": row.get("parameter", ""),
+                    "label": row.get("label", ""),
+                    "delta": row.get("delta", 0.0),
+                    "value": row.get("value", ""),
+                    "hc_sg_peak": row.get("hc_sg_peak", 0.0),
+                    "hc_sg_min": row.get("hc_sg_min", 0.0),
+                    "binding": row.get("binding_criterion", ""),
+                }
+            )
+        base_hc = next((r["hc_sg_peak"] for r in sensitivity_rows if r["parameter"] == "base"), 0.0)
+        sensitivity_text = (
+            f"A coarse sensitivity sweep around the base case (ICA-SG HC peak = {base_hc:g}%) "
+            "varied voltage bounds, flicker threshold, and thermal limits. "
+            "The table below shows how each assumption shifts the peak-load HC."
+        )
+    else:
+        sensitivity_text = "*Sensitivity analysis not yet computed for this run.*"
+
+    ts = data.get("timeseries")
+    timeseries_rows = []
+    if ts is not None and len(ts):
+        for _, row in ts.iterrows():
+            timeseries_rows.append(
+                {
+                    "step": int(row.get("Step", 0)),
+                    "hour": float(row.get("Hour", 0.0)),
+                    "min_v": float(row.get("Min p.u. voltage", 0.0)),
+                    "max_v": float(row.get("Max p.u. voltage", 0.0)),
+                    "losses_pct": float(row.get("Losses (%)", 0.0)),
+                    "violations": int(row.get("Overvoltages", 0))
+                    + int(row.get("Undervoltages", 0))
+                    + int(row.get("Transformer overloads", 0))
+                    + int(row.get("Line overloads", 0)),
+                }
+            )
+        n_violating_steps = sum(1 for r in timeseries_rows if r["violations"] > 0)
+        timeseries_text = (
+            f"A 24-hour quasi-static time-series (QSTS) run was performed using synthetic "
+            f"illustrative load and PV shapes. {n_violating_steps} of {len(timeseries_rows)} "
+            "steps recorded at least one violation."
+        )
+    else:
+        timeseries_text = "*QSTS analysis not yet computed for this run.*"
+
+    controls = data.get("controls")
+    controls_row: dict | None = None
+    if controls is not None and len(controls):
+        controls_row = {
+            "hc_with_sg": _controls_val(controls, "HC with controls (ICA-SG %)", 0.0),
+            "hc_without_sg": _controls_val(controls, "HC without controls (ICA-SG %)", 0.0),
+            "delta_sg": _controls_val(controls, "Delta ICA-SG (pp)", 0.0),
+            "regulator_present": _controls_val(controls, "Regulator present", False),
+            "capacitor_present": _controls_val(controls, "Capacitor control present", False),
+        }
+        if controls_row["regulator_present"] or controls_row["capacitor_present"]:
+            controls_text = (
+                f"Voltage controls are present (regulator={controls_row['regulator_present']}, "
+                f"capacitor={controls_row['capacitor_present']}). Disabling controls reduces the "
+                f"ICA-SG HC from {controls_row['hc_with_sg']:g}% to "
+                f"{controls_row['hc_without_sg']:g}% "
+                f"(delta {controls_row['delta_sg']:g} pp)."
+            )
+        else:
+            controls_text = (
+                "No regulator or capacitor controls were detected in the model; the "
+                "with-controls and without-controls HC values are identical."
+            )
+    else:
+        controls_text = "*Voltage-control comparison not yet computed for this run.*"
+
+    pw = data.get("private_wire")
+    private_wire_rows: list[dict[str, Any]] = []
+    if pw is not None and len(pw):
+        for _, row in pw.iterrows():
+            private_wire_rows.append(
+                {
+                    "scenario": str(row.get("Scenario", "")),
+                    "net_kw": float(row.get("Net feeder power (kW)", 0.0)),
+                    "poc": str(row.get("POC bus", "")),
+                    "pv_kw": float(row.get("Remote PV (kW)", 0.0)),
+                    "bess_kw": float(row.get("Remote BESS (kW)", 0.0)),
+                    "bess_kwh": float(row.get("Remote BESS (kWh)", 0.0)),
+                }
+            )
+        if private_wire_rows:
+            augmented = next(
+                (r for r in private_wire_rows if r["scenario"] == "with_private_wire"),
+                private_wire_rows[-1],
+            )
+            baseline = next(
+                (r for r in private_wire_rows if r["scenario"] == "baseline"),
+                private_wire_rows[0],
+            )
+            delta = augmented["net_kw"] - baseline["net_kw"]
+            private_wire_text = (
+                f"The private wire scenario augments the feeder with a new 22 kV line from "
+                f"bus `{augmented['poc']}` to a remote solar (+ optional BESS) facility. "
+                f"With {augmented['pv_kw']:g} kW remote PV and {augmented['bess_kw']:g} kW / "
+                f"{augmented['bess_kwh']:g} kWh BESS, the net feeder power shifts by "
+                f"{delta:+.0f} kW relative to the baseline. The NREL Vietnam IP scope "
+                "requires no back-feed; a sized BESS (via `--size-bess`) absorbs excess PV."
+            )
+        else:
+            private_wire_text = "*Private wire scenario not yet computed for this run.*"
+    else:
+        private_wire_text = "*Private wire scenario not yet computed for this run.*"
+
+    executive_summary = _study_executive_summary(
+        hc_sg_peak=hc_sg_peak,
+        hc_of_peak=hc_of_peak,
+        binding=binding,
+        n_under=_count_col(hca_rows, "Undervoltages", "peak"),
+        n_over=_count_col(hca_rows, "Overvoltages", "peak"),
+        n_xfmr=_count_col(hca_rows, "Transformer overloads", "peak"),
+        n_line=_count_col(hca_rows, "Line overloads", "peak"),
+        n_rev=_count_rev(hca_rows, "peak"),
+        use_llm=use_llm,
+    )
+    recommendations = (
+        f"The feeder-level ICA-SG hosting capacity is {hc_sg_peak:g}% at peak load "
+        f"and {hc_sg_min:g}% at minimum load. The binding criterion is '{binding}'. "
+        "Refer to the per-criterion sections and locational HC table for siting guidance."
+    )
+
+    template_path = Path(__file__).parent.parent / "templates" / "report.md.j2"
+    template = Template(template_path.read_text(encoding="utf-8"))
+    md = template.render(
+        title=title,
+        timestamp=timestamp,
+        master_file=master_file,
+        master_file_sha256_16=master_hash,
+        dss_grid_version=dss_grid_version,
+        opendssdirect_version=opendssdirect_version,
+        scenarios_summary=scenarios_summary,
+        min_load_mult=min_load_mult,
+        voltage_lower_pu=voltage.get("lower_pu", 0.95),
+        voltage_upper_pu=voltage.get("upper_pu", 1.05),
+        voltage_step_pct=voltage_step_pct,
+        transformer_max_pu=loading.get("transformer_max_pu", 1.0),
+        line_max_pu=loading.get("line_max_pu", 1.0),
+        interrupting_ratings_status="not available — 'rating unknown' flagged",
+        criteria_results=criteria_results,
+        hc_sg_peak=hc_sg_peak,
+        hc_of_peak=hc_of_peak,
+        hc_sg_min_load=hc_sg_min,
+        hc_of_min_load=hc_of_min,
+        binding_criterion=binding,
+        locational_hc_table=locational_table,
+        validation_text=validation_text,
+        sensitivity_text=sensitivity_text,
+        sensitivity_rows=sensitivity_rows,
+        timeseries_text=timeseries_text,
+        timeseries_rows=timeseries_rows,
+        controls_text=controls_text,
+        controls_row=controls_row,
+        private_wire_text=private_wire_text,
+        private_wire_rows=private_wire_rows,
+        executive_summary=executive_summary,
+        recommendations=recommendations,
+    )
+    tea_results = data.get("tea_results")
+    if tea_results is not None and len(tea_results):
+        fx = float(meta.get("fx_vnd_per_usd", 25000.0))
+        lines = [
+            "\n## Techno-economic analysis (REopt fixture replay)\n",
+            "| Scenario | NPV (USD) | NPV (VND equivalent) | LCOE (USD/kWh) | IRR | Payback |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        for _, row in tea_results.iterrows():
+            npv = float(row.get("npv_usd", 0.0))
+            lines.append(
+                f"| {row.get('scenario', '')} | {npv:,.0f} | {npv * fx:,.0f} | "
+                f"{float(row.get('lcoe_usd_per_kwh', 0.0)):.4f} | "
+                f"{row.get('irr', '')} | {row.get('simple_payback_years', '')} |"
+            )
+        lines.extend(
+            [
+                (
+                    "\nThe model reports DER-versus-EVN-baseline economics only; "
+                    "it does not assign grid-upgrade deferral value."
+                ),
+                "The far-case 350 MVA fault level and X/R=9 are assumed pending utility data.",
+                (
+                    "This is a single-site REopt approximation constrained by grid HCA, "
+                    "not CADET network capacity-expansion optimization."
+                ),
+                (
+                    "Tariff: EVN Decision 1279/QD-BCT (9 May 2025). FX: pinned "
+                    "State Bank of Vietnam central-rate study value; see "
+                    "`tea_defaults.yaml` for URLs and all assumptions.\n"
+                ),
+            ]
+        )
+        md += "\n".join(lines)
+    out = run_dir / "STUDY_REPORT.md"
+    out.write_text(md, encoding="utf-8")
+    return out
+
+
+def _count_col(rows: list[dict[str, Any]], col: str, scenario: str) -> int:
+    """Sum a violation column across rows matching ``scenario``."""
+    vals = [r.get(col, 0) for r in rows if r.get("Scenario") == scenario]
+    return sum(int(v) for v in vals if v is not None)
+
+
+def _count_rev(rows: list[dict[str, Any]], scenario: str) -> int:
+    """Count reverse-flow occurrences in a scenario."""
+    return sum(1 for r in rows if r.get("Scenario") == scenario and r.get("Reverse flow", False))
+
+
+def _study_executive_summary(
+    *,
+    hc_sg_peak: float,
+    hc_of_peak: float,
+    binding: str,
+    n_under: int,
+    n_over: int,
+    n_xfmr: int,
+    n_line: int,
+    n_rev: int,
+    use_llm: bool,
+) -> str:
+    """Build a coherent study-grade executive summary from HC facts."""
+    if use_llm:
+        try:
+            from dss_grid.agent import narrate_run
+
+            return narrate_run(n_under, n_over, n_xfmr, n_line, None, None, hc_sg_peak)
+        except Exception:
+            pass
+    thermal_voltage = n_under + n_over + n_xfmr + n_line
+    if thermal_voltage == 0 and n_rev == 0:
+        if hc_sg_peak > 0:
+            return (
+                f"The feeder is clean at the base case and can host up to {hc_sg_peak:g}% "
+                "PV penetration before voltage or thermal limits bind."
+            )
+        return (
+            "The feeder meets all voltage and thermal limits at the analysed operating point, "
+            "but the hosting capacity is 0% because no penetration levels were evaluated."
+        )
+    if binding == "reverse_flow":
+        return (
+            f"The feeder is electrically healthy from a voltage and thermal standpoint, but "
+            f"reverse power flow binds the ICA-OF hosting capacity at {hc_of_peak:g}%. "
+            f"The ICA-SG hosting capacity is {hc_sg_peak:g}%."
+        )
+    if binding != "none":
+        return (
+            f"The binding criterion is {binding}. The feeder-level ICA-SG hosting capacity is "
+            f"{hc_sg_peak:g}% and the ICA-OF hosting capacity is {hc_of_peak:g}%."
+        )
+    return (
+        f"The feeder-level ICA-SG hosting capacity is {hc_sg_peak:g}% and the ICA-OF hosting "
+        f"capacity is {hc_of_peak:g}%."
+    )
+
+
+def _binding_from_rows(rows: list[dict[str, Any]]) -> str:
+    """Infer the binding criterion from HCA CSV rows.
+
+    Ranks by the lowest ``PV penetration (%)`` at which each criterion first
+    violates, not by raw row order — rows are written scenario-major (all of
+    one scenario, then all of the next), so row index conflates "which
+    scenario block" with "how early within it" a violation occurred.
+    """
+    criteria_map = {
+        "overvoltage": "Overvoltages",
+        "undervoltage": "Undervoltages",
+        "xfmr_overload": "Transformer overloads",
+        "line_overload": "Line overloads",
+        "flicker": "Flicker violations",
+        "reverse_flow": "",
+        "protection": "Protection violations",
+    }
+    first_pct: dict[str, float] = {}
+    for name, col in criteria_map.items():
+        if name == "reverse_flow":
+            pcts = [r["PV penetration (%)"] for r in rows if r.get("Reverse flow", False)]
+        else:
+            pcts = [r["PV penetration (%)"] for r in rows if r.get(col, 0) > 0]
+        if pcts:
+            first_pct[name] = min(pcts)
+    if not first_pct:
+        return "none"
+    return min(first_pct, key=first_pct.__getitem__)

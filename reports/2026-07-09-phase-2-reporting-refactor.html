@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next-Level PHASE-02: Reporting Refactor</title>
+<style>
+body{font-family:Segoe UI,Helvetica,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1b2733}
+h1{padding:24px 28px;margin:0;background:#11314f;color:#fff}
+h2{margin-top:0}
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+.card{background:#fff;border:1px solid #dde3e8;border-radius:12px;margin:18px 0;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #dde3e8;padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#eef2f6}
+pre{background:#f0f2f4;padding:12px;border-radius:8px;overflow-x:auto}
+code{background:#e8ebed;padding:2px 6px;border-radius:4px;font-size:.9em}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.8em;font-weight:700}
+.pass{background:#2ca02c;color:#fff}
+.muted{color:#5a6b7b}
+td.r{text-align:right}
+</style>
+</head>
+<body>
+<h1>dss-grid Next Level — PHASE-02: Reporting Refactor</h1>
+<div class="wrap">
+
+<div class="card">
+<h2>Summary</h2>
+<p>Decomposed the 1,598-line <code>reporter.py</code> god-module into a
+<code>dss_grid.reporting</code> subpackage split by responsibility, while preserving
+<code>dss_grid.reporter</code> as a thin backward-compatible re-export façade. <strong>Zero
+behavior change</strong>: the full suite returns the same <span class="badge pass">167
+passed</span> as end of Phase 1, and the Phase 1 golden test plus the tests that import the
+private reporter symbols all pass unchanged.</p>
+<p>
+<span class="badge pass">167 passed</span>&nbsp;
+<span class="badge pass">0 failed</span>&nbsp;
+<span class="badge pass">ruff clean</span>&nbsp;
+<span class="badge pass">mypy clean (19 files)</span>
+</p>
+</div>
+
+<div class="card">
+<h2>New module layout</h2>
+<table>
+<tr><th>Module</th><th class="r">Lines</th><th>Responsibility</th></tr>
+<tr><td><code>reporting/csv.py</code></td><td class="r">329</td><td>Partner-compatible CSV
+writers + the <code>_read_run_csvs</code> loader + the shared <code>_controls_val</code>
+helper.</td></tr>
+<tr><td><code>reporting/figures.py</code></td><td class="r">613</td><td>All 15
+<code>_fig_*</code> Plotly builders + <code>write_html_report</code> +
+<code>write_chart_pngs</code>.</td></tr>
+<tr><td><code>reporting/study.py</code></td><td class="r">450</td><td><code>write_study_report</code>,
+<code>CRITERIA_CITATIONS</code>, and the <code>_count_*</code> /
+<code>_study_executive_summary</code> / <code>_binding_from_rows</code> helpers.</td></tr>
+<tr><td><code>reporting/narrative.py</code></td><td class="r">188</td><td><code>write_markdown_report</code>
++ deterministic <code>_narrative</code> prose.</td></tr>
+<tr><td><code>reporting/meta.py</code></td><td class="r">71</td><td><code>write_run_meta</code>
+provenance writer.</td></tr>
+<tr><td><code>reporting/__init__.py</code></td><td class="r">43</td><td>Public-API
+re-export.</td></tr>
+<tr><td><code>reporter.py</code> <span class="muted">(façade)</span></td><td class="r">91</td><td>Re-exports
+the public surface <em>and</em> the private symbols external callers import — no logic.</td></tr>
+</table>
+<p class="muted">The old module was 1,598 lines; the façade is now 91 (imports +
+<code>__all__</code> only). No function body was altered — code was moved verbatim.</p>
+</div>
+
+<div class="card">
+<h2>Compatibility contract</h2>
+<p>Several existing tests import <strong>private</strong> symbols directly from
+<code>dss_grid.reporter</code>: <code>_binding_from_rows</code> and <code>_narrative</code>
+(<code>test_phase4_report.py</code>), <code>_fig_hc_map</code>
+(<code>test_plan2_phase4_map.py</code>), and <code>CRITERIA_CITATIONS</code>
+(<code>test_plan3_phase2_report.py</code>). The façade re-exports these — plus every other
+<code>_fig_*</code> builder and the <code>_read_run_csvs</code> / <code>_controls_val</code>
+helpers — and lists them in <code>__all__</code>, so no import site in the codebase changed.
+The 11 <code>from dss_grid.reporter import ...</code> sites in <code>cli.py</code>,
+<code>agent.py</code>, and the tests keep working verbatim.</p>
+</div>
+
+<div class="card">
+<h2>Notable correctness fix during the move</h2>
+<p><code>write_study_report</code> loads its Jinja2 template via
+<code>Path(__file__).parent / "templates" / "report.md.j2"</code>. Moving it into
+<code>reporting/study.py</code> changed <code>__file__</code>'s directory, so the path was
+updated to <code>Path(__file__).parent.parent / "templates" / ...</code> to keep pointing at
+<code>src/dss_grid/templates/</code>. Verified by <code>test_plan3_phase2_report.py</code>
+and <code>test_plan3_phase3_sensitivity.py</code>, which render the study report.</p>
+</div>
+
+<div class="card">
+<h2>Verification</h2>
+<pre>PYTHONPATH= uv run python -m pytest -q      →  167 passed in ~127s, 0 failed  (== Phase 1)
+PYTHONPATH= uv run ruff check src tests     →  All checks passed!
+PYTHONPATH= uv run mypy                     →  Success: no issues found in 19 source files
+python -c "import dss_grid.reporter ..."    →  all 17 public+private names present</pre>
+</div>
+
+<div class="card">
+<h2>Next</h2>
+<p>PHASE-03 thins the CLI by moving the <code>tea</code> and <code>private_wire</code>
+orchestration out of <code>cli.py</code> into library <code>run_*_study</code> functions —
+now cleanly layerable on top of the decomposed reporting package.</p>
+</div>
+
+</div>
+</body>
+</html>
