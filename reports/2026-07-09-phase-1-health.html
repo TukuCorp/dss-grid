@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next-Level PHASE-01: Health &amp; Reproducibility</title>
+<style>
+body{font-family:Segoe UI,Helvetica,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1b2733}
+h1{padding:24px 28px;margin:0;background:#11314f;color:#fff}
+h2{margin-top:0}
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+.card{background:#fff;border:1px solid #dde3e8;border-radius:12px;margin:18px 0;padding:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #dde3e8;padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#eef2f6}
+pre{background:#f0f2f4;padding:12px;border-radius:8px;overflow-x:auto}
+code{background:#e8ebed;padding:2px 6px;border-radius:4px;font-size:.9em}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.8em;font-weight:700}
+.pass{background:#2ca02c;color:#fff}
+.muted{color:#5a6b7b}
+</style>
+</head>
+<body>
+<h1>dss-grid Next Level — PHASE-01: Health &amp; Reproducibility</h1>
+<div class="wrap">
+
+<div class="card">
+<h2>Summary</h2>
+<p>Restored a green test suite, locked and documented reproducibility, added a golden
+end-to-end regression that guards the upcoming reporting refactor, refreshed stale model
+IDs, and brought the README Quick Start up to date with all 14 CLI commands. The suite was
+<strong>red on <code>main</code></strong> before this phase — a stale far-case test
+asserted a <code>NotImplementedError</code> that no longer occurs.</p>
+<p>
+<span class="badge pass">167 passed</span>&nbsp;
+<span class="badge pass">0 failed</span>&nbsp;
+<span class="badge pass">ruff clean</span>&nbsp;
+<span class="badge pass">mypy clean</span>&nbsp;
+<span class="badge pass">uv.lock committed</span>
+</p>
+</div>
+
+<div class="card">
+<h2>What was broken</h2>
+<p><code>tests/test_plan4_phase2_private_wire.py::test_build_private_wire_far_raises_not_implemented</code>
+still asserted that the private-wire <em>far</em> case raises
+<code>NotImplementedError</code>. The far case was implemented in commit <code>b3a6455</code>
+— <code>build_private_wire(..., scenario="far")</code> now dispatches to
+<code>_build_far_private_wire</code> (a Thévenin bay + line + PV). The test was never
+updated, so <code>main</code> ran <strong>164 passed, 1 failed</strong>. Because the
+implementation is correct, the fix updates the <em>test</em>, not the code.</p>
+</div>
+
+<div class="card">
+<h2>Files Changed</h2>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>tests/test_plan4_phase2_private_wire.py</code></td><td>Replaced the stale
+<code>..._far_raises_not_implemented</code> test with
+<code>test_build_private_wire_far_dispatches_far_builder</code>, asserting the far case emits
+a <code>New Vsource.pvt_far_source_src</code>, a <code>New Line.</code>, and a
+<code>New PVSystem.</code> command, restores the caller's POC, and does not raise.</td></tr>
+<tr><td><code>tests/test_golden_mini_feeder.py</code> <span class="muted">(new)</span></td><td>Golden
+end-to-end regression on the bundled mini feeder: pins snapshot scalars (converged,
+<code>pct_losses=0.70</code>, zero violations) and the HCA sweep (6 samples,
+ICA-SG/OF = 0.0, peak min-p.u. voltages <code>[0.983, 0.987, 0.990]</code>). Guards Phase 2's
+no-behavior-change refactor.</td></tr>
+<tr><td><code>src/dss_grid/agent.py</code></td><td>Added module constants
+<code>DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5"</code> and
+<code>DEFAULT_OPENAI_MODEL = "gpt-4o-mini"</code>; all three call sites now read them
+(previously hard-coded the retired <code>claude-sonnet-4-6</code>). Still overridable via
+<code>DSS_GRID_MODEL</code>.</td></tr>
+<tr><td><code>uv.lock</code> <span class="muted">(new)</span></td><td>Committed lockfile
+(92 packages resolved) for exactly reproducible environments via
+<code>uv sync</code> / <code>uv run</code>.</td></tr>
+<tr><td><code>README.md</code></td><td>Quick Start now enumerates all 14 subcommands grouped by
+purpose; added a "Reproducible runs" section documenting the
+<code>PYTHONPATH= uv run</code> workflow; corrected the stale "all seven plan phases" status
+to reflect Plans 1–4 + TEA.</td></tr>
+<tr><td><code>src/dss_grid/config.py</code></td><td>Pre-existing mypy fix:
+<code>sweep_distances_km</code> default now uses float literals to match its
+<code>list[float]</code> annotation.</td></tr>
+<tr><td><code>src/dss_grid/cli.py</code></td><td>Pre-existing mypy fix: annotated
+<code>cashflows: list[dict]</code>.</td></tr>
+<tr><td><code>pyproject.toml</code></td><td>Pre-existing mypy fix: added <code>httpx</code>
+(optional <code>[tea]</code> dep) and <code>yaml</code> (no shipped stubs) to the
+<code>ignore_missing_imports</code> override list, so the type-check gate is green regardless
+of which optional extras are installed.</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>Verification</h2>
+<pre>PYTHONPATH= uv run python -m pytest -q      →  167 passed in ~109s, 0 failed
+PYTHONPATH= uv run ruff check src tests     →  All checks passed!
+PYTHONPATH= uv run mypy                     →  Success: no issues found in 13 source files
+grep -rn "claude-sonnet-4-6" src/           →  (no output)
+ls uv.lock                                  →  present, committed</pre>
+<p class="muted">Note: the full suite runs real OpenDSS solves and takes ~2 minutes. A
+global <code>PYTHONPATH</code> on the dev host shadows <code>pydantic_core</code>; clearing it
+(<code>PYTHONPATH=</code>) is required locally but not in CI.</p>
+</div>
+
+<div class="card">
+<h2>Next</h2>
+<p>PHASE-02 decomposes the 1,598-line <code>reporter.py</code> into a
+<code>reporting/</code> subpackage behind a stable façade, with the golden test from this
+phase proving no behavior changed.</p>
+</div>
+
+</div>
+</body>
+</html>

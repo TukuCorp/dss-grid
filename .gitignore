@@ -31,7 +31,7 @@ ENV/
 
 # uv / pip
 .pip-cache/
-uv.lock
+# uv.lock is committed for reproducible environments (see README "Reproducible runs").
 
 # OS
 .DS_Store

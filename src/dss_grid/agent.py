@@ -24,6 +24,10 @@ from typing import Any, Literal
 
 Provider = Literal["none", "anthropic", "openai-compatible"]
 
+# Default models, overridable via the ``DSS_GRID_MODEL`` environment variable.
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+
 SYSTEM_PROMPT = (
     "You are a distribution-system analyst. Given a goal, plan and execute a "
     "hosting-capacity / violations study using the provided tools, then write a "
@@ -306,7 +310,7 @@ class Agent:
 
         output_dir.mkdir(parents=True, exist_ok=True)
         client = anthropic.Anthropic()
-        model = os.environ.get("DSS_GRID_MODEL", "claude-sonnet-4-6")
+        model = os.environ.get("DSS_GRID_MODEL", DEFAULT_ANTHROPIC_MODEL)
         tools = self.registry.schemas()
         messages: list[dict[str, Any]] = [{"role": "user", "content": goal}]
         final_text = ""
@@ -347,7 +351,7 @@ class Agent:
 
         output_dir.mkdir(parents=True, exist_ok=True)
         client = OpenAI(base_url=os.environ.get("OPENAI_BASE_URL"))
-        model = os.environ.get("DSS_GRID_MODEL", "gpt-4o-mini")
+        model = os.environ.get("DSS_GRID_MODEL", DEFAULT_OPENAI_MODEL)
         tools = [
             {
                 "type": "function",
@@ -395,7 +399,7 @@ def narrate_run(n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting) -> str:
     import anthropic
 
     client = anthropic.Anthropic()
-    model = os.environ.get("DSS_GRID_MODEL", "claude-sonnet-4-6")
+    model = os.environ.get("DSS_GRID_MODEL", DEFAULT_ANTHROPIC_MODEL)
     facts = (
         f"undervoltage_buses={n_under}, overvoltage_buses={n_over}, "
         f"transformer_overloads={n_xfmr}, line_overloads={n_line}, "

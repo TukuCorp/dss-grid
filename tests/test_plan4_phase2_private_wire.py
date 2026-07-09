@@ -75,16 +75,23 @@ def test_build_private_wire_omits_pv_when_zero() -> None:
     assert not any(c.startswith("New Storage.") for c in cmds)
 
 
-def test_build_private_wire_far_raises_not_implemented() -> None:
+def test_build_private_wire_far_dispatches_far_builder() -> None:
+    """Far case (implemented in b3a6455) builds a Thevenin bay + line + PV, no raise."""
     dss = _FakeDss()
-    with pytest.raises(NotImplementedError, match="Far-case"):
-        build_private_wire(
-            dss,
-            point_of_connection="src",
-            line_length_km=50.0,
-            remote_pv_kw=1000.0,
-            scenario="far",
-        )
+    result = build_private_wire(
+        dss,
+        point_of_connection="src",
+        line_length_km=50.0,
+        remote_pv_kw=1000.0,
+        scenario="far",
+    )
+    cmds = dss._text.commands
+    assert any(c.startswith("New Vsource.pvt_far_source_src") for c in cmds)
+    assert any(c.startswith("New Line.") for c in cmds)
+    assert any(c.startswith("New PVSystem.") for c in cmds)
+    # The reported POC is restored to the caller's bus, not the internal bay bus.
+    assert result.point_of_connection == "src"
+    assert result.pv_kw == 1000.0
 
 
 def test_build_private_wire_rejects_zero_length() -> None:

@@ -6,11 +6,15 @@ Agentic, open-source replication of the **UDICO 22 kV hosting-capacity analysis*
 
 This repository re-implements that workflow with a cleaner, modular, agent-friendly architecture so analyses can be re-run, parametrically swept, and interpreted with minimal human glue code.
 
-> **Status:** feature-complete v1 — all seven plan phases implemented and tested
-> (snapshot, discovery + parallel batch, PV hosting-capacity sweep, Plotly + markdown
-> reporting, provider-agnostic agent, and an independent pandapower cross-check that
-> agrees with OpenDSS to <0.5%). See [`plans/2026-05-25_dss-grid-replication.md`](plans/2026-05-25_dss-grid-replication.md)
-> and the per-phase reports under [`reports/`](reports/).
+> **Status:** actively developed. Plans 1–4 of the NREL/UDICO replication plus the
+> Task 3 techno-economic layer are implemented and tested: snapshot + violation checks,
+> discovery + parallel batch, PV **and** load hosting-capacity sweeps (single-bus, exact,
+> and per-bus locational), operating-envelope criteria, QSTS time series, voltage-control
+> comparison, sensitivity sweeps, a private-wire / DPPA + BESS grid-impact study, a
+> fixture-replayed REopt techno-economic analysis, Plotly + markdown + study reporting,
+> a provider-agnostic agent, and an independent pandapower cross-check that agrees with
+> OpenDSS to <0.5%. See the [`plans/`](plans/) directory and the per-phase reports under
+> [`reports/`](reports/).
 
 ---
 
@@ -58,32 +62,53 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 ```bash
 # install (use a 3.11/3.12 virtual env)
 pip install -e ".[dev,report]"
+```
 
-# discover feeders under any directory of OpenDSS models
-dss-grid discover ./models
+The CLI exposes 14 subcommands (`dss-grid --help`):
 
-# run a snapshot solve + violation checks on one feeder (writes partner-compatible CSVs)
-dss-grid solve ./models/TuyHaStation3T/475/Master.dss --output-dir runs/475
+```bash
+# --- discovery & power flow ---
+dss-grid discover ./models                          # walk a tree, list (station, feeder, master)
+dss-grid solve   ./models/.../Master.dss --output-dir runs/475   # snapshot solve + violation CSVs
+dss-grid batch   ./models/TuyHaStation3T --output-dir runs/batch # solve every feeder in parallel
+dss-grid crosscheck ./models/.../Master.dss         # independent pandapower power-flow validation
 
-# solve every feeder under a tree in parallel
-dss-grid batch ./models/TuyHaStation3T --output-dir runs/batch
+# --- hosting capacity ---
+dss-grid hca      ./models/.../Master.dss --sweep 0,25,50,100,150   # PV hosting-capacity sweep
+dss-grid hca-map  ./models/TuyHaStation3T           # per-bus locational HC map across all feeders
+dss-grid controls ./models/.../Master.dss           # HC with voltage controls active vs disabled
+dss-grid sensitivity ./models/.../Master.dss        # threshold/assumption sensitivity sweep
+dss-grid timeseries  ./models/.../Master.dss --n-steps 24   # 24-step QSTS with synthetic shapes
 
-# run a PV hosting-capacity sweep (0%, 25%, 50%, 100%, 150% penetration)
-dss-grid hca ./models/TuyHaStation3T/475/Master.dss --sweep 0,25,50,100,150
+# --- private wire (DPPA) & techno-economics ---
+dss-grid private-wire ./models/.../Master.dss --poc <bus> --distance-km 10 --remote-pv-kw 5000
+dss-grid tea ./models/.../Master.dss --scenario all --output-dir runs/tea   # REopt TEA (fixture replay)
 
-# generate an interactive Plotly HTML + markdown report for a completed run
-dss-grid report runs/475
+# --- reporting ---
+dss-grid report runs/475                            # Plotly HTML + markdown + study report
+dss-grid charts runs/475                            # slide-ready PNGs for presentations
 
-# independently validate the power flow with pandapower
-dss-grid crosscheck ./models/TuyHaStation3T/475/Master.dss
-
-# let an agent plan the whole study from a one-line goal (deterministic; no API key)
-dss-grid agent "compare hosting capacity of feeders 475 and 477" \
-  --root ./models/TuyHaStation3T
-
-# ...or drive it with an LLM
+# --- agent ---
+# deterministic plan (no API key):
+dss-grid agent "compare hosting capacity of feeders 475 and 477" --root ./models/TuyHaStation3T
+# ...or drive it with an LLM:
 dss-grid agent "which feeder can host the most PV?" --root ./models --provider anthropic
 ```
+
+### Reproducible runs
+
+The repo is [uv](https://docs.astral.sh/uv/)-managed with a committed `uv.lock`. To run
+against the exact locked dependency set:
+
+```bash
+uv sync --extra dev --extra report      # materialize the locked environment
+uv run dss-grid <subcommand> ...        # run inside it
+uv run python -m pytest -q              # full test suite (~3 min; runs real OpenDSS solves)
+```
+
+> **Note:** if a global `PYTHONPATH` is set in your shell it can shadow packaged
+> dependencies (e.g. `pydantic_core`). Clear it for the command —
+> `PYTHONPATH= uv run python -m pytest -q` — if you hit an import error at collection.
 
 ## Repo layout
 

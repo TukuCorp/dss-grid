@@ -112,7 +112,7 @@ class TEAConfig(BaseModel):
     wire_termination_usd: float = 75_000.0
     substation_bay_usd: float = 500_000.0
     sweep_distances_km: list[float] = Field(
-        default_factory=lambda: [1, 2, 5, 10, 15, 20, 30, 40, 50]
+        default_factory=lambda: [1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0]
     )
     sensitivity_fraction: float = 0.20
     scenario: str = "all"

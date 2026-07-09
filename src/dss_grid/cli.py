@@ -70,7 +70,7 @@ def tea(
     results = [
         extract_metrics(response, name) for response, name in zip(responses, names, strict=True)
     ]
-    cashflows = []
+    cashflows: list[dict] = []
     for result in results:
         cashflows.extend(
             {"scenario": result.scenario, **row}

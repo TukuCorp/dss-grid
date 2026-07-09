@@ -93,5 +93,7 @@ module = [
     "pandas.*",
     "anthropic",
     "openai",
+    "httpx",  # optional [tea] dependency; not always installed for the type-check gate
+    "yaml",  # PyYAML ships no type stubs and types-PyYAML is not a pinned dev dep
 ]
 ignore_missing_imports = true
