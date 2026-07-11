@@ -8,6 +8,8 @@ import pytest
 
 from dss_grid.discover import FeederRef, find_feeders
 
+pytestmark = pytest.mark.slow
+
 REF_ROOT = (
     Path(__file__).resolve().parents[1]
     / "ref"

@@ -31,12 +31,14 @@ class REoptClient:
         api_key: str | None = None,
         transport: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         poll_seconds: float = 2.0,
+        max_wait_seconds: float = 600.0,
     ) -> None:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.api_key = api_key or os.getenv("NREL_API_KEY")
         self.transport = transport
         self.poll_seconds = poll_seconds
+        self.max_wait_seconds = max_wait_seconds
         self.cache_hits = 0
 
     def solve(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -69,6 +71,7 @@ class REoptClient:
             posted = client.post(API_URL, params={"api_key": self.api_key}, json=payload)
             posted.raise_for_status()
             run_uuid = posted.json()["run_uuid"]
+            start = time.monotonic()
             while True:
                 result = client.get(
                     f"{API_URL}{run_uuid}/results/", params={"api_key": self.api_key}
@@ -82,4 +85,8 @@ class REoptClient:
                             f"REopt run {run_uuid} ended with status {status}: {body}"
                         )
                     return body
+                if time.monotonic() - start > self.max_wait_seconds:
+                    raise TimeoutError(
+                        f"REopt run {run_uuid} exceeded {self.max_wait_seconds}s"
+                    )
                 time.sleep(self.poll_seconds)

@@ -64,6 +64,11 @@ outputs/
 .probe.py
 .xc.py
 
+# Orchestrated-run droppings (one-off agent command scripts, deck backups)
+*.pptx.bak
+.oc_cmd.sh
+*_cmd.txt
+
 # Secrets / env
 .env
 .env.*

@@ -8,6 +8,8 @@ import pytest
 
 from dss_grid.crosscheck import CrossCheckResult, _strip_nodes, _vsource_bus
 
+pytestmark = pytest.mark.slow
+
 REF_ROOT = (
     Path(__file__).resolve().parents[1]
     / "ref"

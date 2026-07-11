@@ -34,3 +34,25 @@ jobs:
         # The partner ref/ tree is git-ignored, so its regression tests skip in
         # CI; the bundled mini-feeder + unit tests provide engine coverage.
         run: pytest -q
+
+  test-locked:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync locked environment
+        run: uv sync --frozen --extra dev --extra report
+
+      - name: Lint (ruff)
+        run: uv run ruff check src tests
+
+      - name: Type-check (mypy)
+        run: uv run mypy
+
+      - name: Test (pytest)
+        run: uv run python -m pytest -q

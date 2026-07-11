@@ -13,6 +13,8 @@ import pytest
 
 from dss_grid.reporter import write_chart_pngs
 
+pytestmark = pytest.mark.slow
+
 
 def _make_run(tmp_path: Path) -> Path:
     (tmp_path / "Summary_data.csv").write_text(

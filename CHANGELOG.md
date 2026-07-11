@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-07-11
+
+### Added
+- **PV (kW) column** in `hosting_capacity.csv`: `HCSample` now carries the actual installed PV
+  size (summed `PVSystem.Pmpp`) alongside the existing PV-penetration-percent column
+- **Second example feeder** (`examples/feeder-4160/`, 4.16/0.48 kV, 60 Hz) and
+  `examples/study-4160.yaml`, proving the unified study driver generalizes beyond the UDICO
+  22 kV / 50 Hz feeder, including a non-default `voltage_bases_kv`
+- **REopt live-poll timeout**: `REoptClient` accepts `max_wait_seconds` (default 600s) and
+  raises `TimeoutError` instead of polling forever against a stuck run
+- **`slow` pytest marker** and a fast test tier (`pytest -m "not slow"`, ~14s) for the three
+  OpenDSS-heavy modules (`test_phase6_crosscheck.py`, `test_phase8_charts.py`,
+  `test_phase2_discover.py`)
+- **`test-locked` CI job**: runs ruff/mypy/pytest against the committed `uv.lock` via
+  `uv sync --frozen`, so the reproducibility story is actually exercised in CI (existing pip
+  matrix job is unchanged)
+
+### Fixed
+- **`dss-grid study study.yaml` now honors its own config**: `StudyConfig.voltage`,
+  `.loading`, and `.scenarios` were previously validated but silently ignored by `run_study`;
+  they are now threaded into `analyze_snapshot` and `sweep`
+- **HCA results now flow into TEA**: the unified study previously ran the TEA sub-study without
+  `from_run`, so it always used hard-coded 1,000 kW defaults instead of the HCA/private-wire
+  results computed earlier in the same run
+- **Percent-as-kW bug**: `read_run_inputs` fed the *PV penetration percentage* into REopt's
+  `PV.max_kw` (a kilowatt field); it now prefers the new `PV (kW)` column, with a fallback for
+  run directories produced by older versions
+- **`HCSample.pct_losses` renamed to `losses_kw`**: the field always held kilowatts, never a
+  percentage
+- **`run_private_wire_study` voltage bases**: now threads `voltage_bases_kv` (from
+  `PrivateWireConfig`) instead of hard-coding `[22.0, 0.4]`
+- **`run_study` hosting-capacity metric**: now records the ICA-SG/ICA-OF operating-envelope
+  pair (`hc_sg_pct`, `hc_of_pct`) in `run_meta.json` instead of computing and discarding the
+  legacy single-number `hosting_capacity()`
+- **mypy `python_version`** bumped to `3.12` so mypy can parse dependency stubs (numpy) that
+  use newer syntax; runtime 3.11 compatibility remains enforced by the CI pytest matrix
+- **Repo hygiene**: removed orchestrated-run droppings (`.oc_cmd.sh`, `phase3-5_cmd.txt`,
+  `present/dss-grid-hosting-capacity.pptx.bak`) and ignored their patterns going forward
+
 ## [1.0.0] - 2026-07-09
 
 ### Added
@@ -42,5 +81,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.1.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tah-allotrope/dss-grid/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/tah-allotrope/dss-grid/releases/tag/v0.1.0
