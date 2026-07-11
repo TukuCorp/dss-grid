@@ -115,6 +115,7 @@ def run_private_wire_study(
     substation_xr_ratio: float = 9.0,
     size_bess: bool = False,
     output_dir: Path = Path("runs/private-wire"),
+    voltage_bases_kv: list[float] | None = None,
 ) -> dict[str, Any]:
     """Run a private-wire study with grid-impact checks.
 
@@ -126,6 +127,8 @@ def run_private_wire_study(
 
     if scenario not in {"near", "far"}:
         raise ValueError("--scenario must be near or far")
+    if voltage_bases_kv is None:
+        voltage_bases_kv = [22.0, 0.4]
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -158,13 +161,13 @@ def run_private_wire_study(
             "substation_sc_mva": substation_sc_mva,
             "substation_xr_ratio": substation_xr_ratio,
             "far_source_parameters_assumed": scenario == "far",
+            "voltage_bases_kv": voltage_bases_kv,
         },
     )
 
     dss = _load_dss()
     _command(dss, "Clear")
     _command(dss, f'Redirect "{master_file}"')
-    voltage_bases_kv = [22.0, 0.4]
     bases_str = ", ".join(str(v) for v in voltage_bases_kv)
     _command(dss, f"Set Voltagebases=[{bases_str}]")
     _command(dss, "Calcvoltagebases")
@@ -218,7 +221,7 @@ def run_study(cfg: Any) -> Path:
 
     Returns the path to the combined study report.
     """
-    from dss_grid.hosting_capacity import hosting_capacity, sweep
+    from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
     from dss_grid.reporter import (
         write_hca_csv,
         write_run_meta,
@@ -229,14 +232,35 @@ def run_study(cfg: Any) -> Path:
 
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
 
-    write_run_meta(cfg.output_dir, cfg.master_file, extra={"command": "study"})
-
-    analysis = analyze_snapshot(cfg.master_file)
+    analysis = analyze_snapshot(
+        cfg.master_file,
+        upper_pu=cfg.voltage.upper_pu,
+        lower_pu=cfg.voltage.lower_pu,
+        transformer_max_pu=cfg.loading.transformer_max_pu,
+        line_max_pu=cfg.loading.line_max_pu,
+    )
     write_snapshot_csvs(cfg.output_dir, analysis)
 
-    samples = sweep(cfg.master_file, cfg.hca_penetrations_pct)
+    scenarios = [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
+    samples = sweep(
+        cfg.master_file,
+        cfg.hca_penetrations_pct,
+        upper_pu=cfg.voltage.upper_pu,
+        lower_pu=cfg.voltage.lower_pu,
+        transformer_max_pu=cfg.loading.transformer_max_pu,
+        line_max_pu=cfg.loading.line_max_pu,
+        scenarios=scenarios,
+        voltage_step_pct=cfg.voltage.voltage_step_pct,
+    )
     write_hca_csv(cfg.output_dir, samples)
-    hosting_capacity(samples)
+    hc_sg = hosting_capacity_sg(samples)
+    hc_of = hosting_capacity_of(samples)
+
+    write_run_meta(
+        cfg.output_dir,
+        cfg.master_file,
+        extra={"command": "study", "hc_sg_pct": hc_sg, "hc_of_pct": hc_of},
+    )
 
     if cfg.private_wire is not None:
         pw = cfg.private_wire
@@ -252,6 +276,7 @@ def run_study(cfg: Any) -> Path:
             substation_sc_mva=pw.substation_sc_mva,
             substation_xr_ratio=pw.substation_xr_ratio,
             output_dir=cfg.output_dir / "private-wire",
+            voltage_bases_kv=pw.voltage_bases_kv,
         )
 
     if cfg.tea is not None:
@@ -259,6 +284,7 @@ def run_study(cfg: Any) -> Path:
         run_tea_study(
             cfg.master_file,
             scenario=tea_cfg.scenario,
+            from_run=cfg.output_dir,
             output_dir=cfg.output_dir / "tea",
         )
 

@@ -254,25 +254,27 @@ def validate_recompute(reopt_npv: float, recomputed_npv: float) -> float:
     return gap
 
 
-def read_run_inputs(run_dir: Path | None) -> dict[str, float]:
-    if run_dir is None:
-        return {}
+def _harvest_run_dir(run_dir: Path) -> dict[str, float]:
+    """Extract TEA input values from one run directory's meta/CSV outputs."""
     import pandas as pd
 
     values: dict[str, float] = {}
-    meta_path = Path(run_dir) / "run_meta.json"
+    meta_path = run_dir / "run_meta.json"
     if meta_path.exists():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         for key in ("distance_km", "remote_pv_kw", "remote_bess_kw", "remote_bess_kwh"):
             if key in meta:
                 values[key] = float(meta[key])
-    hca_path = Path(run_dir) / "hosting_capacity.csv"
+    hca_path = run_dir / "hosting_capacity.csv"
     if hca_path.exists():
         frame = pd.read_csv(hca_path)
         feasible = frame[frame.get("Total violations", 1) == 0]
         if not feasible.empty:
-            values["hca_cap_kw"] = float(feasible["PV penetration (%)"].max())
-    pw_path = Path(run_dir) / "private_wire.csv"
+            if "PV (kW)" in feasible.columns:
+                values["hca_cap_kw"] = float(feasible["PV (kW)"].max())
+            else:
+                values["hca_cap_kw"] = float(feasible["PV penetration (%)"].max())
+    pw_path = run_dir / "private_wire.csv"
     if pw_path.exists():
         row = pd.read_csv(pw_path).iloc[-1]
         values.update(
@@ -280,6 +282,17 @@ def read_run_inputs(run_dir: Path | None) -> dict[str, float]:
             remote_bess_kw=float(row.get("Remote BESS (kW)", 0)),
             remote_bess_kwh=float(row.get("Remote BESS (kWh)", 0)),
         )
+    return values
+
+
+def read_run_inputs(run_dir: Path | None) -> dict[str, float]:
+    if run_dir is None:
+        return {}
+    run_dir = Path(run_dir)
+    values = _harvest_run_dir(run_dir)
+    pw_subdir = run_dir / "private-wire"
+    if (pw_subdir / "run_meta.json").exists() or (pw_subdir / "private_wire.csv").exists():
+        values.update(_harvest_run_dir(pw_subdir))
     return values
 
 

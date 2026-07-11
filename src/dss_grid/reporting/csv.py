@@ -153,6 +153,7 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
     rows = [
         {
             "PV penetration (%)": s.penetration_pct,
+            "PV (kW)": getattr(s, "pv_kw", 0.0),
             "Scenario": s.scenario,
             "Overvoltages": s.n_overvoltages,
             "Undervoltages": s.n_undervoltages,

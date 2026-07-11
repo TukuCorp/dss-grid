@@ -27,7 +27,8 @@ class HCSample:
     converged: bool
     n_protection_violations: int = 0
     n_flicker_violations: int = 0
-    pct_losses: float = 0.0
+    losses_kw: float = 0.0
+    pv_kw: float = 0.0
 
     @property
     def total_violations(self) -> int:
@@ -209,6 +210,10 @@ def sweep(
             min_v = bus_v[0][0] if bus_v else 0.0
             max_v = bus_v[-1][0] if bus_v else 0.0
             losses_kw = dss.Circuit.Losses()[0] / 1000.0
+            pv_kw = 0.0
+            for name in _existing_pv_names(dss):
+                dss.PVsystems.Name(name)
+                pv_kw += dss.PVsystems.Pmpp()
 
             der_on_v: dict[str, float] = {name: v for v, name in bus_v}
 
@@ -242,7 +247,8 @@ def sweep(
                     converged=converged,
                     n_protection_violations=n_prot_violations,
                     n_flicker_violations=n_flicker,
-                    pct_losses=losses_kw,
+                    losses_kw=losses_kw,
+                    pv_kw=pv_kw,
                 )
             )
     return samples
@@ -665,7 +671,7 @@ def load_sweep(
                     min_pu_voltage=min_v,
                     max_pu_voltage=max_v,
                     converged=converged,
-                    pct_losses=losses_kw,
+                    losses_kw=losses_kw,
                 )
             )
     return samples

@@ -79,7 +79,11 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 
 [tool.mypy]
-python_version = "3.11"
+# Target the newest supported interpreter so mypy can parse dependency type
+# stubs that use newer syntax (e.g. numpy's PEP 695 `type` aliases). Actual
+# 3.11 runtime compatibility is enforced by the CI pytest matrix, not this
+# setting.
+python_version = "3.12"
 files = ["src"]
 ignore_missing_imports = false
 
