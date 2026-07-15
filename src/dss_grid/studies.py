@@ -221,6 +221,8 @@ def run_study(cfg: Any) -> Path:
 
     Returns the path to the combined study report.
     """
+    from dataclasses import asdict
+
     from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
     from dss_grid.reporter import (
         write_hca_csv,
@@ -228,6 +230,7 @@ def run_study(cfg: Any) -> Path:
         write_snapshot_csvs,
         write_study_report,
     )
+    from dss_grid.results import dump_result_json, write_manifest
     from dss_grid.solver import analyze_snapshot
 
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
@@ -261,6 +264,14 @@ def run_study(cfg: Any) -> Path:
         cfg.master_file,
         extra={"command": "study", "hc_sg_pct": hc_sg, "hc_of_pct": hc_of},
     )
+    write_manifest(
+        cfg.output_dir,
+        command="study",
+        master_file=cfg.master_file,
+        config=cfg.model_dump(mode="json"),
+    )
+    dump_result_json(cfg.output_dir, "hosting_capacity", [asdict(s) for s in samples])
+    dump_result_json(cfg.output_dir, "snapshot", {"hc_sg_pct": hc_sg, "hc_of_pct": hc_of})
 
     if cfg.private_wire is not None:
         pw = cfg.private_wire

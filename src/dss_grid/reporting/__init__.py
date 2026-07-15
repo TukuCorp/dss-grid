@@ -26,14 +26,17 @@ from dss_grid.reporting.figures import write_chart_pngs, write_html_report
 from dss_grid.reporting.meta import write_run_meta
 from dss_grid.reporting.narrative import write_markdown_report
 from dss_grid.reporting.study import CRITERIA_CITATIONS, write_study_report
+from dss_grid.results import dump_result_json, write_manifest
 
 __all__ = [
     "CRITERIA_CITATIONS",
+    "dump_result_json",
     "write_chart_pngs",
     "write_controls_comparison_csv",
     "write_hca_csv",
     "write_html_report",
     "write_locational_hca_csv",
+    "write_manifest",
     "write_markdown_report",
     "write_run_meta",
     "write_sensitivity_csv",

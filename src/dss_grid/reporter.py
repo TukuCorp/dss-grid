@@ -49,6 +49,7 @@ from dss_grid.reporting.study import (
     _study_executive_summary,
     write_study_report,
 )
+from dss_grid.results import dump_result_json, write_manifest
 
 # Public API + the private symbols external tests/callers import from this path.
 # Listing the private re-exports here keeps them part of the compatibility surface.
@@ -77,11 +78,13 @@ __all__ = [
     "_narrative",
     "_read_run_csvs",
     "_study_executive_summary",
+    "dump_result_json",
     "write_chart_pngs",
     "write_controls_comparison_csv",
     "write_hca_csv",
     "write_html_report",
     "write_locational_hca_csv",
+    "write_manifest",
     "write_markdown_report",
     "write_run_meta",
     "write_sensitivity_csv",
