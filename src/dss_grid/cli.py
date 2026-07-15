@@ -536,6 +536,35 @@ def charts(
 
 
 @app.command()
+def validate(
+    master_file: Path,
+    partner_dir: Path,
+    output_dir: Path = typer.Option(Path("runs/validate"), "--output-dir"),
+) -> None:
+    """Measure replication agreement against a partner snapshot directory."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.validation import validate as run_validate
+
+    console = Console()
+    result = run_validate(master_file, partner_dir, output_dir)
+    table = Table(title="Validation metrics")
+    table.add_column("Metric")
+    table.add_column("Value")
+    table.add_column("Tolerance")
+    for key, value in result["metrics"].items():
+        if key == "n_buses":
+            continue
+        table.add_row(key, f"{value:.6g}", f"{result['tolerances'][key]:.6g}")
+    console.print(table)
+    status = "[green]PASS[/green]" if result["passed"] else "[red]FAIL[/red]"
+    console.print(f"Overall: {status}  (wrote {output_dir}/validation.json)")
+    if not result["passed"]:
+        raise typer.Exit(code=1)
+
+
+@app.command()
 def agent(
     goal: str,
     root: Path | None = typer.Option(None, help="Model root dir (required for provider 'none')"),

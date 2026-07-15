@@ -1,0 +1,49 @@
+{
+  "metrics": {
+    "voltage_rmse_pu": 0.0,
+    "voltage_max_abs_err_pu": 0.0,
+    "violation_jaccard": 1.0,
+    "xfmr_loading_max_abs_err_pu": 0.0,
+    "line_loading_max_abs_err_pu": 0.0,
+    "summary_loss_rel_err": 0.0
+  },
+  "n_buses": 36,
+  "partner_files": [
+    {
+      "name": "de-energized_nodes.csv",
+      "sha256": "10a52ff2a643396f58fccf69334e553b8de756b005b84d701c2ddc154f90bfff"
+    },
+    {
+      "name": "peak_line_overloads.csv",
+      "sha256": "e0a3e81762f1a18261164cf0a0721dbdf430d6223ca1b565f77ca610865d2926"
+    },
+    {
+      "name": "peak_over_voltages.csv",
+      "sha256": "c481ef73b33a3e0036a0d71277d17c5459aea0ba8c7825dca1e2d3c7a8206d68"
+    },
+    {
+      "name": "peak_transformer_overloads.csv",
+      "sha256": "7a537c1a826e56d500f60f8c56b4c71cd6e794617499021cd26e9ece1193bba8"
+    },
+    {
+      "name": "peak_under_voltages.csv",
+      "sha256": "4541906048ece2c118f0b5a1052998108ef82b7b1a8f968687fc033ea4fe5b22"
+    },
+    {
+      "name": "peak_voltages.csv",
+      "sha256": "c8419b32c27c8062d902728a584121e3bda224166c82ce2f76126a74e14cb5a9"
+    },
+    {
+      "name": "Summary_data.csv",
+      "sha256": "170510a22c660f9df5a1fd0bbf0ea7ebbbc5a43d53b228f43eddd1eaeab56588"
+    }
+  ],
+  "tolerances": {
+    "voltage_rmse_pu": 0.001,
+    "voltage_max_abs_err_pu": 0.005,
+    "violation_jaccard": 1.0,
+    "xfmr_loading_max_abs_err_pu": 0.005,
+    "line_loading_max_abs_err_pu": 0.005,
+    "summary_loss_rel_err": 0.01
+  }
+}

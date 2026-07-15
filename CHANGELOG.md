@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-07-16
+
+### Added
+- **Typed result + provenance layer** (`dss_grid.results`): every `dss-grid study` run now
+  writes `manifest.json` (schema version, `dss-grid` version, git commit, SHA-256 hashes of every
+  input `.dss` file, resolved config) and typed `*.json` result envelopes
+  (`hosting_capacity.json`, `snapshot.json`) beside the existing CSVs — machine-truth alongside
+  the human-readable outputs, with zero changes to any existing CSV or JSON
+- **`dss-grid validate`** (`dss_grid.validation`): measures replication agreement against a
+  partner snapshot directory — per-bus voltage RMSE/max-abs-error, violation-set Jaccard
+  agreement, transformer/line loading error, and summary-loss relative error — writing
+  `validation.json` + `VALIDATION.md` and exiting non-zero on tolerance failure
+- **Committed UDICO validation fingerprint** (`tests/fixtures/validation/udico_fingerprint.json`):
+  a license-safe snapshot (agreement metrics + partner-file SHA-256 hashes, never partner data)
+  that CI regression-guards whenever the proprietary `ref/` tree is present locally; measured
+  agreement against feeder 475 is machine-epsilon (voltage RMSE/max-abs-error and loading errors
+  all round to `0.0` at 6 decimal places, violation-set Jaccard `1.0`)
+- **README "Validation" section** documenting `dss-grid validate` and the fingerprint mechanism
+
 ## [1.1.0] - 2026-07-11
 
 ### Added
@@ -81,6 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.4.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.1.0...v1.4.0
 [1.1.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tah-allotrope/dss-grid/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/tah-allotrope/dss-grid/releases/tag/v0.1.0

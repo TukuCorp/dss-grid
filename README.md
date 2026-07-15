@@ -64,7 +64,7 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 pip install -e ".[dev,report]"
 ```
 
-The CLI exposes 14 subcommands (`dss-grid --help`):
+The CLI exposes 16 subcommands (`dss-grid --help`):
 
 ```bash
 # --- discovery & power flow ---
@@ -88,6 +88,10 @@ dss-grid tea ./models/.../Master.dss --scenario all --output-dir runs/tea   # RE
 dss-grid report runs/475                            # Plotly HTML + markdown + study report
 dss-grid charts runs/475                            # slide-ready PNGs for presentations
 
+# --- validation ---
+dss-grid validate ./models/.../Master.dss ./ref/.../analysis --output-dir runs/validate
+                                                     # measured agreement vs a partner snapshot dir
+
 # --- agent ---
 # deterministic plan (no API key):
 dss-grid agent "compare hosting capacity of feeders 475 and 477" --root ./models/TuyHaStation3T
@@ -109,6 +113,31 @@ uv run python -m pytest -q              # full test suite (~3 min; runs real Ope
 > **Note:** if a global `PYTHONPATH` is set in your shell it can shadow packaged
 > dependencies (e.g. `pydantic_core`). Clear it for the command —
 > `PYTHONPATH= uv run python -m pytest -q` — if you hit an import error at collection.
+
+## Validation
+
+`dss-grid validate <master_file> <partner_dir>` turns the replication claim into a measured,
+reported number instead of a pass/fail assertion buried in a dev-only test. It solves
+`master_file`, writes the same snapshot CSVs `dss-grid solve` writes, and diffs them against a
+partner-produced snapshot directory (any directory containing `peak_voltages.csv`,
+`peak_under_voltages.csv`, `peak_over_voltages.csv`, `peak_transformer_overloads.csv`,
+`peak_line_overloads.csv`, and `Summary_data.csv` in the same format `dss-grid solve` produces):
+
+```bash
+dss-grid validate ./models/.../Master.dss ./ref/.../analysis --output-dir runs/validate
+```
+
+It writes `runs/validate/validation.json` (per-bus voltage RMSE and max-abs-error, a
+violation-set Jaccard agreement score, transformer/line loading error, and summary-loss relative
+error, each checked against a documented tolerance) plus a human-readable `VALIDATION.md`, and
+exits non-zero when any tolerance is exceeded.
+
+Because the partner's UDICO CSVs (`ref/`) are proprietary and git-ignored, CI cannot compare
+against them directly. Instead, `tests/fixtures/validation/udico_fingerprint.json` commits a
+**license-safe fingerprint** — the computed agreement *metrics* plus SHA-256 hashes of the
+partner files, never the partner's data itself — and `tests/test_validation.py` regression-guards
+that agreement against feeder 475 whenever `ref/` is present locally, so a future refactor that
+silently drifts the replication is caught immediately.
 
 ## Repo layout
 
