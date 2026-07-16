@@ -250,13 +250,16 @@ def solve_timeseries(
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
     dss: Any | None = None,
+    load_shape: list[float] | None = None,
+    pv_shape: list[float] | None = None,
 ) -> list[TimeseriesResult]:
     """Run a deterministic 24-step QSTS and return per-step criteria.
 
-    When no real load/PV profiles are present, the function falls back to
-    synthetic 24-step illustrative shapes (clearly labeled in outputs). The
-    feeder is rebuilt, PV is synthesized proportionally to load kVA at the
-    requested ``penetration_pct``, and OpenDSS ``Mode=Daily`` is stepped.
+    When ``load_shape``/``pv_shape`` are not supplied, falls back to synthetic
+    24-step illustrative shapes (clearly labeled in outputs). When supplied,
+    each must have length ``n_steps``. The feeder is rebuilt, PV is
+    synthesized proportionally to load kVA at the requested
+    ``penetration_pct``, and OpenDSS ``Mode=Daily`` is stepped.
     """
     from dss_grid import checks
     from dss_grid.hosting_capacity import (
@@ -269,8 +272,17 @@ def solve_timeseries(
         dss = _load_dss()
     master_file = Path(master_file)
 
-    load_shape = _synthetic_load_shape(n_steps)
-    pv_shape = _synthetic_pv_shape(n_steps)
+    if load_shape is not None:
+        if len(load_shape) != n_steps:
+            raise ValueError(f"load_shape must have length {n_steps}, got {len(load_shape)}")
+    else:
+        load_shape = _synthetic_load_shape(n_steps)
+
+    if pv_shape is not None:
+        if len(pv_shape) != n_steps:
+            raise ValueError(f"pv_shape must have length {n_steps}, got {len(pv_shape)}")
+    else:
+        pv_shape = _synthetic_pv_shape(n_steps)
 
     _command(dss, "Clear")
     _command(dss, f'Redirect "{master_file}"')
@@ -391,6 +403,16 @@ def _synthetic_pv_shape(n_steps: int) -> list[float]:
     if n_steps == 24:
         return base
     return [base[int(i * 24 / n_steps) % 24] for i in range(n_steps)]
+
+
+def synthetic_load_shape(n_steps: int) -> list[float]:
+    """Public wrapper for the deterministic diurnal load multiplier shape."""
+    return _synthetic_load_shape(n_steps)
+
+
+def synthetic_pv_shape(n_steps: int) -> list[float]:
+    """Public wrapper for the deterministic diurnal PV irradiance shape."""
+    return _synthetic_pv_shape(n_steps)
 
 
 def _define_loadshape(dss: Any, name: str, values: list[float]) -> None:

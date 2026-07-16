@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-07-16
+
+### Added
+- **Real solar/load profile ingestion** (`dss_grid.profiles`): `dss-grid tea` now accepts
+  `--load-profile PATH` (a CSV with a `kw` column) and `--pv-profile PATH` (a JSON list of
+  per-unit AC values, matching the PVWatts cache format), either a 24-value day shape or a
+  longer series (e.g. 8760 hourly values) that is resampled to a representative day
+  (`resample_8760_to_24`) — so the techno-economic analysis can run on a real measured load
+  and/or a real solar resource shape instead of the synthetic flat-load / PV-bell defaults
+- **Offline-cached PVWatts v8 solar profile** (`pvwatts_pv_profile`): reads a cached 8760
+  per-unit AC profile, or fetches and caches one when an API key is supplied; raises
+  `ProfileCacheMissing` otherwise (no network calls in tests or default runs)
+- **Documented industrial load archetype** (`industrial_load_shape_24`) and an
+  energy-conserving daily shaping helper (`shape_daily_load`) for building a realistic
+  24-h load day from a single mean-load figure
+- **`solve_timeseries` now accepts custom `load_shape`/`pv_shape`** (validated against
+  `n_steps`), and `solver.synthetic_load_shape`/`synthetic_pv_shape` are now public, so QSTS
+  can also be driven by the same real profiles used in TEA
+- Committed hermetic fixtures `tests/fixtures/profiles/{pv_8760_sample.json,load_8760_sample.csv}`
+  for offline profile tests
+
+### Notes
+- Default behavior (no `--load-profile`/`--pv-profile` supplied) is byte-for-byte unchanged;
+  the mini-feeder golden regression passes unmodified
+
 ## [1.4.0] - 2026-07-16
 
 ### Added
@@ -100,6 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.5.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.1.0...v1.4.0
 [1.1.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tah-allotrope/dss-grid/compare/v0.1.0...v1.0.0

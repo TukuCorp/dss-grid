@@ -20,6 +20,12 @@ def tea(
     from_run: Path | None = typer.Option(None, "--from-run"),
     output_dir: Path = typer.Option(Path("runs/tea"), "--output-dir"),
     sweep_distance: bool = typer.Option(False, "--sweep-distance"),
+    load_profile: Path | None = typer.Option(
+        None, "--load-profile", help="CSV with a 'kw' column (24 or 8760 rows)"
+    ),
+    pv_profile: Path | None = typer.Option(
+        None, "--pv-profile", help="JSON list of per-unit AC values (24 or 8760 entries)"
+    ),
 ) -> None:
     """Run fixture-replayed REopt techno-economic scenarios."""
     from rich.console import Console
@@ -28,7 +34,15 @@ def tea(
 
     if scenario not in {"baseline", "rooftop", "private-wire", "far", "all"}:
         raise typer.BadParameter("expected baseline, rooftop, private-wire, far, or all")
-    run_tea_study(master_file, scenario, from_run, output_dir, sweep_distance)
+    run_tea_study(
+        master_file,
+        scenario,
+        from_run,
+        output_dir,
+        sweep_distance,
+        load_profile_csv=load_profile,
+        pv_profile_csv=pv_profile,
+    )
     Console().print(f"[green]Wrote TEA outputs to {output_dir}[/green]")
 
 

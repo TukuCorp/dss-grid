@@ -19,11 +19,23 @@ def run_tea_study(
     from_run: Path | None = None,
     output_dir: Path = Path("runs/tea"),
     sweep_distance: bool = False,
+    load_profile_csv: Path | None = None,
+    pv_profile_csv: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Run fixture-replayed REopt techno-economic scenarios.
 
+    ``load_profile_csv`` (a CSV with a ``kw`` column) and ``pv_profile_csv``
+    (a JSON file containing a list of per-unit AC values, matching the
+    PVWatts cache format) let the economics run on a real measured load
+    and/or a real solar resource shape instead of the synthetic flat-load /
+    PV-bell defaults. Either or both may be a 24-value day shape or a longer
+    series (e.g. 8760 hourly values), which is resampled to a representative
+    24-h day. When neither is supplied, behavior is unchanged.
+
     Returns a list of per-scenario metric rows.
     """
+    import json as _json
+
     from dss_grid.config import load_tea_config
     from dss_grid.reopt_client import REoptClient
     from dss_grid.reporter import write_run_meta
@@ -44,12 +56,29 @@ def run_tea_study(
         raise ValueError("expected baseline, rooftop, private-wire, far, or all")
     cfg = load_tea_config({"scenario": scenario})
     inputs = read_run_inputs(from_run)
-    profiles = build_8760_profiles(
-        [max(inputs.get("load_kw", 1000.0), 0.0)] * 24,
-        [0.0] * 6
-        + [0.08, 0.25, 0.5, 0.72, 0.88, 0.98, 1.0, 0.95, 0.78, 0.5, 0.2, 0.05]
-        + [0.0] * 6,
-    )
+
+    if load_profile_csv is not None:
+        from dss_grid.profiles import load_profile_csv as _read_load_profile_csv
+        from dss_grid.profiles import resample_8760_to_24
+
+        raw_load = _read_load_profile_csv(load_profile_csv)
+        load_24 = raw_load if len(raw_load) == 24 else resample_8760_to_24(raw_load)
+    else:
+        load_24 = [max(inputs.get("load_kw", 1000.0), 0.0)] * 24
+
+    if pv_profile_csv is not None:
+        from dss_grid.profiles import resample_8760_to_24
+
+        raw_pv = _json.loads(Path(pv_profile_csv).read_text(encoding="utf-8"))
+        pv_24 = raw_pv if len(raw_pv) == 24 else resample_8760_to_24(raw_pv)
+    else:
+        pv_24 = (
+            [0.0] * 6
+            + [0.08, 0.25, 0.5, 0.72, 0.88, 0.98, 1.0, 0.95, 0.78, 0.5, 0.2, 0.05]
+            + [0.0] * 6
+        )
+
+    profiles = build_8760_profiles(load_24, pv_24)
     payloads = []
     names = []
     if scenario in {"baseline", "all"}:
@@ -96,6 +125,8 @@ def run_tea_study(
             "cache_hits": client.cache_hits,
             "fx_vnd_per_usd": cfg.fx_vnd_per_usd,
             "source_run": str(from_run) if from_run else None,
+            "load_profile": str(load_profile_csv) if load_profile_csv else None,
+            "pv_profile": str(pv_profile_csv) if pv_profile_csv else None,
         },
     )
     return [result.__dict__ for result in results]

@@ -83,6 +83,8 @@ dss-grid timeseries  ./models/.../Master.dss --n-steps 24   # 24-step QSTS with 
 # --- private wire (DPPA) & techno-economics ---
 dss-grid private-wire ./models/.../Master.dss --poc <bus> --distance-km 10 --remote-pv-kw 5000
 dss-grid tea ./models/.../Master.dss --scenario all --output-dir runs/tea   # REopt TEA (fixture replay)
+dss-grid tea ./models/.../Master.dss --load-profile load.csv --pv-profile pvwatts.json
+                                                     # TEA on a real measured load + solar shape
 
 # --- reporting ---
 dss-grid report runs/475                            # Plotly HTML + markdown + study report
