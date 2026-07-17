@@ -1,0 +1,212 @@
+"""Turns per-run provenance (``manifest.json``, ``run_meta.json``, and the
+typed result envelopes) into an actionable index: list every recorded run,
+or diff two runs to explain *why* their results differ (different inputs?
+different config? different dss-grid version? or the same everything with
+a different answer — the regression signal).
+
+Pure JSON/CSV reading — no OpenDSS import, so this module stays importable
+without the engine installed.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+@dataclass
+class RunRecord:
+    path: Path
+    command: str | None
+    created_utc: str | None
+    git_commit: str | None
+    dss_grid_version: str | None
+    input_hashes: dict[str, str] = field(default_factory=dict)
+    hc_sg_pct: float | None = None
+    hc_of_pct: float | None = None
+    validation_passed: bool | None = None
+    stochastic_p50_pct: float | None = None
+
+
+@dataclass
+class RunDiff:
+    input_changes: list[str]
+    config_changes: list[str]
+    version_change: str | None
+    commit_change: str | None
+    result_deltas: dict[str, tuple[float | None, float | None]]
+
+    @property
+    def same_inputs_different_results(self) -> bool:
+        """True when inputs/config/version are all identical but a result differs.
+
+        This is the regression signal: nothing that should have changed the
+        answer changed, yet the answer changed anyway.
+        """
+        if self.input_changes or self.config_changes or self.version_change is not None:
+            return False
+        return any(a != b for a, b in self.result_deltas.values())
+
+
+def _hc_from_result_samples(samples: list[dict[str, Any]]) -> tuple[float | None, float | None]:
+    """Recompute ICA-SG/ICA-OF HC from ``hosting_capacity.json``'s sample list.
+
+    Mirrors :func:`dss_grid.hosting_capacity.hosting_capacity_sg`/``_of``
+    without importing that (OpenDSS-touching) module.
+    """
+    if not samples:
+        return None, None
+
+    def total_violations(s: dict[str, Any]) -> int:
+        return (
+            int(s.get("n_overvoltages", 0))
+            + int(s.get("n_undervoltages", 0))
+            + int(s.get("n_xfmr_overloads", 0))
+            + int(s.get("n_line_overloads", 0))
+            + int(s.get("n_protection_violations", 0))
+            + int(s.get("n_flicker_violations", 0))
+        )
+
+    clean_sg = [
+        s["penetration_pct"] for s in samples if s.get("converged") and total_violations(s) == 0
+    ]
+    clean_of = [
+        s["penetration_pct"]
+        for s in samples
+        if s.get("converged") and total_violations(s) == 0 and not s.get("reverse_flow")
+    ]
+    hc_sg = max(clean_sg) if clean_sg else 0.0
+    hc_of = max(clean_of) if clean_of else 0.0
+    return hc_sg, hc_of
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    return dict(json.loads(path.read_text(encoding="utf-8")))
+
+
+def _load_manifest(run_dir: Path) -> dict[str, Any]:
+    path = Path(run_dir) / "manifest.json"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} does not exist")
+    return _load_json(path)
+
+
+def _scan_one(run_dir: Path) -> RunRecord:
+    run_dir = Path(run_dir)
+    manifest_path = run_dir / "manifest.json"
+    if not manifest_path.exists():
+        return RunRecord(
+            path=run_dir,
+            command=None,
+            created_utc=None,
+            git_commit=None,
+            dss_grid_version=None,
+        )
+    manifest = _load_json(manifest_path)
+    input_hashes = {
+        Path(f["path"]).name: f["sha256"] for f in manifest.get("input_files", [])
+    }
+
+    hc_sg_pct: float | None = None
+    hc_of_pct: float | None = None
+    run_meta_path = run_dir / "run_meta.json"
+    if run_meta_path.exists():
+        run_meta = _load_json(run_meta_path)
+        hc_sg_pct = run_meta.get("hc_sg_pct")
+        hc_of_pct = run_meta.get("hc_of_pct")
+    if hc_sg_pct is None:
+        hc_json_path = run_dir / "hosting_capacity.json"
+        if hc_json_path.exists():
+            envelope = _load_json(hc_json_path)
+            hc_sg_pct, hc_of_pct = _hc_from_result_samples(envelope.get("result", []))
+
+    validation_passed: bool | None = None
+    validation_path = run_dir / "validation.json"
+    if validation_path.exists():
+        validation_passed = _load_json(validation_path).get("passed")
+
+    stochastic_p50_pct: float | None = None
+    stochastic_path = run_dir / "stochastic.json"
+    if stochastic_path.exists():
+        stochastic_p50_pct = _load_json(stochastic_path).get("result", {}).get("p50_pct")
+
+    return RunRecord(
+        path=run_dir,
+        command=manifest.get("command"),
+        created_utc=manifest.get("created_utc"),
+        git_commit=manifest.get("git_commit"),
+        dss_grid_version=manifest.get("dss_grid_version"),
+        input_hashes=input_hashes,
+        hc_sg_pct=hc_sg_pct,
+        hc_of_pct=hc_of_pct,
+        validation_passed=validation_passed,
+        stochastic_p50_pct=stochastic_p50_pct,
+    )
+
+
+def scan_runs(runs_root: Path) -> list[RunRecord]:
+    """Return one :class:`RunRecord` per immediate subdirectory of ``runs_root``.
+
+    Directories without a ``manifest.json`` are still listed, with
+    ``command=None`` and every other field at its default (``None``/empty).
+    """
+    runs_root = Path(runs_root)
+    if not runs_root.exists():
+        return []
+    return [_scan_one(p) for p in sorted(runs_root.iterdir()) if p.is_dir()]
+
+
+def _diff_config(a: dict[str, Any], b: dict[str, Any], prefix: str = "") -> list[str]:
+    """Dot-path keys whose values differ between two (possibly nested) dicts."""
+    changes: list[str] = []
+    for key in sorted(set(a) | set(b)):
+        path = f"{prefix}.{key}" if prefix else str(key)
+        va, vb = a.get(key), b.get(key)
+        if isinstance(va, dict) and isinstance(vb, dict):
+            changes.extend(_diff_config(va, vb, path))
+        elif va != vb:
+            changes.append(path)
+    return changes
+
+
+def diff_runs(a: Path, b: Path) -> RunDiff:
+    """Explain why two run directories' results differ.
+
+    Raises ``FileNotFoundError`` if either directory lacks ``manifest.json``.
+    """
+    a, b = Path(a), Path(b)
+    manifest_a = _load_manifest(a)
+    manifest_b = _load_manifest(b)
+
+    hashes_a = {Path(f["path"]).name: f["sha256"] for f in manifest_a.get("input_files", [])}
+    hashes_b = {Path(f["path"]).name: f["sha256"] for f in manifest_b.get("input_files", [])}
+    input_changes = sorted(
+        name
+        for name in set(hashes_a) | set(hashes_b)
+        if hashes_a.get(name) != hashes_b.get(name)
+    )
+
+    config_changes = _diff_config(manifest_a.get("config") or {}, manifest_b.get("config") or {})
+
+    ver_a, ver_b = manifest_a.get("dss_grid_version"), manifest_b.get("dss_grid_version")
+    version_change = f"{ver_a} -> {ver_b}" if ver_a != ver_b else None
+
+    commit_a, commit_b = manifest_a.get("git_commit"), manifest_b.get("git_commit")
+    commit_change = f"{commit_a} -> {commit_b}" if commit_a != commit_b else None
+
+    record_a, record_b = _scan_one(a), _scan_one(b)
+    result_deltas: dict[str, tuple[float | None, float | None]] = {
+        "hc_sg_pct": (record_a.hc_sg_pct, record_b.hc_sg_pct),
+        "hc_of_pct": (record_a.hc_of_pct, record_b.hc_of_pct),
+        "stochastic_p50_pct": (record_a.stochastic_p50_pct, record_b.stochastic_p50_pct),
+    }
+
+    return RunDiff(
+        input_changes=input_changes,
+        config_changes=config_changes,
+        version_change=version_change,
+        commit_change=commit_change,
+        result_deltas=result_deltas,
+    )

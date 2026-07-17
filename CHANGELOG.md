@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-07-18
+
+### Added
+- **Run registry** (`src/dss_grid/runs_registry.py`): `scan_runs(runs_root)` tabulates every run
+  directory from its `manifest.json` into a `RunRecord` (command, timestamp, dss-grid version,
+  git commit, input file hashes, HC-SG/HC-OF, validation pass/fail, stochastic P50) — directories
+  without a manifest degrade to a name-only record instead of erroring. `diff_runs(a, b)`
+  compares two run directories' manifests and reports input-file changes, config-key changes,
+  version/commit changes, and result deltas, exposing a `same_inputs_different_results` property
+  — the regression signal for "nothing that should have changed the answer changed, yet it did".
+- **`dss-grid runs list [ROOT]`** and **`dss-grid runs diff DIR_A DIR_B`**: the CLI surface over
+  the registry; `runs diff` exits with code `2` (distinct from the generic error code `1`) when
+  `same_inputs_different_results` is true.
+- **Study report integration**: `dss-grid report` / `dss-grid study` now append three additional
+  sections to `STUDY_REPORT.md`, each only when its source artifact exists in the run directory —
+  "Replication validation" from `validation.json`, "Protection impact" (top-5 buses by fault-
+  current delta) from `protection.csv`, and "Hosting-capacity uncertainty" (P10/P50/P90, plus a
+  `stochastic_hc.png` percentile-band figure when the `[report]` extra is installed) from
+  `stochastic.json`. No existing report section's text or order changed.
+
 ## [1.7.0] - 2026-07-17
 
 ### Added
@@ -192,6 +212,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.8.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.4.0...v1.5.0

@@ -63,7 +63,7 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 pip install -e ".[dev,report]"
 ```
 
-The CLI exposes 18 subcommands (`dss-grid --help`):
+The CLI exposes 18 top-level subcommands plus 1 command group (`runs`) (`dss-grid --help`):
 
 ```bash
 # --- discovery & power flow ---
@@ -104,6 +104,10 @@ dss-grid stochastic ./models/.../Master.dss --sweep 0,25,50,100 --n-trials 50 --
 dss-grid agent "compare hosting capacity of feeders 475 and 477" --root ./models/TuyHaStation3T
 # ...or drive it with an LLM:
 dss-grid agent "which feeder can host the most PV?" --root ./models --provider anthropic
+
+# --- run registry ---
+dss-grid runs list runs                             # tabulate every run under runs/ from its manifest.json
+dss-grid runs diff runs/study-a runs/study-b         # explain why two runs' results differ; exit 2 on regression
 ```
 
 ### Reproducible runs
@@ -181,6 +185,30 @@ step beyond a single-siting HC number — and writes `stochastic_hca.csv` (one r
 (`--cache-dir`, default `runs/.solve-cache`) keyed on the model's input hashes, the swept level,
 the chosen bus subset, and the voltage/thermal bounds, so repeated (model, level, subset) draws
 across trials or runs are never re-solved.
+
+## Run registry
+
+Every run directory produced since v1.4.0 carries a `manifest.json` (input file hashes,
+resolved config, dss-grid version, git commit). `dss-grid runs` turns that provenance into an
+actionable index instead of a pile of directories:
+
+```bash
+dss-grid runs list runs                              # tabulate every run under runs/
+dss-grid runs diff runs/study-a runs/study-b          # explain what changed between two runs
+```
+
+`runs list` reads each subdirectory's `manifest.json` (degrading to a name-only row when one is
+absent — e.g. pre-v1.4.0 runs) and shows the command, dss-grid version, headline HC numbers,
+validation pass/fail, and stochastic P50, sorted by creation time. `runs diff` compares two run
+directories' manifests and reports which input files changed, which config keys changed, and
+whether the dss-grid version or git commit differed — then flags the case that matters most:
+**identical inputs, config, and version, yet a different result**, exiting with code `2` so it
+can gate a CI step or a script.
+
+The study report (`dss-grid report` / `dss-grid study`) also folds in whichever of
+`validation.json`, `protection.csv`, and `stochastic.json` exist beside the run's other outputs,
+as additional sections — so replication agreement, protection impact, and hosting-capacity
+uncertainty appear in the client-facing `STUDY_REPORT.md` whenever those commands were run first.
 
 ## Repo layout
 

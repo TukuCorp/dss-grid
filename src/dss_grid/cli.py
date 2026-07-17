@@ -720,5 +720,75 @@ def agent(
     console.print(f"[green]Agent report written to {report_path}[/green]")
 
 
+runs_app = typer.Typer(help="Inspect recorded runs via their manifest.json provenance.")
+app.add_typer(runs_app, name="runs")
+
+
+@runs_app.command("list")
+def runs_list(root: Path = typer.Argument(Path("runs"))) -> None:
+    """Tabulate every run directory under ROOT from its manifest.json."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.runs_registry import scan_runs
+
+    console = Console()
+    records = scan_runs(root)
+    records.sort(key=lambda r: r.created_utc or "", reverse=True)
+
+    table = Table(title=f"Runs under {root}")
+    table.add_column("Run dir")
+    table.add_column("Command")
+    table.add_column("Created (UTC)")
+    table.add_column("Version")
+    table.add_column("HC-SG %", justify="right")
+    table.add_column("HC-OF %", justify="right")
+    table.add_column("Validation")
+    table.add_column("Stochastic P50 %", justify="right")
+    for r in records:
+        table.add_row(
+            r.path.name,
+            r.command or "-",
+            r.created_utc or "-",
+            r.dss_grid_version or "-",
+            f"{r.hc_sg_pct:g}" if r.hc_sg_pct is not None else "-",
+            f"{r.hc_of_pct:g}" if r.hc_of_pct is not None else "-",
+            "-"
+            if r.validation_passed is None
+            else ("PASS" if r.validation_passed else "FAIL"),
+            f"{r.stochastic_p50_pct:g}" if r.stochastic_p50_pct is not None else "-",
+        )
+    console.print(table)
+
+
+@runs_app.command("diff")
+def runs_diff(dir_a: Path, dir_b: Path) -> None:
+    """Explain why two run directories' results differ (or flag a regression).
+
+    Exits with code 2 (distinct from the generic error code 1) when the two
+    runs had identical inputs, config, and dss-grid version, yet produced a
+    different result — the signal that something silently changed behavior.
+    """
+    from rich.console import Console
+
+    from dss_grid.runs_registry import diff_runs
+
+    console = Console()
+    diff = diff_runs(dir_a, dir_b)
+    console.print(f"[bold]Diff: {dir_a} vs {dir_b}[/bold]")
+    console.print(f"Input changes: {diff.input_changes or 'none'}")
+    console.print(f"Config changes: {diff.config_changes or 'none'}")
+    console.print(f"Version change: {diff.version_change or 'none'}")
+    console.print(f"Commit change: {diff.commit_change or 'none'}")
+    for key, (va, vb) in diff.result_deltas.items():
+        console.print(f"{key}: {va} -> {vb}")
+    if diff.same_inputs_different_results:
+        console.print(
+            "[red]WARNING: identical inputs/config/version produced different "
+            "results — investigate before trusting either run.[/red]"
+        )
+        raise typer.Exit(code=2)
+
+
 if __name__ == "__main__":
     app()

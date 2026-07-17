@@ -356,9 +356,118 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
             ]
         )
         md += "\n".join(lines)
+
+    validation_path = run_dir / "validation.json"
+    if validation_path.exists():
+        md += _render_validation_section(validation_path)
+
+    protection_path = run_dir / "protection.csv"
+    if protection_path.exists():
+        md += _render_protection_section(protection_path)
+
+    stochastic_path = run_dir / "stochastic.json"
+    if stochastic_path.exists():
+        md += _render_stochastic_section(stochastic_path, run_dir)
+
     out = run_dir / "STUDY_REPORT.md"
     out.write_text(md, encoding="utf-8")
     return out
+
+
+def _render_validation_section(validation_path: Path) -> str:
+    """Markdown for a ``validation.json`` (measured replication agreement)."""
+    import json
+
+    payload = json.loads(validation_path.read_text(encoding="utf-8"))
+    metrics = payload.get("metrics", {})
+    tolerances = payload.get("tolerances", {})
+    passed = payload.get("passed", False)
+
+    lines = [
+        "\n## Replication validation\n",
+        f"Overall: **{'PASS' if passed else 'FAIL'}**\n",
+        "| Metric | Value | Tolerance |",
+        "|---|---:|---:|",
+    ]
+    for key, value in metrics.items():
+        if key == "n_buses":
+            continue
+        tol = tolerances.get(key)
+        tol_str = f"{tol:.6g}" if isinstance(tol, int | float) else "—"
+        val_str = f"{value:.6g}" if isinstance(value, int | float) else str(value)
+        lines.append(f"| {key} | {val_str} | {tol_str} |")
+    return "\n".join(lines) + "\n"
+
+
+def _render_protection_section(protection_path: Path) -> str:
+    """Markdown for a ``protection.csv`` (fault-current/protection impact by bus)."""
+    import pandas as pd
+
+    prot = pd.read_csv(protection_path)
+    n_rows = len(prot)
+    n_flagged = 0
+    if n_rows and "Flagged" in prot.columns:
+        n_flagged = int(prot["Flagged"].astype(str).str.lower().eq("true").sum())
+
+    lines = [
+        "\n## Protection impact\n",
+        f"{n_rows} bus(es) assessed; {n_flagged} flagged.\n",
+    ]
+    if n_rows and "Delta (kA)" in prot.columns:
+        top5 = prot.reindex(
+            prot["Delta (kA)"].abs().sort_values(ascending=False).index
+        ).head(5)
+        lines.append(
+            "| Bus | Baseline Isc (kA) | Max-penetration Isc (kA) | Delta (kA) "
+            "| Rating (kA) | Flagged |"
+        )
+        lines.append("|---|---:|---:|---:|---:|---|")
+        for _, row in top5.iterrows():
+            rating = row.get("Rating (kA)", "")
+            rating_str = f"{rating:.3f}" if isinstance(rating, int | float) else str(rating)
+            lines.append(
+                f"| {row['Bus']} | {row['Baseline Isc (kA)']:.3f} | "
+                f"{row['Max-penetration Isc (kA)']:.3f} | {row['Delta (kA)']:+.3f} | "
+                f"{rating_str} | {row['Flagged']} |"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def _render_stochastic_section(stochastic_path: Path, run_dir: Path) -> str:
+    """Markdown for a ``stochastic.json`` (Monte-Carlo HC uncertainty).
+
+    Also renders the ``_fig_stochastic_hc`` percentile-band figure to
+    ``stochastic_hc.png`` beside the report and links it, when the
+    ``[report]`` extra (plotly + kaleido) is importable; otherwise the
+    section is text-only.
+    """
+    import json
+
+    payload = json.loads(stochastic_path.read_text(encoding="utf-8"))
+    result = payload.get("result", {})
+    p10, p50, p90 = result.get("p10_pct"), result.get("p50_pct"), result.get("p90_pct")
+    n_trials = result.get("n_trials")
+
+    lines = [
+        "\n## Hosting-capacity uncertainty\n",
+        (
+            f"Over {n_trials} Monte-Carlo PV-siting trials, hosting capacity is "
+            f"P10={p10:g}% / P50={p50:g}% / P90={p90:g}%."
+        ),
+    ]
+    try:
+        import pandas as pd
+
+        from dss_grid.reporting.figures import _fig_stochastic_hc
+
+        trial_df = pd.DataFrame({"HC (%)": result.get("trial_hc_pct", [])})
+        fig = _fig_stochastic_hc(trial_df)
+        png_path = run_dir / "stochastic_hc.png"
+        fig.write_image(str(png_path), width=1200, height=675, scale=2)
+        lines.append(f"\n![Stochastic hosting-capacity distribution]({png_path.name})")
+    except ImportError:
+        pass
+    return "\n".join(lines) + "\n"
 
 
 def _count_col(rows: list[dict[str, Any]], col: str, scenario: str) -> int:

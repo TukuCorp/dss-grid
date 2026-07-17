@@ -4,7 +4,7 @@
 
 ## Current state
 
-**v1.7.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
+**v1.8.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
 2026-07-15 "next frontier" credibility arc (provenance manifest, measured validation, real
 solar/load profiles) are complete through v1.5.0. Now executing
 `plans/2026-07-17-protection-stochastic-backlog-execution-plan.md`:
@@ -17,8 +17,12 @@ solar/load profiles) are complete through v1.5.0. Now executing
 - **PHASE-02 (v1.7.0, done):** `dss-grid stochastic` reports Monte-Carlo PV-siting HC uncertainty
   (P10/P50/P90) over `stochastic_hosting_capacity`; a content-addressed `SolveCache` memoizes
   repeated (model, level, bus-subset, bounds) solves across trials/runs.
-- **PHASE-03..06 (v1.8.0–v1.11.0):** Run registry/report integration, agent+MCP parity, smart
-  inverters + losses criterion, distribution polish — planned, not yet executed.
+- **PHASE-03 (v1.8.0, done):** `dss-grid runs list`/`runs diff` turn every run's `manifest.json`
+  into an actionable index (`runs_registry.py`), including a "same inputs, different results"
+  regression signal (`runs diff` exits code 2). The study report now folds in
+  `validation.json`/`protection.csv`/`stochastic.json` as conditional sections whenever present.
+- **PHASE-04..06 (v1.9.0–v1.11.0):** Agent+MCP parity, smart inverters + losses criterion,
+  distribution polish — planned, not yet executed.
 
 ## Task 3 — TEA via REopt fixture replay
 
