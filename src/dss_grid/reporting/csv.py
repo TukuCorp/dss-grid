@@ -197,6 +197,23 @@ def write_protection_csv(result_dir: Path, rows: list[dict[str, Any]]) -> Path:
     return path
 
 
+def write_stochastic_csv(run_dir: Path, result: Any) -> Path:
+    """Write one row per Monte-Carlo trial to ``stochastic_hca.csv``.
+
+    ``result`` is a :class:`dss_grid.hosting_capacity.StochasticHCResult` (or
+    anything with a ``trial_hc_pct: list[float]`` attribute). Columns:
+    ``Trial`` (0-indexed), ``HC (%)``.
+    """
+    import pandas as pd
+
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    rows = [{"Trial": i, "HC (%)": hc} for i, hc in enumerate(result.trial_hc_pct)]
+    path = run_dir / "stochastic_hca.csv"
+    pd.DataFrame(rows, columns=["Trial", "HC (%)"]).to_csv(path, index=False)
+    return path
+
+
 def write_locational_hca_csv(result_dir: Path, results: list, feeder_label: str = "") -> Path:
     """Write a per-bus locational HC table to ``locational_hca.csv``."""
     import pandas as pd

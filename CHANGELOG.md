@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-07-17
+
+### Added
+- **Stochastic hosting capacity** (`dss_grid.hosting_capacity.stochastic_hosting_capacity`,
+  `StochasticHCResult`): Monte-Carlo PV-siting HC distribution — for each of `n_trials` trials, a
+  uniform-random subset of load buses is drawn and synthesized PV totaling each swept
+  penetration level is split evenly across it; a trial's HC is the largest violation-free level
+  on the ladder. Reports P10/P50/P90 (`statistics.quantiles(n=10, method="inclusive")`, indices
+  0/4/8) instead of a single deterministic-siting number. Seeded with `random.Random(seed)`
+  (never the global RNG) for byte-identical repeated runs.
+- **`dss-grid stochastic <master_file>`**: runs the above and writes `stochastic_hca.csv` (one
+  row per trial), `stochastic.json`, and `manifest.json`.
+- **Content-addressed solve cache** (`src/dss_grid/solve_cache.py`, `SolveCache`): a persistent
+  JSON-per-key disk cache keyed on model input hashes + solve parameters (sorted/order-independent
+  in both), used by `stochastic_hosting_capacity` to skip re-solving identical (model,
+  penetration, bus-subset, bounds) combinations across trials and runs.
+- **`_fig_stochastic_hc`** (`reporting/figures.py`): a percentile-band histogram figure builder
+  for the stochastic trial distribution.
+
 ## [1.6.0] - 2026-07-17
 
 ### Fixed
@@ -173,6 +192,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.7.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.1.0...v1.4.0

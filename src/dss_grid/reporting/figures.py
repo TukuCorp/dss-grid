@@ -424,6 +424,41 @@ def _fig_tea_tornado(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _fig_stochastic_hc(df: pd.DataFrame) -> go.Figure:
+    """Histogram of per-trial stochastic HC with P10/P50/P90 reference lines.
+
+    Percentiles are recomputed from ``df["HC (%)"]`` via the same pinned
+    method as :func:`dss_grid.hosting_capacity._percentiles_10_50_90`
+    (``statistics.quantiles(n=10, method="inclusive")``, indices 0/4/8) so the
+    chart always agrees with the numbers in ``stochastic.json``.
+    """
+    import statistics
+
+    import plotly.graph_objects as go
+
+    values = df["HC (%)"].tolist()
+    if len(values) >= 2:
+        cuts = statistics.quantiles(values, n=10, method="inclusive")
+        p10, p50, p90 = cuts[0], cuts[4], cuts[8]
+    else:
+        p10 = p50 = p90 = values[0] if values else 0.0
+
+    fig = go.Figure(go.Histogram(x=values, nbinsx=20, marker_color="#2a6fdb", name="Trials"))
+    for label, value, color in (
+        ("P10", p10, "#d94e41"),
+        ("P50", p50, "#177e89"),
+        ("P90", p90, "#2ca02c"),
+    ):
+        fig.add_vline(x=value, line_dash="dash", line_color=color, annotation_text=label)
+    fig.update_layout(
+        title="Stochastic hosting capacity: trial distribution (P10/P50/P90)",
+        xaxis_title="Trial HC (% PV penetration)",
+        yaxis_title="trial count",
+        template="plotly_white",
+    )
+    return fig
+
+
 def _fig_tea_dispatch_day(df: pd.DataFrame) -> go.Figure:
     import plotly.graph_objects as go
 

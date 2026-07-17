@@ -19,6 +19,7 @@ from dss_grid.reporting.csv import (
     write_protection_csv,
     write_sensitivity_csv,
     write_snapshot_csvs,
+    write_stochastic_csv,
     write_timeseries_csv,
 )
 from dss_grid.reporting.figures import (
@@ -30,6 +31,7 @@ from dss_grid.reporting.figures import (
     _fig_hca_curve,
     _fig_private_wire,
     _fig_sensitivity,
+    _fig_stochastic_hc,
     _fig_tea_dispatch_day,
     _fig_tea_metrics,
     _fig_tea_tornado,
@@ -69,6 +71,7 @@ __all__ = [
     "_fig_hca_curve",
     "_fig_private_wire",
     "_fig_sensitivity",
+    "_fig_stochastic_hc",
     "_fig_tea_dispatch_day",
     "_fig_tea_metrics",
     "_fig_tea_tornado",
@@ -91,6 +94,7 @@ __all__ = [
     "write_run_meta",
     "write_sensitivity_csv",
     "write_snapshot_csvs",
+    "write_stochastic_csv",
     "write_study_report",
     "write_timeseries_csv",
 ]

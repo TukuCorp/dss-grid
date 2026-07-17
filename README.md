@@ -63,7 +63,7 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 pip install -e ".[dev,report]"
 ```
 
-The CLI exposes 17 subcommands (`dss-grid --help`):
+The CLI exposes 18 subcommands (`dss-grid --help`):
 
 ```bash
 # --- discovery & power flow ---
@@ -94,6 +94,10 @@ dss-grid validate ./models/.../Master.dss ./ref/.../analysis --output-dir runs/v
                                                      # measured agreement vs a partner snapshot dir
 dss-grid protection ./models/.../Master.dss --sweep 0,50,100 --output-dir runs/protection
                                                      # PV-aware fault-current / protection impact by bus
+
+# --- uncertainty ---
+dss-grid stochastic ./models/.../Master.dss --sweep 0,25,50,100 --n-trials 50 --seed 0
+                                                     # Monte-Carlo PV-siting HC distribution (P10/P50/P90)
 
 # --- agent ---
 # deterministic plan (no API key):
@@ -158,6 +162,25 @@ Interrupting ratings (bus/device name → kA) are read from an optional sidecar
 **informational only** — every bus is reported unflagged, matching `dss-grid hca`'s default
 behavior of leaving the protection criterion off (rather than flagging every energized bus, as an
 earlier version of this criterion did whenever ratings were unknown).
+
+## Uncertainty
+
+`dss-grid stochastic <master_file>` quantifies hosting-capacity uncertainty with Monte-Carlo PV
+siting instead of a single deterministic placement:
+
+```bash
+dss-grid stochastic ./models/.../Master.dss --sweep 0,25,50,100 --n-trials 50 --seed 0
+```
+
+For each of `--n-trials` trials it draws a random subset of load buses, places synthesized PV
+totaling each swept level split evenly across that subset, solves, and records the largest
+violation-free level. It reports the P10/P50/P90 of that per-trial distribution — a credibility
+step beyond a single-siting HC number — and writes `stochastic_hca.csv` (one row per trial) plus
+`stochastic.json`. Repeated runs with the same `--seed` are byte-identical
+(`random.Random(seed)`, never the global RNG). Solves are memoized in a content-addressed cache
+(`--cache-dir`, default `runs/.solve-cache`) keyed on the model's input hashes, the swept level,
+the chosen bus subset, and the voltage/thermal bounds, so repeated (model, level, subset) draws
+across trials or runs are never re-solved.
 
 ## Repo layout
 

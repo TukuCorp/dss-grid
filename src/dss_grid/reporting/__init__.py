@@ -21,6 +21,7 @@ from dss_grid.reporting.csv import (
     write_protection_csv,
     write_sensitivity_csv,
     write_snapshot_csvs,
+    write_stochastic_csv,
     write_timeseries_csv,
 )
 from dss_grid.reporting.figures import write_chart_pngs, write_html_report
@@ -43,6 +44,7 @@ __all__ = [
     "write_run_meta",
     "write_sensitivity_csv",
     "write_snapshot_csvs",
+    "write_stochastic_csv",
     "write_study_report",
     "write_timeseries_csv",
 ]

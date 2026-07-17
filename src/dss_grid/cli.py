@@ -584,6 +584,61 @@ def protection(
 
 
 @app.command()
+def stochastic(
+    master_file: Path,
+    sweep: str = typer.Option("0,25,50,100", help="Comma-separated PV penetration %s"),
+    n_trials: int = typer.Option(50, "--n-trials"),
+    seed: int = typer.Option(0, "--seed"),
+    cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
+    output_dir: Path = typer.Option(Path("runs/stochastic"), "--output-dir"),
+) -> None:
+    """Monte-Carlo PV-siting hosting-capacity distribution (P10/P50/P90)."""
+    from dataclasses import asdict
+
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.hosting_capacity import stochastic_hosting_capacity
+    from dss_grid.reporter import write_run_meta, write_stochastic_csv
+    from dss_grid.results import dump_result_json, write_manifest
+    from dss_grid.solve_cache import SolveCache
+
+    console = Console()
+    try:
+        penetrations = [float(x) for x in sweep.split(",") if x.strip()]
+    except ValueError as exc:
+        console.print(f"[red]Invalid --sweep value {sweep!r}: {exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    cache = SolveCache(cache_dir)
+    result = stochastic_hosting_capacity(
+        master_file,
+        penetrations,
+        n_trials=n_trials,
+        seed=seed,
+        cache=cache,
+    )
+    write_run_meta(output_dir, master_file, extra={"command": "stochastic", "seed": seed})
+    write_manifest(
+        output_dir,
+        command="stochastic",
+        master_file=master_file,
+        config={"sweep": penetrations, "n_trials": n_trials, "seed": seed},
+    )
+    csv_path = write_stochastic_csv(output_dir, result)
+    dump_result_json(output_dir, "stochastic", asdict(result))
+
+    table = Table(title=f"Stochastic hosting capacity: {master_file}")
+    table.add_column("Percentile")
+    table.add_column("HC (%)", justify="right")
+    table.add_row("P10", f"{result.p10_pct:g}")
+    table.add_row("P50", f"{result.p50_pct:g}")
+    table.add_row("P90", f"{result.p90_pct:g}")
+    console.print(table)
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def report(run_dir: Path, llm: bool = False) -> None:
     """Render Plotly HTML + markdown report for a completed run."""
     from rich.console import Console

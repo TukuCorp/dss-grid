@@ -42,6 +42,19 @@ class HCSample:
         )
 
 
+@dataclass
+class StochasticHCResult:
+    """Monte-Carlo PV-siting HC distribution (see :func:`stochastic_hosting_capacity`)."""
+
+    penetrations_pct: list[float]
+    n_trials: int
+    seed: int
+    p10_pct: float
+    p50_pct: float
+    p90_pct: float
+    trial_hc_pct: list[float]
+
+
 def _existing_pv_names(dss: Any) -> list[str]:
     names = dss.PVsystems.AllNames()
     # opendssdirect returns ['NONE'] when the circuit has no PVSystems.
@@ -686,6 +699,158 @@ def hosting_capacity_of(samples: list[HCSample]) -> float:
         if s.converged and s.total_violations == 0 and not s.reverse_flow
     ]
     return max(clean) if clean else 0.0
+
+
+def _percentiles_10_50_90(values: list[float]) -> tuple[float, float, float]:
+    """P10/P50/P90 of ``values`` via ``statistics.quantiles(n=10, method="inclusive")``.
+
+    Pinned to this one method (Specification §3 of the 2026-07-17 execution
+    plan) for cross-platform determinism. With fewer than 2 values, all three
+    percentiles equal the single value (or 0.0 if ``values`` is empty).
+    """
+    import statistics
+
+    if len(values) < 2:
+        v = values[0] if values else 0.0
+        return v, v, v
+    cuts = statistics.quantiles(values, n=10, method="inclusive")
+    return cuts[0], cuts[4], cuts[8]
+
+
+def _stochastic_trial_violation_free(
+    dss: Any,
+    master_file: Path,
+    subset: list[tuple[str, str, str, int, float]],
+    penetration_pct: float,
+    total_kva: float,
+    upper_pu: float,
+    lower_pu: float,
+    transformer_max_pu: float,
+    line_max_pu: float,
+) -> bool:
+    """Rebuild the circuit, site synthesized PV across ``subset``, solve, and
+    report whether the result is free of voltage and thermal violations.
+
+    PV is always synthesized fresh (any pre-existing PVSystem in the model is
+    left at its authored size, unscaled) — the Monte-Carlo siting model is
+    about *where* new PV lands, not about scaling existing DER. Protection
+    and flicker are not part of this criterion set.
+    """
+    from dss_grid import checks
+    from dss_grid.solver import _command
+
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{master_file}"')
+    target_kva = (penetration_pct / 100.0) * total_kva
+    per_bus_kva = target_kva / len(subset) if subset else 0.0
+    if per_bus_kva > 0:
+        for name, bus1, kv, phases, _ in subset:
+            place_pv_at_bus(dss, bus1, per_bus_kva, float(kv), phases, suffix=f"_{name}")
+    _command(dss, "Solve")
+    if not dss.Solution.Converged():
+        return False
+    under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+    xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+    line, _ = checks.check_line_overloads(dss, line_max_pu)
+    return not under and not over and not xfmr and not line
+
+
+def stochastic_hosting_capacity(
+    master_file: Path,
+    penetrations_pct: list[float],
+    *,
+    n_trials: int = 50,
+    seed: int = 0,
+    cache: Any | None = None,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+) -> StochasticHCResult:
+    """Monte-Carlo PV-siting hosting-capacity distribution (P10/P50/P90).
+
+    For each of ``n_trials`` trials: draw a subset size uniformly from
+    ``1..len(load_buses)``, draw a uniform-random subset of that size from
+    the feeder's load buses, and for every level on ``penetrations_pct``
+    place synthesized PV totaling ``level% * total load kVA`` split evenly
+    across the trial's bus subset, then solve and check voltage + thermal
+    (transformer/line) violations only. A trial's HC is the largest
+    violation-free level on the ladder (``0.0`` if none are violation-free).
+    Uses ``random.Random(seed)`` — never the global RNG or numpy's default —
+    so repeated calls with the same ``seed`` are byte-identical.
+
+    ``cache`` (a :class:`dss_grid.solve_cache.SolveCache`, optional) skips
+    re-solving an identical ``(model inputs, penetration level, bus subset,
+    bounds)`` combination seen in an earlier trial or run.
+    """
+    import random as _random
+
+    from dss_grid.solver import _command, _load_dss
+
+    master_file = Path(master_file)
+    ladder = sorted(penetrations_pct)
+    rng = _random.Random(seed)
+
+    dss = _load_dss()
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{master_file}"')
+    loads = _load_buses(dss)
+    total_kva = sum(kva for _, _, _, _, kva in loads)
+
+    input_hashes: list[str] = []
+    if cache is not None:
+        from dss_grid.results import collect_input_files, sha256_file
+
+        input_hashes = [sha256_file(f) for f in collect_input_files(master_file)]
+
+    trial_hc_pct: list[float] = []
+    for _ in range(n_trials):
+        k = rng.randint(1, len(loads)) if loads else 0
+        subset = rng.sample(loads, k) if k else []
+        subset_names = sorted(name for name, *_ in subset)
+
+        violation_free_levels: list[float] = []
+        for p in ladder:
+            params = {
+                "penetration_pct": p,
+                "subset": subset_names,
+                "upper_pu": upper_pu,
+                "lower_pu": lower_pu,
+                "transformer_max_pu": transformer_max_pu,
+                "line_max_pu": line_max_pu,
+            }
+            cache_key = cache.key(input_hashes, params) if cache is not None else None
+            cached = cache.get(cache_key) if cache is not None and cache_key else None
+            if cached is not None:
+                violation_free = bool(cached["violation_free"])
+            else:
+                violation_free = _stochastic_trial_violation_free(
+                    dss,
+                    master_file,
+                    subset,
+                    p,
+                    total_kva,
+                    upper_pu,
+                    lower_pu,
+                    transformer_max_pu,
+                    line_max_pu,
+                )
+                if cache is not None and cache_key:
+                    cache.put(cache_key, {"violation_free": violation_free})
+            if violation_free:
+                violation_free_levels.append(p)
+        trial_hc_pct.append(max(violation_free_levels) if violation_free_levels else 0.0)
+
+    p10, p50, p90 = _percentiles_10_50_90(trial_hc_pct)
+    return StochasticHCResult(
+        penetrations_pct=ladder,
+        n_trials=n_trials,
+        seed=seed,
+        p10_pct=p10,
+        p50_pct=p50,
+        p90_pct=p90,
+        trial_hc_pct=trial_hc_pct,
+    )
 
 
 def _synthesize_load(dss: Any, factor: float) -> None:

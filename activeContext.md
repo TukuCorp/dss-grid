@@ -4,18 +4,19 @@
 
 ## Current state
 
-**v1.6.0 in progress.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
+**v1.7.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
 2026-07-15 "next frontier" credibility arc (provenance manifest, measured validation, real
 solar/load profiles) are complete through v1.5.0. Now executing
 `plans/2026-07-17-protection-stochastic-backlog-execution-plan.md`:
 
-- **PHASE-01 (v1.6.0):** Protection is now a real, PV-aware, ratings-aware binding criterion
-  (`sweep()` runs an in-place fault study before PV irradiance is zeroed for the flicker check,
-  default OFF with no ratings supplied); `dss-grid protection` reports per-bus baseline vs
-  PV-scaled fault current; `.gitattributes` normalizes line endings for stable cross-platform
-  manifest hashes; root droppings removed.
-- **PHASE-02 (v1.7.0):** Stochastic hosting capacity (Monte-Carlo P10/P50/P90) + solve cache —
-  planned, not yet executed at time of this note (see the plan for status as work proceeds).
+- **PHASE-01 (v1.6.0, done):** Protection is now a real, PV-aware, ratings-aware binding
+  criterion (`sweep()` runs an in-place fault study before PV irradiance is zeroed for the
+  flicker check, default OFF with no ratings supplied); `dss-grid protection` reports per-bus
+  baseline vs PV-scaled fault current; `.gitattributes` normalizes line endings for stable
+  cross-platform manifest hashes; root droppings removed.
+- **PHASE-02 (v1.7.0, done):** `dss-grid stochastic` reports Monte-Carlo PV-siting HC uncertainty
+  (P10/P50/P90) over `stochastic_hosting_capacity`; a content-addressed `SolveCache` memoizes
+  repeated (model, level, bus-subset, bounds) solves across trials/runs.
 - **PHASE-03..06 (v1.8.0–v1.11.0):** Run registry/report integration, agent+MCP parity, smart
   inverters + losses criterion, distribution polish — planned, not yet executed.
 
