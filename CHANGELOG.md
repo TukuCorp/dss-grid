@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-07-18
+
+### Added
+- **Agent tool-registry parity**: `build_default_registry()` grows from 4 to **14** tools —
+  `locational_hc_map`, `controls_comparison`, `sensitivity_sweep`, `run_timeseries`,
+  `crosscheck_powerflow`, `private_wire_study`, `tea_study`, `validate_replication`,
+  `protection_report`, and `stochastic_hc` join the original four. `sweep_hosting_capacity`
+  now returns `hosting_capacity_sg_pct`/`hosting_capacity_of_pct` alongside the legacy
+  `hosting_capacity_pct` key (which still points at SG, unchanged for back-compat). The
+  scripted agent's comparison table gains `HC (SG)` / `HC (OF)` columns (replacing the single
+  `Hosting capacity` column) and ranks feeders by ICA-SG.
+- **`dss-grid mcp`**: a Model Context Protocol stdio server (`src/dss_grid/mcp_server.py`)
+  bridging the full 14-tool registry to any MCP client (Claude Code, Claude Desktop, or any
+  other MCP host), behind the new optional `[mcp]` extra (`mcp>=1.2`). Tool-call errors are
+  returned as `{"error": ...}` JSON text content rather than crashing the server.
+
+### Changed
+- **CI**: the `test-locked` job now syncs `--extra mcp` so the MCP server tests run there (the
+  pip-matrix `test` job is unaffected; MCP tests skip cleanly via `importorskip` without the
+  extra).
+
 ## [1.8.0] - 2026-07-18
 
 ### Added
@@ -212,6 +233,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.9.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.5.0...v1.6.0

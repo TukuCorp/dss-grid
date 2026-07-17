@@ -1,6 +1,6 @@
 [project]
 name = "dss-grid"
-version = "1.8.0"
+version = "1.9.0"
 description = "Agentic OpenDSS-based hosting-capacity & violations analyzer for distribution feeders (replicating UDICO 22 kV partner work with more open-source tooling)."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -45,6 +45,9 @@ report = [
     "plotly>=5.20",
     "kaleido>=0.2",                # static PNG export of Plotly figures (slide-ready charts)
     "jinja2>=3.1",
+]
+mcp = [
+    "mcp>=1.2",                    # Model Context Protocol stdio server for the tool registry
 ]
 dev = [
     "pytest>=8.0",
@@ -102,5 +105,6 @@ module = [
     "openai",
     "httpx",  # optional [tea] dependency; not always installed for the type-check gate
     "yaml",  # PyYAML ships no type stubs and types-PyYAML is not a pinned dev dep
+    "mcp.*",  # optional [mcp] dependency; not always installed for the type-check gate
 ]
 ignore_missing_imports = true

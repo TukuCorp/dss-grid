@@ -44,12 +44,14 @@ def test_tool_registry_register_call_schema() -> None:
 
 def test_default_registry_exposes_analyzer_tools() -> None:
     reg = build_default_registry()
-    assert set(reg.names()) == {
+    # The original four scripted-plan tools must still be present (back-compat);
+    # the full 14-tool parity set is asserted in test_agent_registry_parity.py.
+    assert {
         "discover_feeders",
         "solve_snapshot",
         "sweep_hosting_capacity",
         "write_report",
-    }
+    } <= set(reg.names())
     # Every tool must advertise a valid JSON-schema object.
     for s in reg.schemas():
         assert s["input_schema"]["type"] == "object"
@@ -97,7 +99,7 @@ def test_agent_scripted_end_to_end(tmp_path: Path) -> None:
     text = Path(report).read_text(encoding="utf-8")
     assert "agent report" in text.lower()
     assert "475" in text and "477" in text
-    assert "Hosting capacity" in text
+    assert "HC (SG)" in text and "HC (OF)" in text
     assert "Interpretation" in text
     # Per-feeder run artifacts were written too.
     assert (tmp_path / "TuyHaStation3T" / "475" / "REPORT.md").exists()
@@ -147,7 +149,11 @@ def test_agent_collects_tea_narration(tmp_path: Path) -> None:
                 "n_line_overloads": 0,
                 "min_pu_voltage": 0.95,
             },
-            {"hosting_capacity_pct": 50.0},
+            {
+                "hosting_capacity_pct": 50.0,
+                "hosting_capacity_sg_pct": 50.0,
+                "hosting_capacity_of_pct": 25.0,
+            },
             run_dir,
         )
     ]

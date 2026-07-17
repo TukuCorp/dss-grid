@@ -33,7 +33,14 @@ SYSTEM_PROMPT = (
     "hosting-capacity / violations study using the provided tools, then write a "
     "concise markdown report of what you found. Prefer discovering feeders first, "
     "then solving and sweeping each, then summarizing. Always finish with a short "
-    "natural-language interpretation."
+    "natural-language interpretation. Beyond the core discover/solve/sweep loop, "
+    "tools are also available for: locational (per-bus) hosting-capacity maps, "
+    "voltage-control (regulator/cap-bank) comparison, threshold sensitivity sweeps, "
+    "24-step QSTS time series, an independent pandapower power-flow cross-check, "
+    "private-wire (DPPA) grid-impact studies, fixture-replayed REopt techno-economic "
+    "scenarios, measured replication validation against partner data, PV-aware "
+    "protection/fault-current impact, and Monte-Carlo stochastic hosting-capacity "
+    "uncertainty (P10/P50/P90). Use them when the goal calls for that depth."
 )
 
 
@@ -103,14 +110,18 @@ def _tool_solve_snapshot(master_file: str, output_dir: str) -> dict:
 def _tool_sweep_hosting_capacity(
     master_file: str, output_dir: str, penetrations: list[float] | None = None
 ) -> dict:
-    from dss_grid.hosting_capacity import hosting_capacity, sweep
+    from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
     from dss_grid.reporter import write_hca_csv
 
     pens = penetrations or [0, 25, 50, 100, 150, 200]
     samples = sweep(Path(master_file), pens)
     write_hca_csv(Path(output_dir), samples)
+    hc_sg = hosting_capacity_sg(samples)
+    hc_of = hosting_capacity_of(samples)
     return {
-        "hosting_capacity_pct": hosting_capacity(samples),
+        "hosting_capacity_pct": hc_sg,  # legacy key, points at SG (kept for back-compat)
+        "hosting_capacity_sg_pct": hc_sg,
+        "hosting_capacity_of_pct": hc_of,
         "samples": [
             {
                 "penetration_pct": s.penetration_pct,
@@ -130,6 +141,150 @@ def _tool_write_report(run_dir: str, use_llm: bool = False) -> dict:
     html = write_html_report(Path(run_dir))
     md = write_markdown_report(Path(run_dir), use_llm=use_llm)
     return {"html": str(html), "markdown": str(md)}
+
+
+def _tool_locational_hc_map(master_file: str, output_dir: str, hi: float = 10000.0) -> dict:
+    from dss_grid.hosting_capacity import locational_hosting_capacity
+    from dss_grid.reporter import write_locational_hca_csv
+
+    results = locational_hosting_capacity(Path(master_file), hi=hi)
+    csv_path = write_locational_hca_csv(Path(output_dir), results)
+    hc_values = [r.hc_kva for r in results]
+    return {
+        "n_buses": len(results),
+        "min_hc_kva": min(hc_values) if hc_values else 0.0,
+        "max_hc_kva": max(hc_values) if hc_values else 0.0,
+        "csv": str(csv_path),
+    }
+
+
+def _tool_controls_comparison(master_file: str, penetrations: list[float] | None = None) -> dict:
+    from dss_grid.hosting_capacity import controls_comparison
+
+    return controls_comparison(Path(master_file), penetrations_pct=penetrations)
+
+
+def _tool_sensitivity_sweep(master_file: str, output_dir: str) -> dict:
+    from dss_grid.hosting_capacity import sensitivity_sweep
+    from dss_grid.reporter import write_sensitivity_csv
+
+    rows = sensitivity_sweep(Path(master_file))
+    write_sensitivity_csv(Path(output_dir), rows)
+    return {"n_variations": len(rows), "rows": rows}
+
+
+def _tool_run_timeseries(
+    master_file: str, output_dir: str, n_steps: int = 24, penetration_pct: float = 100.0
+) -> dict:
+    from dss_grid.reporter import write_timeseries_csv
+    from dss_grid.solver import solve_timeseries
+
+    results = solve_timeseries(
+        Path(master_file), n_steps=n_steps, penetration_pct=penetration_pct
+    )
+    write_timeseries_csv(Path(output_dir), results)
+    max_violation_steps = sum(
+        1
+        for r in results
+        if (r.n_overvoltages + r.n_undervoltages + r.n_xfmr_overloads + r.n_line_overloads) > 0
+    )
+    return {
+        "n_steps": len(results),
+        "max_violation_steps": max_violation_steps,
+        "min_pu_voltage": min((r.min_pu_voltage for r in results), default=0.0),
+        "max_pu_voltage": max((r.max_pu_voltage for r in results), default=0.0),
+    }
+
+
+def _tool_crosscheck_powerflow(master_file: str) -> dict:
+    from dss_grid.crosscheck import solve_pandapower
+
+    result = solve_pandapower(Path(master_file))
+    return {
+        "n_exceedances": len(result.exceedances()),
+        "buses_compared": len(result.comparison),
+    }
+
+
+def _tool_private_wire_study(
+    master_file: str,
+    poc: str,
+    distance_km: float = 10.0,
+    remote_pv_kw: float = 0.0,
+    remote_bess_kw: float = 0.0,
+    remote_bess_kwh: float = 0.0,
+    scenario: str = "near",
+    output_dir: str = "runs/agent/private-wire",
+) -> dict:
+    from dss_grid.studies import run_private_wire_study
+
+    return run_private_wire_study(
+        Path(master_file),
+        poc=poc,
+        distance_km=distance_km,
+        remote_pv_kw=remote_pv_kw,
+        remote_bess_kw=remote_bess_kw,
+        remote_bess_kwh=remote_bess_kwh,
+        scenario=scenario,
+        output_dir=Path(output_dir),
+    )
+
+
+def _tool_tea_study(
+    master_file: str,
+    scenario: str = "all",
+    from_run: str | None = None,
+    output_dir: str = "runs/agent/tea",
+) -> dict:
+    from dss_grid.studies import run_tea_study
+
+    rows = run_tea_study(
+        Path(master_file),
+        scenario=scenario,
+        from_run=Path(from_run) if from_run else None,
+        output_dir=Path(output_dir),
+    )
+    return {"scenarios": rows}
+
+
+def _tool_validate_replication(
+    master_file: str, partner_dir: str, output_dir: str = "runs/agent/validate"
+) -> dict:
+    from dss_grid.validation import validate
+
+    return validate(Path(master_file), Path(partner_dir), Path(output_dir))
+
+
+def _tool_protection_report(
+    master_file: str,
+    output_dir: str = "runs/agent/protection",
+    penetrations: list[float] | None = None,
+) -> dict:
+    from dss_grid.hosting_capacity import protection_report
+    from dss_grid.protection import parse_interrupting_ratings
+    from dss_grid.reporter import write_protection_csv
+
+    pens = penetrations or [0.0, 50.0, 100.0]
+    ratings = parse_interrupting_ratings(Path(master_file))
+    rows = protection_report(Path(master_file), pens, interrupting_ratings=ratings or None)
+    csv_path = write_protection_csv(Path(output_dir), rows)
+    n_flagged = sum(1 for r in rows if r["Flagged"])
+    return {"n_buses": len(rows), "n_flagged": n_flagged, "csv": str(csv_path)}
+
+
+def _tool_stochastic_hc(
+    master_file: str,
+    penetrations: list[float] | None = None,
+    n_trials: int = 20,
+    seed: int = 0,
+) -> dict:
+    from dataclasses import asdict
+
+    from dss_grid.hosting_capacity import stochastic_hosting_capacity
+
+    pens = penetrations or [0.0, 25.0, 50.0, 100.0]
+    result = stochastic_hosting_capacity(Path(master_file), pens, n_trials=n_trials, seed=seed)
+    return asdict(result)
 
 
 def build_default_registry() -> ToolRegistry:
@@ -195,6 +350,178 @@ def build_default_registry() -> ToolRegistry:
             _tool_write_report,
         )
     )
+    reg.register(
+        Tool(
+            "locational_hc_map",
+            "Compute per-bus locational hosting capacity across every candidate bus "
+            "on a feeder; slow (parallel solves per bus), use for LLM-driven runs only.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "output_dir": {"type": "string"},
+                    "hi": {"type": "number"},
+                },
+                "required": ["master_file", "output_dir"],
+            },
+            _tool_locational_hc_map,
+        )
+    )
+    reg.register(
+        Tool(
+            "controls_comparison",
+            "Compare hosting capacity with voltage controls (regulators/cap banks) "
+            "active vs disabled.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "penetrations": {"type": "array", "items": {"type": "number"}},
+                },
+                "required": ["master_file"],
+            },
+            _tool_controls_comparison,
+        )
+    )
+    reg.register(
+        Tool(
+            "sensitivity_sweep",
+            "Run a coarse hosting-capacity sensitivity sweep over threshold/assumption "
+            "variations (voltage bounds, flicker step, thermal limits).",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "output_dir": {"type": "string"},
+                },
+                "required": ["master_file", "output_dir"],
+            },
+            _tool_sensitivity_sweep,
+        )
+    )
+    reg.register(
+        Tool(
+            "run_timeseries",
+            "Run a 24-step (or custom) quasi-static time-series (QSTS) at a given PV "
+            "penetration and summarize voltage/violation extremes.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "output_dir": {"type": "string"},
+                    "n_steps": {"type": "integer"},
+                    "penetration_pct": {"type": "number"},
+                },
+                "required": ["master_file", "output_dir"],
+            },
+            _tool_run_timeseries,
+        )
+    )
+    reg.register(
+        Tool(
+            "crosscheck_powerflow",
+            "Independently validate an OpenDSS snapshot solve against a pandapower "
+            "Newton-Raphson power flow; returns bus-voltage agreement.",
+            {
+                "type": "object",
+                "properties": {"master_file": {"type": "string"}},
+                "required": ["master_file"],
+            },
+            _tool_crosscheck_powerflow,
+        )
+    )
+    reg.register(
+        Tool(
+            "private_wire_study",
+            "Run a private-wire (DPPA) grid-impact study: a new 22 kV line from a "
+            "point of connection to remote PV (+ optional BESS).",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "poc": {"type": "string"},
+                    "distance_km": {"type": "number"},
+                    "remote_pv_kw": {"type": "number"},
+                    "remote_bess_kw": {"type": "number"},
+                    "remote_bess_kwh": {"type": "number"},
+                    "scenario": {"type": "string"},
+                    "output_dir": {"type": "string"},
+                },
+                "required": ["master_file", "poc"],
+            },
+            _tool_private_wire_study,
+        )
+    )
+    reg.register(
+        Tool(
+            "tea_study",
+            "Run fixture-replayed REopt techno-economic scenarios (EVN baseline, "
+            "rooftop PV+BESS, private-wire near/far) for a feeder.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "scenario": {"type": "string"},
+                    "from_run": {"type": "string"},
+                    "output_dir": {"type": "string"},
+                },
+                "required": ["master_file"],
+            },
+            _tool_tea_study,
+        )
+    )
+    reg.register(
+        Tool(
+            "validate_replication",
+            "Measure replication agreement (voltage RMSE, violation-set Jaccard, "
+            "loading/loss error) against a partner snapshot directory.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "partner_dir": {"type": "string"},
+                    "output_dir": {"type": "string"},
+                },
+                "required": ["master_file", "partner_dir"],
+            },
+            _tool_validate_replication,
+        )
+    )
+    reg.register(
+        Tool(
+            "protection_report",
+            "Report per-bus fault-current impact of PV penetration (baseline vs "
+            "PV-scaled Isc, delta, rating, flagged) using an in-place fault study.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "output_dir": {"type": "string"},
+                    "penetrations": {"type": "array", "items": {"type": "number"}},
+                },
+                "required": ["master_file"],
+            },
+            _tool_protection_report,
+        )
+    )
+    reg.register(
+        Tool(
+            "stochastic_hc",
+            "Quantify hosting-capacity uncertainty via Monte-Carlo PV siting; "
+            "returns the P10/P50/P90 distribution over random load-bus subsets.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "penetrations": {"type": "array", "items": {"type": "number"}},
+                    "n_trials": {"type": "integer"},
+                    "seed": {"type": "integer"},
+                },
+                "required": ["master_file"],
+            },
+            _tool_stochastic_hc,
+        )
+    )
     return reg
 
 
@@ -251,13 +578,16 @@ class Agent:
             "## Per-feeder comparison",
             "",
             "| Station | Feeder | Losses % | Under-V | Over-V | Xfmr | Line | "
-            "min p.u. | Hosting capacity |",
-            "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+            "min p.u. | HC (SG) | HC (OF) |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for f, snap, hca, *_ in rows:
             minv = snap["min_pu_voltage"]
             lines.append(
-                "| {st} | {fd} | {pl:.2f} | {uv} | {ov} | {x} | {ln} | {mn} | {hc:g}% |".format(
+                (
+                    "| {st} | {fd} | {pl:.2f} | {uv} | {ov} | {x} | {ln} | {mn} | "
+                    "{hcsg:g}% | {hcof:g}% |"
+                ).format(
                     st=f["station"],
                     fd=f["feeder"],
                     pl=snap["pct_losses"],
@@ -266,7 +596,8 @@ class Agent:
                     x=snap["n_transformer_overloads"],
                     ln=snap["n_line_overloads"],
                     mn=f"{minv:.3f}" if minv is not None else "n/a",
-                    hc=hca["hosting_capacity_pct"],
+                    hcsg=hca.get("hosting_capacity_sg_pct", hca["hosting_capacity_pct"]),
+                    hcof=hca.get("hosting_capacity_of_pct", hca["hosting_capacity_pct"]),
                 )
             )
 
@@ -306,8 +637,14 @@ class Agent:
 
     @staticmethod
     def _compare_prose(rows: list) -> str:
-        best = max(rows, key=lambda r: r[2]["hosting_capacity_pct"])
-        worst = min(rows, key=lambda r: r[2]["hosting_capacity_pct"])
+        def hc_sg(hca: dict[str, Any]) -> float:
+            return hca.get("hosting_capacity_sg_pct", hca["hosting_capacity_pct"])
+
+        def hc_of(hca: dict[str, Any]) -> float:
+            return hca.get("hosting_capacity_of_pct", hca["hosting_capacity_pct"])
+
+        best = max(rows, key=lambda r: hc_sg(r[2]))
+        worst = min(rows, key=lambda r: hc_sg(r[2]))
         parts = []
         for f, snap, hca, *_ in rows:
             total = (
@@ -321,12 +658,12 @@ class Agent:
             )
             parts.append(
                 f"Feeder {f['feeder']} ({f['station']}): {state}, "
-                f"hosting capacity {hca['hosting_capacity_pct']:g}%."
+                f"hosting capacity {hc_sg(hca):g}% (SG) / {hc_of(hca):g}% (OF)."
             )
         summary = (
-            f" Highest PV headroom: feeder {best[0]['feeder']} "
-            f"({best[2]['hosting_capacity_pct']:g}%); lowest: feeder {worst[0]['feeder']} "
-            f"({worst[2]['hosting_capacity_pct']:g}%)."
+            f" Highest PV headroom (SG): feeder {best[0]['feeder']} "
+            f"({hc_sg(best[2]):g}%); lowest: feeder {worst[0]['feeder']} "
+            f"({hc_sg(worst[2]):g}%)."
         )
         return " ".join(parts) + summary
 

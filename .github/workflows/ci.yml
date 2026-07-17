@@ -46,7 +46,7 @@ jobs:
           python-version: "3.12"
 
       - name: Sync locked environment
-        run: uv sync --frozen --extra dev --extra report
+        run: uv sync --frozen --extra dev --extra report --extra mcp
 
       - name: Lint (ruff)
         run: uv run ruff check src tests

@@ -720,6 +720,22 @@ def agent(
     console.print(f"[green]Agent report written to {report_path}[/green]")
 
 
+@app.command()
+def mcp() -> None:
+    """Serve the agent tool registry over MCP stdio (for any MCP client).
+
+    Client config: {"command": "dss-grid", "args": ["mcp"]}. Requires the
+    ``[mcp]`` extra (``pip install 'dss-grid[mcp]'``).
+    """
+    try:
+        from dss_grid.mcp_server import serve_stdio
+    except ImportError as exc:
+        raise typer.BadParameter(
+            "Install the MCP extra: pip install 'dss-grid[mcp]'"
+        ) from exc
+    serve_stdio()
+
+
 runs_app = typer.Typer(help="Inspect recorded runs via their manifest.json provenance.")
 app.add_typer(runs_app, name="runs")
 

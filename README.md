@@ -63,7 +63,7 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 pip install -e ".[dev,report]"
 ```
 
-The CLI exposes 18 top-level subcommands plus 1 command group (`runs`) (`dss-grid --help`):
+The CLI exposes 19 top-level subcommands plus 1 command group (`runs`) (`dss-grid --help`):
 
 ```bash
 # --- discovery & power flow ---
@@ -108,6 +108,9 @@ dss-grid agent "which feeder can host the most PV?" --root ./models --provider a
 # --- run registry ---
 dss-grid runs list runs                             # tabulate every run under runs/ from its manifest.json
 dss-grid runs diff runs/study-a runs/study-b         # explain why two runs' results differ; exit 2 on regression
+
+# --- MCP server ---
+dss-grid mcp                                        # serve the full tool registry over MCP stdio
 ```
 
 ### Reproducible runs
@@ -209,6 +212,25 @@ The study report (`dss-grid report` / `dss-grid study`) also folds in whichever 
 `validation.json`, `protection.csv`, and `stochastic.json` exist beside the run's other outputs,
 as additional sections — so replication agreement, protection impact, and hosting-capacity
 uncertainty appear in the client-facing `STUDY_REPORT.md` whenever those commands were run first.
+
+## MCP server
+
+`dss-grid mcp` serves the entire agent tool registry (14 tools — discovery, snapshot solve,
+hosting-capacity sweeps, locational HC mapping, voltage-control comparison, sensitivity sweeps,
+QSTS time series, pandapower cross-check, private-wire studies, TEA scenarios, replication
+validation, protection impact, and stochastic HC) over the Model Context Protocol's stdio
+transport, so any MCP client — Claude Code, Claude Desktop, or any other MCP host — can drive a
+full study without an LLM-provider integration in this repo. Requires the `[mcp]` extra:
+
+```bash
+pip install 'dss-grid[mcp]'
+```
+
+Client config:
+
+```json
+{"command": "dss-grid", "args": ["mcp"]}
+```
 
 ## Repo layout
 

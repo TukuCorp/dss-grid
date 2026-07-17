@@ -4,7 +4,7 @@
 
 ## Current state
 
-**v1.8.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
+**v1.9.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
 2026-07-15 "next frontier" credibility arc (provenance manifest, measured validation, real
 solar/load profiles) are complete through v1.5.0. Now executing
 `plans/2026-07-17-protection-stochastic-backlog-execution-plan.md`:
@@ -21,8 +21,11 @@ solar/load profiles) are complete through v1.5.0. Now executing
   into an actionable index (`runs_registry.py`), including a "same inputs, different results"
   regression signal (`runs diff` exits code 2). The study report now folds in
   `validation.json`/`protection.csv`/`stochastic.json` as conditional sections whenever present.
-- **PHASE-04..06 (v1.9.0–v1.11.0):** Agent+MCP parity, smart inverters + losses criterion,
-  distribution polish — planned, not yet executed.
+- **PHASE-04 (v1.9.0, done):** Agent tool-registry parity — 4 → 14 tools, `sweep_hosting_capacity`
+  returns SG/OF envelope keys, comparison table gains `HC (SG)`/`HC (OF)` columns. New
+  `dss-grid mcp` stdio server (`[mcp]` extra) bridges the full registry to any MCP client.
+- **PHASE-05..06 (v1.10.0–v1.11.0):** Smart inverters + losses criterion, distribution polish —
+  planned, not yet executed.
 
 ## Task 3 — TEA via REopt fixture replay
 
