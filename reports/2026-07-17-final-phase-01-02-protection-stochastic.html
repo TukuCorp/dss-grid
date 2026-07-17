@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final Report :: Protection &amp; Stochastic Hosting Capacity — Phases 1–2</title>
+  <meta name="color-scheme" content="dark light">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) {
+        return;
+      }
+
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'base',
+        securityLevel: 'loose',
+        themeVariables: {
+          primaryColor: '#f3ead9',
+          primaryTextColor: '#1f1912',
+          primaryBorderColor: '#9d6b37',
+          lineColor: '#3b6f76',
+          secondaryColor: '#efe4d0',
+          tertiaryColor: '#ffffff',
+          background: '#fbf7f1',
+          mainBkg: '#fbf7f1',
+          nodeBorder: '#9d6b37',
+          clusterBkg: '#f7efdf',
+          clusterBorder: '#3b6f76',
+          edgeLabelBackground: '#fbf7f1'
+        }
+      });
+
+      await mermaid.run({ nodes: blocks });
+    }
+
+    const run = () => initMermaid().catch((error) => console.error('Mermaid render failed', error));
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run, { once: true });
+    } else {
+      run();
+    }
+  </script>
+  <style>
+    :root {
+      --paper: #fbf7f1;
+      --paper-strong: #fffdf9;
+      --ink: #1f1912;
+      --ink-soft: #5f564c;
+      --line: #dccdb6;
+      --line-strong: #bfa37d;
+      --accent: #9d6b37;
+      --accent-soft: #efe4d0;
+      --accent-2: #3b6f76;
+      --shadow: 0 18px 40px rgba(49, 33, 16, 0.08);
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --radius-sm: 12px;
+      --page-width: 1040px;
+      --display-font: Georgia, "Times New Roman", serif;
+      --body-font: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --mono-font: "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(157, 107, 55, 0.09), transparent 26%),
+        radial-gradient(circle at 88% 10%, rgba(59, 111, 118, 0.08), transparent 22%),
+        linear-gradient(180deg, #f7f1e7 0%, #fbf7f1 28%, #f6efe5 100%);
+      font-family: var(--body-font);
+      line-height: 1.65;
+      letter-spacing: 0.01em;
+    }
+
+    a {
+      color: var(--accent-2);
+    }
+
+    code,
+    pre,
+    .technical,
+    .meta-chip,
+    .section-index,
+    .eyebrow,
+    .stat-label,
+    .stat-value,
+    .mermaid {
+      font-family: var(--mono-font);
+    }
+
+    .page-shell {
+      width: min(var(--page-width), calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 56px;
+    }
+
+    .hero {
+      padding: 34px;
+      border: 1px solid rgba(159, 123, 79, 0.28);
+      border-radius: 30px;
+      background:
+        linear-gradient(135deg, rgba(157, 107, 55, 0.1), transparent 34%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.86)),
+        var(--paper-strong);
+      box-shadow: var(--shadow);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr);
+      gap: 24px;
+      align-items: end;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .title {
+      margin: 0;
+      max-width: 16ch;
+      font-family: var(--display-font);
+      font-size: clamp(2.4rem, 4.4vw, 4rem);
+      line-height: 0.98;
+      letter-spacing: -0.03em;
+      text-wrap: balance;
+    }
+
+    .lede {
+      margin: 18px 0 0;
+      max-width: 60ch;
+      color: var(--ink-soft);
+      font-size: 1rem;
+    }
+
+    .takeaway {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-left: 4px solid var(--accent-2);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      background: rgba(59, 111, 118, 0.08);
+      color: #20373a;
+      font-size: 1.02rem;
+    }
+
+    .meta-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .meta-card,
+    .section,
+    .subcard,
+    .empty-state {
+      border: 1px solid rgba(95, 72, 46, 0.12);
+      background: rgba(255, 253, 249, 0.88);
+      box-shadow: var(--shadow);
+    }
+
+    .meta-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+    }
+
+    .meta-label {
+      color: var(--ink-soft);
+      font-size: 0.76rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .meta-chip {
+      margin-top: 8px;
+      color: var(--accent);
+      font-size: 1rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .section {
+      margin-top: 22px;
+      padding: 24px;
+      border-radius: var(--radius-lg);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px 18px;
+      align-items: end;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-index {
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .section-title {
+      margin: 0;
+      font-family: var(--display-font);
+      font-size: clamp(1.45rem, 2vw, 2rem);
+      line-height: 1.05;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .stat-grid,
+    .appendix-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .appendix-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .subcard {
+      padding: 18px;
+      border-radius: var(--radius-md);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .subcard h3,
+    .subcard h4 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      line-height: 1.2;
+    }
+
+    .subcard p:first-child,
+    .subcard ul:first-child,
+    .subcard ol:first-child {
+      margin-top: 0;
+    }
+
+    .stat-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 16px;
+    }
+
+    .stat {
+      padding: 14px 16px;
+      border: 1px solid rgba(59, 111, 118, 0.16);
+      border-radius: var(--radius-sm);
+      background: rgba(59, 111, 118, 0.06);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .stat-label {
+      color: var(--ink-soft);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      margin-top: 8px;
+      color: var(--accent-2);
+      font-size: 1.18rem;
+      font-weight: 700;
+    }
+
+    .narrative,
+    .chart-frame,
+    .technical-frame,
+    .diagram-frame,
+    .viz-frame {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.54);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .diagram-frame {
+      overflow-x: auto;
+      overflow-y: auto;
+      overscroll-behavior-x: contain;
+      overscroll-behavior-y: contain;
+      max-height: min(70vh, 720px);
+    }
+
+    .chart-frame,
+    .viz-frame {
+      overflow: hidden;
+    }
+
+    .mermaid {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      color: var(--ink);
+    }
+
+    .mermaid svg {
+      display: block;
+      width: auto !important;
+      min-width: 100%;
+      max-width: none !important;
+      height: auto !important;
+    }
+
+    .diagram-frame.compact-diagram {
+      padding: 12px;
+      max-height: min(62vh, 560px);
+    }
+
+    .diagram-frame.compact-diagram .mermaid {
+      min-width: 900px;
+    }
+
+    .chart-frame canvas,
+    .technical-frame > canvas,
+    .viz-frame canvas,
+    canvas.report-chart {
+      display: block;
+      width: 100% !important;
+      max-width: 100%;
+      height: 300px !important;
+      min-height: 300px;
+      max-height: 300px;
+    }
+
+    .technical-frame table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    .technical-frame th,
+    .technical-frame td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    .technical-frame th {
+      color: var(--accent);
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .empty-state {
+      padding: 20px;
+      border-radius: var(--radius-md);
+      text-align: center;
+      color: var(--ink-soft);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .empty-state strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--accent);
+      font-size: 0.84rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    ul,
+    ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    p:last-child,
+    li:last-child {
+      margin-bottom: 0;
+    }
+
+    .badge {
+      display: inline-block;
+      margin: 2px 6px 2px 0;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .badge.done {
+      background: rgba(59, 111, 118, 0.14);
+      color: var(--accent-2);
+    }
+
+    .badge.pending {
+      background: rgba(157, 107, 55, 0.14);
+      color: var(--accent);
+    }
+
+    .footer-note {
+      margin-top: 18px;
+      color: rgba(95, 86, 76, 0.74);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-align: right;
+    }
+
+    @media (max-width: 920px) {
+      .hero-grid,
+      .summary-grid,
+      .dual-grid,
+      .phase-grid,
+      .stat-grid,
+      .appendix-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .title {
+        max-width: none;
+      }
+
+    }
+
+    @media (max-width: 640px) {
+      .page-shell {
+        width: min(100vw - 20px, var(--page-width));
+        padding-top: 16px;
+        padding-bottom: 36px;
+      }
+
+      .hero,
+      .section {
+        padding: 18px;
+        border-radius: 20px;
+      }
+
+      .title {
+        font-size: clamp(2.1rem, 12vw, 3.2rem);
+      }
+
+    }
+
+    @media print {
+      :root {
+        --paper: #ffffff;
+        --paper-strong: #ffffff;
+        --ink: #111111;
+        --ink-soft: #444444;
+        --line: #d6d1c8;
+      }
+
+      @page {
+        size: A4;
+        margin: 14mm;
+      }
+
+      body {
+        background: #ffffff;
+      }
+
+      .page-shell {
+        width: 100%;
+        max-width: none;
+        padding: 0;
+      }
+
+      .hero,
+      .meta-card,
+      .section,
+      .subcard,
+      .narrative,
+      .chart-frame,
+      .technical-frame,
+      .diagram-frame,
+      .viz-frame,
+      .empty-state,
+      .stat {
+        background: #ffffff;
+        box-shadow: none;
+      }
+
+      .hero,
+      .section {
+        margin-top: 0;
+        margin-bottom: 10mm;
+      }
+
+      .diagram-frame {
+        overflow: visible;
+        max-height: none;
+      }
+
+      .diagram-frame.compact-diagram .mermaid {
+        min-width: 0;
+      }
+
+      .section-header,
+      .takeaway {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero" id="title-hero">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">Final Report / Shareable Analysis Artifact</p>
+          <h1 class="title">Protection &amp; Stochastic Hosting Capacity</h1>
+          <p class="lede">
+            Phases 1–2 of the 2026-07-17 execution plan: retiring a protection-criterion stub
+            that silently pinned hosting capacity at zero, and adding Monte-Carlo hosting-capacity
+            uncertainty bands over a reusable solve cache.
+          </p>
+          <div class="takeaway">
+            The fault-current/protection check is now real, PV-aware physics instead of a stub
+            that flagged every bus and pinned hosting capacity at 0% regardless of the model —
+            and PV-siting uncertainty is now a reported P10/P50/P90 band, not a single number.
+            Two of six planned phases are shipped, tagged, and green (v1.6.0, v1.7.0); phases
+            3–6 (run registry, agent/MCP parity, smart inverters, distribution polish) remain.
+          </div>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="meta-label">Project</div>
+            <div class="meta-chip">dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Repository</div>
+            <div class="meta-chip">tah-allotrope/dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Date</div>
+            <div class="meta-chip">2026-07-17</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="executive-summary">
+      <div class="section-header">
+        <div>
+          <div class="section-index">01 / Executive Summary</div>
+          <h2 class="section-title">Executive Summary</h2>
+        </div>
+      </div>
+      <div class="summary-grid">
+        <div class="subcard">
+          <h3>What shipped</h3>
+          <ul>
+            <li><strong>v1.6.0 — Protection criterion.</strong> <code>sweep()</code> now runs an
+              in-place fault-current study while PV scaling is still applied, instead of
+              rebuilding the PV-free base circuit; unknown interrupting ratings no longer flag
+              every bus by default. New <code>dss-grid protection</code> command, ratings
+              config threading, and a <code>.gitattributes</code> fix for cross-platform
+              manifest-hash stability.</li>
+            <li><strong>v1.7.0 — Stochastic hosting capacity.</strong> New
+              <code>dss-grid stochastic</code> command runs Monte-Carlo PV siting across random
+              load-bus subsets and reports a P10/P50/P90 hosting-capacity distribution instead
+              of one deterministic-siting number, backed by a new content-addressed
+              <code>SolveCache</code> that skips repeat solves.</li>
+            <li>Both phases landed with a fully green gate: full pytest suite, ruff, and mypy,
+              plus a manual CLI smoke test confirming byte-identical output on repeated seeded
+              runs.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Why it matters</h3>
+          <ul>
+            <li>The protection stub was not a minor bug — it silently pinned the bundled test
+              feeder's hosting capacity at <strong>0% for both HC definitions</strong>
+              regardless of actual grid physics, because it flagged every energized bus whenever
+              interrupting ratings were unknown (the common case). Any hosting-capacity number
+              this tool reported was, in effect, worst-case protection noise, not signal.</li>
+            <li>Fixing it moved the same feeder's headline numbers to <strong>100% (ICA-SG)</strong>
+              and <strong>50% (ICA-OF)</strong> — a change in credibility, not in the underlying
+              grid model.</li>
+            <li>Stochastic HC turns "hosting capacity is X%" into a defensible range, which is
+              the standard EPRI-DRIVE-style credibility rung this project was missing.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="background-objective">
+      <div class="section-header">
+        <div>
+          <div class="section-index">02 / Background &amp; Objective</div>
+          <h2 class="section-title">Background &amp; Objective</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        <p>
+          <code>dss-grid</code> is an open-source, agent-friendly replication of a partner's
+          22 kV hosting-capacity analysis (UDICO, Nhơn Trạch, Vietnam), built on OpenDSS +
+          pandapower with a Typer CLI and a provider-agnostic agent layer. By v1.5.0 the project
+          had shipped a typed-results/provenance layer, a measured replication-validation
+          command, and real solar/load profile ingestion for its techno-economic analysis — a
+          "credibility before new surface" arc from a prior planning cycle.
+        </p>
+        <p>
+          Two defects remained flagged from that arc's own review. First, the fault-current
+          ("protection") criterion — one of five NREL hosting-capacity binding criteria this
+          tool implements — was a stub: with no interrupting ratings supplied (the default,
+          since no example feeder ships with them), it flagged <em>every</em> bus with any fault
+          current as a violation, and it computed that fault study on a freshly rebuilt,
+          PV-free circuit, making it permanently blind to the DER penetration actually being
+          studied. Second, every hosting-capacity number the tool produced came from one
+          deterministic PV placement — there was no way to express siting uncertainty.
+        </p>
+        <p>
+          The objective of this work was to land the first two phases of a six-phase execution
+          plan addressing both defects, plus adjacent hygiene, and to leave the repository in a
+          fully tested, tagged, releasable state after each phase — not just at the end.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="inputs-scope">
+      <div class="section-header">
+        <div>
+          <div class="section-index">03 / Inputs &amp; Scope</div>
+          <h2 class="section-title">Inputs &amp; Scope</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>Inputs</h3>
+          <ul>
+            <li><code>plans/2026-07-17-protection-stochastic-backlog-execution-plan.md</code> —
+              the six-phase plan this report covers phases 1–2 of.</li>
+            <li><code>research/2026-07-17-dss-grid-next-moves-brainstorm.md</code> — the
+              brainstorm the plan was derived from.</li>
+            <li>A partially completed working tree at session start: three files
+              (<code>checks.py</code>, <code>solver.py</code>, a protection test) already
+              carried in-flight, uncommitted PHASE-01 edits, plus an untracked
+              <code>protection.py</code> module — verified against the plan and completed
+              rather than reverted.</li>
+            <li>The bundled synthetic "mini feeder" fixture and its golden regression test,
+              used as the primary correctness oracle throughout.</li>
+            <li>The project's own <code>ref/</code>-gated partner-comparison tests (present
+              locally on the authoring machine), which exercise real UDICO feeder data.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Scope boundary</h3>
+          <ul>
+            <li><strong>In scope this report:</strong> PHASE-01 (protection criterion +
+              manifest-hash fix + hygiene, v1.6.0) and PHASE-02 (stochastic hosting capacity +
+              solve cache, v1.7.0).</li>
+            <li><strong>Out of scope:</strong> PHASE-03 (run registry + report integration),
+              PHASE-04 (agent tool-registry parity + MCP server), PHASE-05 (smart-inverter
+              volt-var/volt-watt + losses criterion), and PHASE-06 (deck/release/docs
+              distribution polish) — specified in the same plan but not executed in this pass.</li>
+            <li>No default numeric thresholds for existing criteria were changed; the only
+              intended behavior change was protection defaulting to <em>inactive</em> instead of
+              <em>maximally noisy</em> when ratings are unknown.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="assumptions-constraints">
+      <div class="section-header">
+        <div>
+          <div class="section-index">04 / Assumptions &amp; Constraints</div>
+          <h2 class="section-title">Assumptions &amp; Constraints</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>Assumptions applied</h3>
+          <ul>
+            <li>The uncommitted PHASE-01 work found in the working tree was treated as
+              intentional in-progress execution of the plan and completed in place, per the
+              plan's own binding default.</li>
+            <li>Fault-study baseline for the protection criterion is captured at the
+              <em>minimum</em> swept penetration level within each scenario; any level
+              processed before that baseline is seen (only possible with unsorted input) is
+              compared against itself (zero delta).</li>
+            <li>The in-place fault study runs immediately after PV placement and before the
+              flicker check zeroes PV irradiance — placing it after would make the criterion
+              measure a PV-dead circuit and silently regress to the old blindness.</li>
+            <li>Monte-Carlo siting draws a uniform-random subset size, then a uniform-random
+              bus subset of that size, and places synthesized PV totaling each swept level split
+              evenly across the subset — seeded with <code>random.Random(seed)</code>, never the
+              global RNG, so repeated runs are byte-identical.</li>
+            <li>Percentile method for P10/P50/P90 is pinned to
+              <code>statistics.quantiles(n=10, method="inclusive")</code> (indices 0, 4, 8) so
+              the reported figure and the reporting-layer histogram never disagree.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Constraints honored</h3>
+          <ul>
+            <li>Zero network calls in tests or default runs (REopt fixture-replayed, PVWatts
+              cache-only) — unaffected by this work but re-verified as still true.</li>
+            <li>Existing CSV columns and the <code>dss_grid.reporter</code> façade's public
+              names are additive-only; nothing existing was renamed or removed.</li>
+            <li>Exactly two numeric literals in the golden regression test were allowed to move
+              (the mini feeder's SG/OF hosting-capacity values) — any other literal shift would
+              have signaled an unrelated regression and been investigated rather than papered
+              over. None occurred.</li>
+            <li>A <code>ref/</code>-gated test (<code>test_phase3_hca.py</code>) that hard-coded
+              the old stub's "flags rating unknown" behavior against real partner feeder 477 was
+              found failing after the fix and updated with the same reasoning as the golden test
+              — not silently loosened.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="methodology">
+      <div class="section-header">
+        <div>
+          <div class="section-index">05 / Methodology</div>
+          <h2 class="section-title">Methodology</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        <p>
+          Each phase followed the same loop: implement the plan's tasks against the plan's own
+          function signatures and specifications; run the targeted test module first to observe
+          actual behavior against the bundled synthetic feeder; only then update any golden
+          literal, with a docstring explaining <em>why</em> it moved; run the full suite, ruff,
+          and mypy; fix anything red before committing (never committed on a failing gate);
+          commit with a descriptive message; tag the release; move to the next phase.
+        </p>
+        <p>
+          For PHASE-01, this surfaced a second, plan-external test
+          (<code>tests/test_phase3_hca.py::test_sweep_synthesizes_pv_and_reaches_capacity</code>)
+          that also encoded the old stub's behavior against real partner data — it was updated
+          with the same evidentiary standard as the golden test (re-run, observe the new number,
+          justify it in a comment) rather than skipped or deleted.
+        </p>
+        <p>
+          For PHASE-02, correctness was checked two ways: an automated determinism test
+          (identical seeded inputs twice) and a manual CLI double-run whose printed P10/P50/P90
+          table was confirmed byte-identical across invocations.
+        </p>
+      </div>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-label">Orientation</div>
+          <div class="stat-value">multi-phase</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Audience</div>
+          <div class="stat-value">stakeholder-safe</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Evidence Rule</div>
+          <div class="stat-value">no invented data</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="phase-analysis">
+      <div class="section-header">
+        <div>
+          <div class="section-index">06 / Phase-by-Phase Analysis</div>
+          <h2 class="section-title">Phase-by-Phase Analysis</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        <div class="subcard">
+          <h3>PHASE-01 — Protection criterion + manifest-hash fix + hygiene <span class="badge done">shipped v1.6.0</span></h3>
+          <ul>
+            <li><code>check_fault_current_violations</code> gained a keyword-only
+              <code>flag_unknown: bool = False</code>; with no ratings supplied, it now returns
+              no violations instead of flagging every bus.</li>
+            <li>New <code>fault_study_in_place(dss)</code> in <code>solver.py</code> runs the
+              fault study on the currently-loaded, PV-scaled circuit (restoring snapshot mode in
+              a <code>finally</code> block); <code>sweep()</code> now calls it — and a new
+              <code>check_protection_impact</code> in <code>protection.py</code> — in place of
+              the old circuit-rebuilding call.</li>
+            <li>New <code>dss-grid protection</code> command and
+              <code>hosting_capacity.protection_report</code> report per-bus baseline vs.
+              PV-scaled fault current, delta, rating, and flagged status.</li>
+            <li><code>interrupting_ratings</code> / <code>protection_margin_pct</code> threaded
+              through <code>HostingCapacityConfig</code> and <code>StudyConfig</code> into
+              <code>run_study</code>.</li>
+            <li>New <code>.gitattributes</code> normalizes checkout line endings to LF, so
+              <code>manifest.json</code> input-file SHA-256 hashes no longer depend on a
+              checking-out machine's <code>core.autocrlf</code> setting.</li>
+            <li>Nine already-git-ignored, one-shot report-generator scripts removed from the
+              repo root; their HTML outputs remain committed under <code>reports/</code>.</li>
+            <li>Golden regression re-captured (see Findings) with a two-literal, docstring-noted
+              change; a second, plan-external ref-gated test was updated on the same evidentiary
+              basis.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-02 — Stochastic hosting capacity + solve cache <span class="badge done">shipped v1.7.0</span></h3>
+          <ul>
+            <li>New <code>stochastic_hosting_capacity()</code> and <code>StochasticHCResult</code>
+              in <code>hosting_capacity.py</code>: Monte-Carlo PV siting across
+              <code>n_trials</code> random load-bus subsets, reporting P10/P50/P90 of the
+              per-trial largest violation-free penetration.</li>
+            <li>New <code>src/dss_grid/solve_cache.py</code> (<code>SolveCache</code>): a
+              content-addressed, JSON-per-key disk cache keyed on sorted model input hashes plus
+              sorted solve parameters, so identical (model, level, bus-subset, bounds)
+              combinations are never re-solved across trials or runs.</li>
+            <li>New <code>dss-grid stochastic</code> command writing
+              <code>stochastic_hca.csv</code>, <code>stochastic.json</code>, and
+              <code>manifest.json</code>; new <code>write_stochastic_csv</code> and
+              <code>_fig_stochastic_hc</code> reporting-layer additions.</li>
+            <li>Percentile method deliberately pinned
+              (<code>statistics.quantiles(n=10, method="inclusive")</code>) rather than left to
+              floating-point-sensitive interpolation choices, so the same inputs always produce
+              the same P10/P50/P90 on any platform.</li>
+            <li>Manually verified: two back-to-back CLI runs with
+              <code>--seed 0 --n-trials 5</code> on the bundled feeder printed an identical
+              P10/P50/P90 table.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="diagram-frame compact-diagram">
+        <pre class="mermaid">
+flowchart LR
+    A["v1.5.0\nbaseline\n(real profiles)"] --> B["PHASE-01\nprotection fix\n+ manifest hashes"]
+    B -->|"v1.6.0 tagged"| C["PHASE-02\nstochastic HC\n+ solve cache"]
+    C -->|"v1.7.0 tagged"| D["PHASE-03\nrun registry +\nreport integration"]
+    D -.planned.-> E["PHASE-04\nagent + MCP\nparity"]
+    E -.planned.-> F["PHASE-05\nsmart inverters +\nlosses criterion"]
+    F -.planned.-> G["PHASE-06\ndeck / release /\ndocs polish"]
+    style A fill:#efe4d0,stroke:#9d6b37
+    style B fill:#d7ecec,stroke:#3b6f76
+    style C fill:#d7ecec,stroke:#3b6f76
+    style D fill:#f7efdf,stroke:#bfa37d,stroke-dasharray: 4 3
+    style E fill:#f7efdf,stroke:#bfa37d,stroke-dasharray: 4 3
+    style F fill:#f7efdf,stroke:#bfa37d,stroke-dasharray: 4 3
+    style G fill:#f7efdf,stroke:#bfa37d,stroke-dasharray: 4 3
+        </pre>
+      </div>
+    </section>
+
+    <section class="section" id="findings-recommendation">
+      <div class="section-header">
+        <div>
+          <div class="section-index">07 / Findings &amp; Recommendation</div>
+          <h2 class="section-title">Findings &amp; Recommendation</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        <p>
+          <strong>Finding 1 — the protection stub was the sole cause of a 0% hosting-capacity
+          golden result, not physics.</strong> Before this work, the bundled mini feeder's
+          hosting capacity was pinned at 0% for both HC definitions (ICA-SG and ICA-OF) across
+          its entire swept penetration ladder. Re-running the exact same feeder and sweep after
+          the fix — with the criterion correctly defaulting to inactive when no ratings are
+          supplied — shows the feeder is voltage- and thermal-violation-free across the whole
+          ladder, moving ICA-SG to 100% and ICA-OF to 50%. Every per-level minimum-voltage
+          literal in that same test is <em>unchanged</em>, which is the evidence that this was a
+          criterion-logic fix, not a change to the underlying power-flow physics.
+        </p>
+        <p>
+          <strong>Finding 2 — the same defect reproduced against real partner data.</strong> A
+          separate, plan-external test exercising real UDICO feeder 477 also hard-coded the old
+          stub's behavior ("protection flags known-unknown" ⇒ hosting capacity forced to 0). It
+          failed under the same fix for the same reason and was corrected on the same basis:
+          thermal and voltage criteria were already clean at 100% PV in that test; only the
+          protection-driven zero was wrong.
+        </p>
+        <p>
+          <strong>Finding 3 — determinism holds end-to-end for the stochastic feature.</strong>
+          Both the automated test suite and a manual double-run of the new
+          <code>dss-grid stochastic</code> CLI command confirm that identical
+          <code>--seed</code> values reproduce identical P10/P50/P90 results, and that the new
+          solve cache persists and is reusable across separate invocations.
+        </p>
+        <p><strong>Recommendation:</strong> proceed to PHASE-03 (run registry + report
+          integration) next, as sequenced in the plan — it is the lowest-risk remaining phase
+          (no code dependency beyond the JSON artifacts PHASE-01/02 already produce) and it is
+          what makes the provenance and uncertainty data now being generated actually visible in
+          the client-facing study report rather than CLI-only.</p>
+      </div>
+      <div class="phase-grid">
+        <div class="viz-frame">
+          <canvas id="chart-tests"></canvas>
+        </div>
+        <div class="viz-frame">
+          <canvas id="chart-hc"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="implementation-path">
+      <div class="section-header">
+        <div>
+          <div class="section-index">08 / Implementation Path</div>
+          <h2 class="section-title">Implementation Path</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        <div class="subcard">
+          <h3>PHASE-03 — Run registry + report integration <span class="badge pending">next, v1.8.0</span></h3>
+          <ul>
+            <li><code>dss-grid runs list</code> / <code>runs diff</code> over the
+              <code>manifest.json</code> files PHASE-01 already produces, including a
+              "same inputs, different results" regression signal.</li>
+            <li>Fold <code>validation.json</code>, <code>protection.csv</code>, and
+              <code>stochastic.json</code> into the study report as conditional sections.</li>
+            <li>No dependency beyond PHASE-01/02's artifact schemas — the lowest-risk remaining
+              phase.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-04 — Agent + MCP parity <span class="badge pending">planned, v1.9.0</span></h3>
+          <ul>
+            <li>Expand the agent's tool registry from 4 to 14 tools, including wrappers for
+              <code>validate</code>, <code>protection</code>, and <code>stochastic</code>.</li>
+            <li>Add a <code>dss-grid mcp</code> stdio server bridging the registry for any MCP
+              client.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-05 — Smart inverters + losses criterion <span class="badge pending">planned, v1.10.0</span></h3>
+          <ul>
+            <li>IEEE 1547-2018 volt-var/volt-watt hosting-capacity comparison.</li>
+            <li>Losses as the fifth NREL binding criterion, default off (no golden impact).</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-06 — Distribution polish <span class="badge pending">planned, v1.11.0</span></h3>
+          <ul>
+            <li><code>study --deck</code>, a tag-triggered release workflow, an mkdocs site.</li>
+            <li>Conditional credibility artifacts (feeder-477 fingerprint, real-site PVWatts
+              cache) gated on local prerequisites already documented in the plan.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="risks-open-questions">
+      <div class="section-header">
+        <div>
+          <div class="section-index">09 / Risks / Open Questions</div>
+          <h2 class="section-title">Risks / Open Questions</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>Risks</h3>
+          <ul>
+            <li>PHASE-01's golden-literal change is the only intended numeric behavior change in
+              the whole six-phase plan; every later phase in the plan defaults its new criteria
+              off. Any future golden drift is, by the plan's own design, a regression to
+              investigate — not a value to re-capture again.</li>
+            <li>Two conditional artifacts described for PHASE-06 (a feeder-477 validation
+              fingerprint and a real-site PVWatts cache) require local-only resources (the
+              proprietary <code>ref/</code> tree and a PVWatts API key respectively) that cannot
+              be guaranteed present on every future execution environment.</li>
+            <li>Stochastic HC's Monte-Carlo model checks voltage and thermal violations only
+              (not protection or flicker) by design — a documented scope choice, not an
+              oversight, but worth confirming still matches stakeholder expectations before this
+              number is quoted externally.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Open questions</h3>
+          <ul>
+            <li>PHASE-03 through PHASE-06 remain unexecuted; this report covers only the first
+              third of the plan's scope.</li>
+            <li>The stochastic and protection CLI outputs are not yet wired into the client-facing
+              study report or presentation deck — they exist as CSV/JSON artifacts today, which
+              PHASE-03 is scoped to address.</li>
+            <li>Whether the project wants the stochastic model extended to also respect
+              protection/flicker criteria is an open design choice for a future phase, not
+              decided here.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="appendices-evidence">
+      <div class="section-header">
+        <div>
+          <div class="section-index">10 / Appendices / Evidence Notes</div>
+          <h2 class="section-title">Appendices / Evidence Notes</h2>
+        </div>
+      </div>
+      <div class="appendix-grid">
+        <div class="subcard technical-frame">
+          <h4>Commits &amp; tags</h4>
+          <table>
+            <tr><th>Ref</th><th>Summary</th></tr>
+            <tr><td><code>199026a</code> / <code>v1.6.0</code></td><td>Protection criterion, manifest-hash fix, hygiene</td></tr>
+            <tr><td><code>938ef96</code> / <code>v1.7.0</code></td><td>Stochastic hosting capacity, solve cache</td></tr>
+          </table>
+        </div>
+        <div class="subcard technical-frame">
+          <h4>Gate results per phase</h4>
+          <table>
+            <tr><th>Phase</th><th>Tests</th><th>Ruff</th><th>Mypy</th></tr>
+            <tr><td>v1.5.0 baseline</td><td>204 passed</td><td>—</td><td>—</td></tr>
+            <tr><td>PHASE-01 (v1.6.0)</td><td>214 passed</td><td>clean</td><td>24 files, success</td></tr>
+            <tr><td>PHASE-02 (v1.7.0)</td><td>222 passed</td><td>clean</td><td>25 files, success</td></tr>
+          </table>
+        </div>
+        <div class="subcard technical-frame">
+          <h4>Mini-feeder golden HC (before → after PHASE-01)</h4>
+          <table>
+            <tr><th>Metric</th><th>Before</th><th>After</th></tr>
+            <tr><td>Hosting capacity — ICA-SG</td><td>0.0%</td><td>100.0%</td></tr>
+            <tr><td>Hosting capacity — ICA-OF</td><td>0.0%</td><td>50.0%</td></tr>
+            <tr><td>Per-level min p.u. voltage</td><td>[0.983, 0.987, 0.990]</td><td>[0.983, 0.987, 0.990] (unchanged)</td></tr>
+          </table>
+        </div>
+        <div class="subcard technical-frame">
+          <h4>New files this pass</h4>
+          <table>
+            <tr><th>Path</th><th>Phase</th></tr>
+            <tr><td><code>src/dss_grid/protection.py</code></td><td>01</td></tr>
+            <tr><td><code>.gitattributes</code></td><td>01</td></tr>
+            <tr><td><code>tests/test_protection_criterion.py</code></td><td>01</td></tr>
+            <tr><td><code>tests/test_cli_surface.py</code></td><td>01</td></tr>
+            <tr><td><code>src/dss_grid/solve_cache.py</code></td><td>02</td></tr>
+            <tr><td><code>tests/test_solve_cache.py</code></td><td>02</td></tr>
+            <tr><td><code>tests/test_stochastic_hc.py</code></td><td>02</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="footer-note">designed for html first, printable without reconstruction</div>
+    </section>
+  </main>
+  <script>
+    (function() {
+      const chartCanvases = document.querySelectorAll('canvas');
+      chartCanvases.forEach((canvas) => {
+        canvas.classList.add('report-chart');
+        const parent = canvas.parentElement;
+        if (parent && parent.classList.contains('technical-frame') && !parent.classList.contains('chart-frame')) {
+          parent.classList.add('chart-frame');
+        }
+      });
+    })();
+
+    if (window.Chart) {
+      Chart.defaults.devicePixelRatio = 1;
+      Chart.defaults.animation = false;
+      Chart.defaults.resizeDelay = 150;
+      Chart.defaults.normalized = true;
+      Chart.defaults.maintainAspectRatio = false;
+      Chart.defaults.responsive = true;
+      window.__REPORT_CHART_DEFAULTS__ = {
+        animation: false,
+        resizeDelay: 150,
+        normalized: true,
+        maintainAspectRatio: false,
+        responsive: true
+      };
+    }
+
+    function buildCharts() {
+      if (!window.Chart) {
+        return;
+      }
+
+      const testsCanvas = document.getElementById('chart-tests');
+      if (testsCanvas) {
+        new Chart(testsCanvas, {
+          type: 'bar',
+          data: {
+            labels: ['v1.5.0 baseline', 'PHASE-01 (v1.6.0)', 'PHASE-02 (v1.7.0)'],
+            datasets: [{
+              label: 'Passing tests (full local suite, incl. ref-gated)',
+              data: [204, 214, 222],
+              backgroundColor: ['#bfa37d', '#3b6f76', '#177e89']
+            }]
+          },
+          options: {
+            animation: false,
+            resizeDelay: 150,
+            normalized: true,
+            maintainAspectRatio: false,
+            responsive: true,
+            plugins: {
+              legend: { display: false },
+              title: { display: true, text: 'Test suite growth by phase' }
+            },
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: 'passing tests' } }
+            }
+          }
+        });
+      }
+
+      const hcCanvas = document.getElementById('chart-hc');
+      if (hcCanvas) {
+        new Chart(hcCanvas, {
+          type: 'bar',
+          data: {
+            labels: ['ICA-SG', 'ICA-OF'],
+            datasets: [
+              {
+                label: 'Before PHASE-01 (stub)',
+                data: [0, 0],
+                backgroundColor: '#bfa37d'
+              },
+              {
+                label: 'After PHASE-01 (fixed)',
+                data: [100, 50],
+                backgroundColor: '#3b6f76'
+              }
+            ]
+          },
+          options: {
+            animation: false,
+            resizeDelay: 150,
+            normalized: true,
+            maintainAspectRatio: false,
+            responsive: true,
+            plugins: {
+              title: { display: true, text: 'Mini-feeder hosting capacity: stub vs. fixed criterion' }
+            },
+            scales: {
+              y: { beginAtZero: true, max: 110, title: { display: true, text: 'HC (% PV penetration)' } }
+            }
+          }
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', buildCharts, { once: true });
+    } else {
+      buildCharts();
+    }
+  </script>
+</body>
+</html>
