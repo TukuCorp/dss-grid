@@ -47,7 +47,10 @@ def tea(
 
 
 @app.command()
-def study(config_file: Path) -> None:
+def study(
+    config_file: Path,
+    deck: bool = typer.Option(False, "--deck/--no-deck", help="Also build a client .pptx deck"),
+) -> None:
     """Run a unified study from a YAML config (HCA + private-wire + TEA)."""
     from rich.console import Console
 
@@ -59,6 +62,16 @@ def study(config_file: Path) -> None:
     console.print(f"[cyan]Running study: {cfg.project_name}[/cyan]")
     report = run_study(cfg)
     console.print(f"[green]Study complete. Report: {report}[/green]")
+
+    if deck:
+        try:
+            from dss_grid.deck import build_study_deck
+        except ImportError as exc:
+            raise typer.BadParameter(
+                "Install the deck extra: pip install 'dss-grid[deck]'"
+            ) from exc
+        deck_path = build_study_deck(cfg.output_dir)
+        console.print(f"[green]Wrote {deck_path}[/green]")
 
 
 @app.command()

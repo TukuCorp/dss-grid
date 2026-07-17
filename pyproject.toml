@@ -1,6 +1,6 @@
 [project]
 name = "dss-grid"
-version = "1.10.0"
+version = "1.11.0"
 description = "Agentic OpenDSS-based hosting-capacity & violations analyzer for distribution feeders (replicating UDICO 22 kV partner work with more open-source tooling)."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,6 +48,12 @@ report = [
 ]
 mcp = [
     "mcp>=1.2",                    # Model Context Protocol stdio server for the tool registry
+]
+deck = [
+    "python-pptx>=0.6.23",         # slide-deck (.pptx) builder for `dss-grid study --deck`
+]
+docs = [
+    "mkdocs-material>=9.5",        # docs site (mkdocs.yml)
 ]
 dev = [
     "pytest>=8.0",
@@ -106,5 +112,6 @@ module = [
     "httpx",  # optional [tea] dependency; not always installed for the type-check gate
     "yaml",  # PyYAML ships no type stubs and types-PyYAML is not a pinned dev dep
     "mcp.*",  # optional [mcp] dependency; not always installed for the type-check gate
+    "pptx.*",  # optional [deck] dependency; not always installed for the type-check gate
 ]
 ignore_missing_imports = true

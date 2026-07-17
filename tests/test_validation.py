@@ -8,6 +8,9 @@ import pytest
 
 MINI = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
 FINGERPRINT = Path(__file__).resolve().parent / "fixtures" / "validation" / "udico_fingerprint.json"
+FINGERPRINT_477 = (
+    Path(__file__).resolve().parent / "fixtures" / "validation" / "udico_fingerprint_477.json"
+)
 REF_ROOT = (
     Path(__file__).resolve().parents[1]
     / "ref"
@@ -147,4 +150,18 @@ def test_udico_fingerprint_regression(tmp_path: Path) -> None:
     metrics = ValidationMetrics(**result["metrics"])
 
     assert check_fingerprint(metrics, FINGERPRINT) is True
+    assert result["passed"] is True
+
+
+@pytest.mark.skipif(not REF_ROOT.exists(), reason="partner ref/ tree not present (git-ignored)")
+@pytest.mark.skipif(not FINGERPRINT_477.exists(), reason="udico_fingerprint_477.json not committed")
+def test_udico_fingerprint_477_regression(tmp_path: Path) -> None:
+    from dss_grid.validation import ValidationMetrics, check_fingerprint, validate
+
+    partner_dir = REF_ROOT / "477" / "analysis"
+    master = REF_ROOT / "477" / "Master.dss"
+    result = validate(master, partner_dir, tmp_path / "validate-477")
+    metrics = ValidationMetrics(**result["metrics"])
+
+    assert check_fingerprint(metrics, FINGERPRINT_477) is True
     assert result["passed"] is True

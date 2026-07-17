@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-07-18
+
+### Added
+- **`dss-grid study --deck`**: builds a client-ready 16:9 `.pptx` deck from a completed study
+  run (`src/dss_grid/deck.py`, `build_study_deck`) — a title slide (project name + date) plus one
+  slide per chart PNG, full-width, titled from the filename. Renders PNGs via the existing
+  `write_chart_pngs` when the `[report]` extra is available; zero PNGs yields a title-only deck
+  and a warning, never an error. New optional `[deck]` extra (`python-pptx`).
+- **Tag-triggered GitHub Release** (`.github/workflows/release.yml`): pushing a `v*` tag builds
+  the sdist + wheel and attaches them to a GitHub Release (no PyPI publish step — documented as a
+  manual `uv build` + `uv publish` in the README "Releases" section).
+- **Docs site** (`mkdocs.yml`, `docs/index.md`, `docs/cli.md`, `docs/study-config.md`): a CLI
+  reference (every command, one-line description) and a full `StudyConfig`/`TEAConfig`/
+  `PrivateWireConfig` field reference, built in CI via a new `docs` job
+  (`mkdocs build --strict`).
+- **Feeder-477 validation fingerprint**: `tests/fixtures/validation/udico_fingerprint_477.json`
+  (license-safe — hashes + scalar metrics only) extends the measured-replication regression guard
+  from feeder 475 to both partner feeders (`tests/test_validation.py`); agreement is
+  machine-epsilon on both.
+- **CI**: `test-locked` now syncs `--extra deck` too.
+
+### Notes
+- **Pending**: a committed real-site PVWatts 8760 cache (Nhơn Trạch, 10.72°N/106.95°E) for
+  `examples/study.yaml` was scoped for this release but requires a `PVWATTS_API_KEY`, which was
+  not available in this environment; `profiles.pvwatts_pv_profile` already supports fetching and
+  caching one whenever the key is available, so this is a follow-up, not a blocker.
+
 ## [1.10.0] - 2026-07-18
 
 ### Added
@@ -256,6 +283,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.11.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.7.0...v1.8.0

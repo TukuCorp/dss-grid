@@ -9,12 +9,17 @@ This repository re-implements that workflow with a cleaner, modular, agent-frien
 > **Status:** actively developed. Plans 1–4 of the NREL/UDICO replication plus the
 > Task 3 techno-economic layer are implemented and tested: snapshot + violation checks,
 > discovery + parallel batch, PV **and** load hosting-capacity sweeps (single-bus, exact,
-> and per-bus locational), operating-envelope criteria, QSTS time series, voltage-control
-> comparison, sensitivity sweeps, a private-wire / DPPA + BESS grid-impact study, a
-> fixture-replayed REopt techno-economic analysis, Plotly + markdown + study reporting,
-> a provider-agnostic agent, and an independent pandapower cross-check that agrees with
-> OpenDSS to <0.5%. See the [`plans/`](plans/) directory and the per-phase reports under
-> [`reports/`](reports/).
+> and per-bus locational), all five NREL/EPRI-DRIVE binding criteria (voltage, thermal,
+> protection, flicker, losses) plus the operating-envelope (reverse-flow) screen,
+> smart-inverter (IEEE 1547-2018 volt-var/volt-watt) HC uplift, QSTS time series,
+> voltage-control comparison, sensitivity sweeps, stochastic (Monte-Carlo) hosting-capacity
+> uncertainty, a private-wire / DPPA + BESS grid-impact study, a fixture-replayed REopt
+> techno-economic analysis, measured replication validation against partner data, a run
+> registry, Plotly + markdown + study reporting, a client-ready slide deck builder, a
+> provider-agnostic agent with an MCP server, and an independent pandapower cross-check that
+> agrees with OpenDSS to <0.5%. See the [`plans/`](plans/) directory and the per-phase reports
+> under [`reports/`](reports/); see [`docs/`](docs/) (`mkdocs serve`) for the CLI reference and
+> study-config schema.
 
 ---
 
@@ -85,7 +90,9 @@ dss-grid tea ./models/.../Master.dss --scenario all --output-dir runs/tea   # RE
 dss-grid tea ./models/.../Master.dss --load-profile load.csv --pv-profile pvwatts.json
                                                      # TEA on a real measured load + solar shape
 
-# --- reporting ---
+# --- unified study & reporting ---
+dss-grid study examples/study.yaml                  # HCA + private-wire + TEA from one YAML config
+dss-grid study examples/study.yaml --deck           # ...and also build a client-ready .pptx deck
 dss-grid report runs/475                            # Plotly HTML + markdown + study report
 dss-grid charts runs/475                            # slide-ready PNGs for presentations
 
@@ -130,6 +137,26 @@ uv run python -m pytest -q              # full test suite (~3 min; runs real Ope
 > dependencies (e.g. `pydantic_core`). Clear it for the command —
 > `PYTHONPATH= uv run python -m pytest -q` — if you hit an import error at collection.
 
+### Releases
+
+Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds the sdist + wheel and
+attaches them to a GitHub Release — there is no PyPI publish step. To publish to PyPI manually:
+
+```bash
+uv build                # writes dist/*.whl and dist/*.tar.gz
+uv publish               # requires a configured PyPI token
+```
+
+### Docs site
+
+`docs/` (built via `mkdocs.yml`) covers the CLI reference and the `dss-grid study` YAML schema:
+
+```bash
+pip install -e ".[docs]"
+mkdocs serve             # live-reloading local preview at http://127.0.0.1:8000
+mkdocs build --strict    # same check CI runs
+```
+
 ## Validation
 
 `dss-grid validate <master_file> <partner_dir>` turns the replication claim into a measured,
@@ -149,11 +176,11 @@ error, each checked against a documented tolerance) plus a human-readable `VALID
 exits non-zero when any tolerance is exceeded.
 
 Because the partner's UDICO CSVs (`ref/`) are proprietary and git-ignored, CI cannot compare
-against them directly. Instead, `tests/fixtures/validation/udico_fingerprint.json` commits a
-**license-safe fingerprint** — the computed agreement *metrics* plus SHA-256 hashes of the
-partner files, never the partner's data itself — and `tests/test_validation.py` regression-guards
-that agreement against feeder 475 whenever `ref/` is present locally, so a future refactor that
-silently drifts the replication is caught immediately.
+against them directly. Instead, `tests/fixtures/validation/udico_fingerprint.json` (feeder 475)
+and `udico_fingerprint_477.json` (feeder 477) commit **license-safe fingerprints** — the computed
+agreement *metrics* plus SHA-256 hashes of the partner files, never the partner's data itself —
+and `tests/test_validation.py` regression-guards agreement on both feeders whenever `ref/` is
+present locally, so a future refactor that silently drifts the replication is caught immediately.
 
 ## Protection
 
