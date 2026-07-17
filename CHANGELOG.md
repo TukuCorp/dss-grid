@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-07-18
+
+### Added
+- **Smart-inverter hosting-capacity comparison**: `sweep()` gained
+  `inverter_control: str = "none"` — `"volt-var"`/`"volt-watt"` issue IEEE 1547-2018
+  `InvControl`/`XYCurve` commands on every PVSystem immediately after PV placement (any other
+  value raises `ValueError`). New `smart_inverter_comparison()` runs plain-vs-smart sweeps and
+  reports the ICA-SG/ICA-OF delta; exposed as `dss-grid smart-inverter <master_file> --mode
+  volt-var|volt-watt`, writing `smart_inverter.csv`, and as the agent's 15th tool
+  (`smart_inverter_hc`).
+- **Losses as a fifth binding criterion**: `sweep()` gained `losses_max_increase_pct: float |
+  None = None` — a sample is flagged (`HCSample.n_losses_violations`, folded into
+  `total_violations`) when its losses exceed its scenario's minimum-penetration baseline by more
+  than this percentage. Default `None` disables the criterion entirely (existing behavior,
+  goldens, and CSVs are byte-for-byte unchanged). `hosting_capacity.csv` gains a trailing
+  `"Losses violations"` column. Threaded through `HostingCapacityConfig.losses_max_increase_pct`
+  / `StudyConfig.losses_max_increase_pct` into `run_study`.
+
+### Notes
+- This completes all five NREL/EPRI-DRIVE hosting-capacity binding criteria this tool
+  implements (voltage, thermal, protection, flicker, losses) plus the operating-envelope
+  (reverse-flow) screen.
+
 ## [1.9.0] - 2026-07-18
 
 ### Added
@@ -233,6 +256,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.10.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.6.0...v1.7.0

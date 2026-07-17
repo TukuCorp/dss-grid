@@ -27,6 +27,7 @@ class HCSample:
     converged: bool
     n_protection_violations: int = 0
     n_flicker_violations: int = 0
+    n_losses_violations: int = 0
     losses_kw: float = 0.0
     pv_kw: float = 0.0
 
@@ -39,6 +40,7 @@ class HCSample:
             + self.n_line_overloads
             + self.n_protection_violations
             + self.n_flicker_violations
+            + self.n_losses_violations
         )
 
 
@@ -164,6 +166,42 @@ def place_bess_at_bus(
     )
 
 
+def _issue_inverter_control_commands(dss: Any, mode: str) -> None:
+    """Issue IEEE 1547-2018 volt-var/volt-watt ``InvControl`` commands (Spec §5).
+
+    Applies to all PVSystems on the circuit (no ``DERList`` given). Raises
+    ``ValueError`` for any ``mode`` other than ``"volt-var"``/``"volt-watt"``.
+    """
+    from dss_grid.solver import _command
+
+    if mode == "volt-var":
+        _command(
+            dss,
+            "New XYCurve.dssgrid_vv1547b npts=4 Xarray=(0.92,0.98,1.02,1.08) "
+            "Yarray=(0.44,0,0,-0.44)",
+        )
+        _command(
+            dss,
+            "New InvControl.dssgrid_vv mode=VOLTVAR voltage_curvex_ref=rated "
+            "vvc_curve1=dssgrid_vv1547b eventlog=no",
+        )
+        _command(dss, "Set MaxControlIter=100")
+    elif mode == "volt-watt":
+        _command(
+            dss, "New XYCurve.dssgrid_vw1547 npts=2 Xarray=(1.06,1.10) Yarray=(1.0,0.0)"
+        )
+        _command(
+            dss,
+            "New InvControl.dssgrid_vw mode=VOLTWATT voltage_curvex_ref=rated "
+            "voltwatt_curve=dssgrid_vw1547 eventlog=no",
+        )
+        _command(dss, "Set MaxControlIter=100")
+    else:
+        raise ValueError(
+            f"unknown inverter_control: {mode!r} (expected 'volt-var' or 'volt-watt')"
+        )
+
+
 def sweep(
     master_file: Path,
     penetrations_pct: list[float],
@@ -178,6 +216,8 @@ def sweep(
     control_mode: str = "default",
     interrupting_ratings: dict[str, float] | None = None,
     protection_margin_pct: float | None = None,
+    inverter_control: str = "none",
+    losses_max_increase_pct: float | None = None,
 ) -> list[HCSample]:
     """Run a PV penetration sweep and return one :class:`HCSample` per level per scenario.
 
@@ -193,6 +233,17 @@ def sweep(
     ``protection_margin_pct`` optionally also flags buses whose fault current
     has eroded coordination margin against a rising baseline (see
     :func:`dss_grid.protection.check_protection_impact`).
+
+    ``inverter_control`` may be ``"none"`` (default), ``"volt-var"``, or
+    ``"volt-watt"`` — issues IEEE 1547-2018 ``InvControl`` commands on every
+    PVSystem immediately after PV placement (see
+    :func:`_issue_inverter_control_commands`); any other value raises
+    ``ValueError``.
+
+    ``losses_max_increase_pct`` (percent; default ``None`` disables the
+    criterion) flags a sample's losses as a violation when they exceed the
+    scenario's minimum-penetration baseline losses by more than this
+    percentage.
     """
     from dss_grid import checks
     from dss_grid.protection import check_protection_impact
@@ -210,6 +261,7 @@ def sweep(
 
     for sc in scenarios:
         faults_base: dict[str, float] | None = None
+        losses_base: float | None = None
         for p in penetrations_pct:
             factor = p / 100.0
             _command(dss, "Clear")
@@ -220,6 +272,8 @@ def sweep(
                 _scale_existing_pv(dss, factor)
             elif synthesize_pv_if_missing:
                 _synthesize_pv(dss, factor)
+            if inverter_control != "none":
+                _issue_inverter_control_commands(dss, inverter_control)
             load_mult = sc.get("load_mult", 1.0)
             if load_mult != 1.0:
                 _command(dss, f"Set LoadMult={load_mult}")
@@ -238,6 +292,14 @@ def sweep(
             for name in _existing_pv_names(dss):
                 dss.PVsystems.Name(name)
                 pv_kw += dss.PVsystems.Pmpp()
+
+            if p == min_pen:
+                losses_base = losses_kw
+            n_losses_violations = 0
+            if losses_max_increase_pct is not None:
+                l0 = losses_base if losses_base is not None else losses_kw
+                if l0 > 0 and losses_kw > l0 * (1 + losses_max_increase_pct / 100):
+                    n_losses_violations = 1
 
             der_on_v: dict[str, float] = {name: v for v, name in bus_v}
 
@@ -281,6 +343,7 @@ def sweep(
                     converged=converged,
                     n_protection_violations=n_prot_violations,
                     n_flicker_violations=n_flicker,
+                    n_losses_violations=n_losses_violations,
                     losses_kw=losses_kw,
                     pv_kw=pv_kw,
                 )
@@ -1067,6 +1130,44 @@ def controls_comparison(
         "delta_of": hc_with_of - hc_without_of,
         "regulator_present": ctrl.get("regulator", False),
         "capacitor_present": ctrl.get("capacitor", False),
+    }
+
+
+def smart_inverter_comparison(
+    master_file: Path,
+    penetrations_pct: list[float] | None = None,
+    mode: str = "volt-var",
+) -> dict[str, Any]:
+    """Compare hosting capacity with plain PV vs IEEE 1547-2018 smart-inverter PV.
+
+    Mirrors :func:`controls_comparison`: runs two sweeps over the same
+    penetration ladder and scenarios — one with ``inverter_control="none"``
+    (plain PV) and one with ``inverter_control=mode`` (``"volt-var"`` or
+    ``"volt-watt"``) — and reports the ICA-SG/ICA-OF hosting-capacity delta.
+    """
+    if penetrations_pct is None:
+        penetrations_pct = [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+    scenarios = [
+        {"name": "peak", "load_mult": 1.0},
+        {"name": "min_load", "load_mult": 0.3},
+    ]
+
+    plain = sweep(master_file, penetrations_pct, scenarios=scenarios, inverter_control="none")
+    smart = sweep(master_file, penetrations_pct, scenarios=scenarios, inverter_control=mode)
+
+    hc_plain_sg = hosting_capacity_sg(plain)
+    hc_smart_sg = hosting_capacity_sg(smart)
+    hc_plain_of = hosting_capacity_of(plain)
+    hc_smart_of = hosting_capacity_of(smart)
+
+    return {
+        "hc_plain_sg": hc_plain_sg,
+        "hc_smart_sg": hc_smart_sg,
+        "hc_plain_of": hc_plain_of,
+        "hc_smart_of": hc_smart_of,
+        "delta_sg": hc_smart_sg - hc_plain_sg,
+        "delta_of": hc_smart_of - hc_plain_of,
+        "mode": mode,
     }
 
 

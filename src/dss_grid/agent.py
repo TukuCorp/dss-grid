@@ -39,8 +39,9 @@ SYSTEM_PROMPT = (
     "24-step QSTS time series, an independent pandapower power-flow cross-check, "
     "private-wire (DPPA) grid-impact studies, fixture-replayed REopt techno-economic "
     "scenarios, measured replication validation against partner data, PV-aware "
-    "protection/fault-current impact, and Monte-Carlo stochastic hosting-capacity "
-    "uncertainty (P10/P50/P90). Use them when the goal calls for that depth."
+    "protection/fault-current impact, Monte-Carlo stochastic hosting-capacity "
+    "uncertainty (P10/P50/P90), and smart-inverter (IEEE 1547-2018 volt-var/volt-watt) "
+    "hosting-capacity uplift. Use them when the goal calls for that depth."
 )
 
 
@@ -287,6 +288,12 @@ def _tool_stochastic_hc(
     return asdict(result)
 
 
+def _tool_smart_inverter_hc(master_file: str, mode: str = "volt-var") -> dict:
+    from dss_grid.hosting_capacity import smart_inverter_comparison
+
+    return smart_inverter_comparison(Path(master_file), mode=mode)
+
+
 def build_default_registry() -> ToolRegistry:
     """Register the analyzer functions as agent tools."""
     reg = ToolRegistry()
@@ -520,6 +527,22 @@ def build_default_registry() -> ToolRegistry:
                 "required": ["master_file"],
             },
             _tool_stochastic_hc,
+        )
+    )
+    reg.register(
+        Tool(
+            "smart_inverter_hc",
+            "Compare hosting capacity with plain PV vs IEEE 1547-2018 smart-inverter "
+            "(volt-var or volt-watt) PV.",
+            {
+                "type": "object",
+                "properties": {
+                    "master_file": {"type": "string"},
+                    "mode": {"type": "string"},
+                },
+                "required": ["master_file"],
+            },
+            _tool_smart_inverter_hc,
         )
     )
     return reg

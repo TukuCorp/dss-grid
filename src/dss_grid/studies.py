@@ -287,6 +287,7 @@ def run_study(cfg: Any) -> Path:
         voltage_step_pct=cfg.voltage.voltage_step_pct,
         interrupting_ratings=cfg.interrupting_ratings or None,
         protection_margin_pct=cfg.protection_margin_pct,
+        losses_max_increase_pct=cfg.losses_max_increase_pct,
     )
     write_hca_csv(cfg.output_dir, samples)
     hc_sg = hosting_capacity_sg(samples)

@@ -58,6 +58,8 @@ class HostingCapacityConfig(BaseModel):
     interrupting_ratings: dict[str, float] = Field(default_factory=dict)
     # Optional coordination-margin threshold (percent) for the protection criterion
     protection_margin_pct: float | None = None
+    # Optional losses-increase threshold (percent) for the losses criterion
+    losses_max_increase_pct: float | None = None
 
 
 class ProjectConfig(BaseModel):
@@ -153,6 +155,8 @@ class StudyConfig(BaseModel):
     interrupting_ratings: dict[str, float] = Field(default_factory=dict)
     # Optional coordination-margin threshold (percent) for the protection criterion
     protection_margin_pct: float | None = None
+    # Optional losses-increase threshold (percent) for the losses criterion
+    losses_max_increase_pct: float | None = None
 
 
 def load_study_config(path: Path) -> StudyConfig:

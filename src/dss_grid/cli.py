@@ -584,6 +584,40 @@ def protection(
 
 
 @app.command()
+def smart_inverter(
+    master_file: Path,
+    mode: str = typer.Option("volt-var", help="volt-var|volt-watt"),
+    output_dir: Path = typer.Option(Path("runs/smart-inverter"), "--output-dir"),
+) -> None:
+    """Compare hosting capacity with plain PV vs IEEE 1547-2018 smart-inverter PV."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.hosting_capacity import smart_inverter_comparison
+    from dss_grid.reporter import write_run_meta, write_smart_inverter_csv
+
+    if mode not in {"volt-var", "volt-watt"}:
+        raise typer.BadParameter("--mode must be volt-var or volt-watt")
+
+    console = Console()
+    result = smart_inverter_comparison(master_file, mode=mode)
+    write_run_meta(output_dir, master_file, extra={"command": "smart-inverter", "mode": mode})
+    csv_path = write_smart_inverter_csv(output_dir, result)
+
+    table = Table(title=f"Smart-inverter ({mode}) comparison: {master_file}")
+    table.add_column("Metric")
+    table.add_column("Value", justify="right")
+    table.add_row("HC plain (ICA-SG %)", f"{result['hc_plain_sg']:g}")
+    table.add_row("HC smart (ICA-SG %)", f"{result['hc_smart_sg']:g}")
+    table.add_row("HC plain (ICA-OF %)", f"{result['hc_plain_of']:g}")
+    table.add_row("HC smart (ICA-OF %)", f"{result['hc_smart_of']:g}")
+    table.add_row("Delta ICA-SG (pp)", f"{result['delta_sg']:g}")
+    table.add_row("Delta ICA-OF (pp)", f"{result['delta_of']:g}")
+    console.print(table)
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def stochastic(
     master_file: Path,
     sweep: str = typer.Option("0,25,50,100", help="Comma-separated PV penetration %s"),

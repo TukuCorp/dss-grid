@@ -63,7 +63,7 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 pip install -e ".[dev,report]"
 ```
 
-The CLI exposes 19 top-level subcommands plus 1 command group (`runs`) (`dss-grid --help`):
+The CLI exposes 20 top-level subcommands plus 1 command group (`runs`) (`dss-grid --help`):
 
 ```bash
 # --- discovery & power flow ---
@@ -94,6 +94,8 @@ dss-grid validate ./models/.../Master.dss ./ref/.../analysis --output-dir runs/v
                                                      # measured agreement vs a partner snapshot dir
 dss-grid protection ./models/.../Master.dss --sweep 0,50,100 --output-dir runs/protection
                                                      # PV-aware fault-current / protection impact by bus
+dss-grid smart-inverter ./models/.../Master.dss --mode volt-var
+                                                     # HC uplift from IEEE 1547-2018 volt-var/volt-watt
 
 # --- uncertainty ---
 dss-grid stochastic ./models/.../Master.dss --sweep 0,25,50,100 --n-trials 50 --seed 0
@@ -169,6 +171,24 @@ Interrupting ratings (bus/device name → kA) are read from an optional sidecar
 **informational only** — every bus is reported unflagged, matching `dss-grid hca`'s default
 behavior of leaving the protection criterion off (rather than flagging every energized bus, as an
 earlier version of this criterion did whenever ratings were unknown).
+
+## Smart inverters & losses
+
+`dss-grid smart-inverter <master_file> --mode volt-var` (or `--mode volt-watt`) compares hosting
+capacity with plain PV against PV under an IEEE 1547-2018 `InvControl` curve, quantifying the HC
+uplift smart-inverter functions unlock:
+
+```bash
+dss-grid smart-inverter ./models/.../Master.dss --mode volt-var --output-dir runs/smart-inverter
+```
+
+Volt-var reactive-power injection and volt-watt active-power curtailment are applied to every
+PVSystem on the circuit; `smart_inverter.csv` reports plain-vs-smart ICA-SG/ICA-OF hosting
+capacity and the delta. Separately, `sweep()` (and therefore `dss-grid hca`/`study`) can bind on
+**losses** as a fifth criterion — a sample is flagged when its losses exceed its scenario's
+baseline (minimum-penetration) losses by more than `losses_max_increase_pct` percent — via
+`StudyConfig.losses_max_increase_pct` / `HostingCapacityConfig.losses_max_increase_pct`, default
+`None` (criterion off, matching every other optional criterion in this tool).
 
 ## Uncertainty
 

@@ -4,7 +4,7 @@
 
 ## Current state
 
-**v1.9.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
+**v1.10.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
 2026-07-15 "next frontier" credibility arc (provenance manifest, measured validation, real
 solar/load profiles) are complete through v1.5.0. Now executing
 `plans/2026-07-17-protection-stochastic-backlog-execution-plan.md`:
@@ -24,7 +24,11 @@ solar/load profiles) are complete through v1.5.0. Now executing
 - **PHASE-04 (v1.9.0, done):** Agent tool-registry parity — 4 → 14 tools, `sweep_hosting_capacity`
   returns SG/OF envelope keys, comparison table gains `HC (SG)`/`HC (OF)` columns. New
   `dss-grid mcp` stdio server (`[mcp]` extra) bridges the full registry to any MCP client.
-- **PHASE-05..06 (v1.10.0–v1.11.0):** Smart inverters + losses criterion, distribution polish —
+- **PHASE-05 (v1.10.0, done):** Smart-inverter (IEEE 1547-2018 volt-var/volt-watt) HC comparison
+  (`dss-grid smart-inverter`, 15th agent tool) and losses as the fifth binding criterion — both
+  default off, so v1.9.0's goldens are unchanged. This completes all five NREL/EPRI-DRIVE
+  criteria (voltage, thermal, protection, flicker, losses) plus the reverse-flow screen.
+- **PHASE-06 (v1.11.0):** Distribution polish (`study --deck`, release workflow, mkdocs site) —
   planned, not yet executed.
 
 ## Task 3 — TEA via REopt fixture replay

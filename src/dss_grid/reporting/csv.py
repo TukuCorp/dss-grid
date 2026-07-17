@@ -166,6 +166,7 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
             "Min p.u. voltage": s.min_pu_voltage,
             "Max p.u. voltage": s.max_pu_voltage,
             "Converged": s.converged,
+            "Losses violations": getattr(s, "n_losses_violations", 0),
         }
         for s in samples
     ]
@@ -211,6 +212,22 @@ def write_stochastic_csv(run_dir: Path, result: Any) -> Path:
     rows = [{"Trial": i, "HC (%)": hc} for i, hc in enumerate(result.trial_hc_pct)]
     path = run_dir / "stochastic_hca.csv"
     pd.DataFrame(rows, columns=["Trial", "HC (%)"]).to_csv(path, index=False)
+    return path
+
+
+def write_smart_inverter_csv(result_dir: Path, result: dict[str, Any]) -> Path:
+    """Write a plain-vs-smart-inverter HC comparison to ``smart_inverter.csv``.
+
+    One row per key of ``result`` (the dict returned by
+    :func:`dss_grid.hosting_capacity.smart_inverter_comparison`).
+    """
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    rows = [{"Metric": key, "Value": value} for key, value in result.items()]
+    path = result_dir / "smart_inverter.csv"
+    pd.DataFrame(rows, columns=["Metric", "Value"]).to_csv(path, index=False)
     return path
 
 

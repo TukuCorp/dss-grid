@@ -25,6 +25,7 @@ EXPECTED_TOOL_NAMES = {
     "validate_replication",
     "protection_report",
     "stochastic_hc",
+    "smart_inverter_hc",
 }
 
 
@@ -32,7 +33,7 @@ def test_registry_has_full_toolset() -> None:
     from dss_grid.agent import build_default_registry
 
     assert set(build_default_registry().names()) == EXPECTED_TOOL_NAMES
-    assert len(EXPECTED_TOOL_NAMES) == 14
+    assert len(EXPECTED_TOOL_NAMES) == 15
 
 
 def test_registry_schemas_are_wellformed() -> None:
@@ -120,6 +121,15 @@ def test_crosscheck_powerflow_tool_smoke() -> None:
     result = _tool_crosscheck_powerflow(str(MINI))
     assert result["buses_compared"] > 0
     assert result["n_exceedances"] >= 0
+
+
+@pytest.mark.slow
+def test_smart_inverter_hc_tool_smoke() -> None:
+    from dss_grid.agent import _tool_smart_inverter_hc
+
+    result = _tool_smart_inverter_hc(str(MINI))
+    assert result["mode"] == "volt-var"
+    assert isinstance(result["delta_sg"], float)
 
 
 @pytest.mark.slow
