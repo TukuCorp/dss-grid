@@ -516,6 +516,74 @@ def sensitivity(
 
 
 @app.command()
+def protection(
+    master_file: Path,
+    sweep: str = typer.Option("0,50,100", help="Comma-separated PV penetration %s"),
+    margin_pct: float | None = typer.Option(
+        None, "--margin-pct", help="Coordination-margin erosion threshold (percent)"
+    ),
+    output_dir: Path = typer.Option(Path("runs/protection"), "--output-dir"),
+) -> None:
+    """Report fault-current/protection impact of PV penetration, bus by bus.
+
+    Reads interrupting ratings from ``<master_dir>/interrupting_ratings.yaml``
+    when present (bus/device name -> kA); with no ratings file, every bus is
+    reported unflagged (the criterion is informational only in that case).
+    """
+    from rich.console import Console
+    from rich.table import Table
+
+    from dss_grid.hosting_capacity import protection_report
+    from dss_grid.protection import parse_interrupting_ratings
+    from dss_grid.reporter import write_protection_csv, write_run_meta
+    from dss_grid.results import write_manifest
+
+    console = Console()
+    try:
+        penetrations = [float(x) for x in sweep.split(",") if x.strip()]
+    except ValueError as exc:
+        console.print(f"[red]Invalid --sweep value {sweep!r}: {exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    ratings = parse_interrupting_ratings(master_file)
+    rows = protection_report(
+        master_file,
+        penetrations,
+        interrupting_ratings=ratings or None,
+        protection_margin_pct=margin_pct,
+    )
+    write_run_meta(output_dir, master_file, extra={"command": "protection"})
+    write_manifest(
+        output_dir,
+        command="protection",
+        master_file=master_file,
+        config={"sweep": penetrations, "margin_pct": margin_pct, "ratings": ratings},
+    )
+    csv_path = write_protection_csv(output_dir, rows)
+
+    table = Table(title=f"Protection impact: {master_file}")
+    table.add_column("Bus")
+    table.add_column("Baseline (kA)", justify="right")
+    table.add_column("Max-pen (kA)", justify="right")
+    table.add_column("Delta (kA)", justify="right")
+    table.add_column("Rating (kA)", justify="right")
+    table.add_column("Flagged", justify="right")
+    for r in rows:
+        table.add_row(
+            r["Bus"],
+            f"{r['Baseline Isc (kA)']:.3f}",
+            f"{r['Max-penetration Isc (kA)']:.3f}",
+            f"{r['Delta (kA)']:+.3f}",
+            f"{r['Rating (kA)']:.3f}" if r["Rating (kA)"] != "" else "",
+            "Y" if r["Flagged"] else "N",
+        )
+    console.print(table)
+    n_flagged = sum(1 for r in rows if r["Flagged"])
+    console.print(f"[green]{n_flagged}/{len(rows)} buses flagged[/green]")
+    console.print(f"[green]Wrote {csv_path}[/green]")
+
+
+@app.command()
 def report(run_dir: Path, llm: bool = False) -> None:
     """Render Plotly HTML + markdown report for a completed run."""
     from rich.console import Console

@@ -187,16 +187,24 @@ def check_reverse_power_flow(dss: Any) -> dict[str, float]:
 def check_fault_current_violations(
     fault_currents: dict[str, float],
     ratings: dict[str, float] | None = None,
+    *,
+    flag_unknown: bool = False,
 ) -> dict[str, float]:
     """Return ``{bus: fault_current_kA}`` for buses exceeding interrupting ratings.
 
-    When ``ratings`` is None (ratings unknown), all buses with non-zero fault
-    current are flagged with the note value -1.0 to indicate "rating unknown".
-    Otherwise only buses whose fault current exceeds the provided interrupting
-    rating are returned.
+    When ``ratings`` is None (ratings unknown) and ``flag_unknown`` is False
+    (the default), the criterion is inactive and this returns ``{}`` — with no
+    known ratings there is nothing to bind against. Passing
+    ``flag_unknown=True`` restores the legacy behavior of flagging every bus
+    with non-zero fault current with the note value -1.0 ("rating unknown").
+    When ``ratings`` is provided, only buses whose fault current exceeds their
+    interrupting rating are returned; buses absent from ``ratings`` are
+    flagged with -1.0 only when ``flag_unknown`` is True.
     """
     violations: dict[str, float] = {}
     if ratings is None:
+        if not flag_unknown:
+            return violations
         for bus, isc_ka in fault_currents.items():
             if isc_ka > 0:
                 violations[bus] = -1.0

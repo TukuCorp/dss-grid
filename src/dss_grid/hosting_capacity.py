@@ -163,6 +163,8 @@ def sweep(
     scenarios: list | None = None,
     voltage_step_pct: float = 0.03,
     control_mode: str = "default",
+    interrupting_ratings: dict[str, float] | None = None,
+    protection_margin_pct: float | None = None,
 ) -> list[HCSample]:
     """Run a PV penetration sweep and return one :class:`HCSample` per level per scenario.
 
@@ -172,9 +174,16 @@ def sweep(
 
     ``control_mode`` may be ``"default"`` (controls active) or ``"off"``
     (``Set ControlMode=OFF``) for regulator/LTC/cap-bank comparison studies.
+
+    ``interrupting_ratings`` (bus -> kA) enables the protection criterion; when
+    ``None`` or empty, ``n_protection_violations`` is always 0 (criterion off).
+    ``protection_margin_pct`` optionally also flags buses whose fault current
+    has eroded coordination margin against a rising baseline (see
+    :func:`dss_grid.protection.check_protection_impact`).
     """
     from dss_grid import checks
-    from dss_grid.solver import _command, _load_dss, bus_pu_voltages, fault_study
+    from dss_grid.protection import check_protection_impact
+    from dss_grid.solver import _command, _load_dss, bus_pu_voltages, fault_study_in_place
 
     if dss is None:
         dss = _load_dss()
@@ -184,8 +193,10 @@ def sweep(
         scenarios = [{"name": "peak", "load_mult": 1.0}]
 
     samples: list[HCSample] = []
+    min_pen = min(penetrations_pct) if penetrations_pct else None
 
     for sc in scenarios:
+        faults_base: dict[str, float] | None = None
         for p in penetrations_pct:
             factor = p / 100.0
             _command(dss, "Clear")
@@ -217,6 +228,19 @@ def sweep(
 
             der_on_v: dict[str, float] = {name: v for v, name in bus_v}
 
+            # Fault study runs in-place (PV scaling intact) before the flicker
+            # block below zeroes PV irradiance — otherwise protection would be
+            # blind to DER fault contribution. See ASM-004 in the frontier plan.
+            faults_pen = fault_study_in_place(dss)
+            if p == min_pen:
+                faults_base = faults_pen
+            n_prot_violations = check_protection_impact(
+                faults_base if faults_base is not None else faults_pen,
+                faults_pen,
+                interrupting_ratings,
+                margin_pct=protection_margin_pct,
+            )
+
             for name in _existing_pv_names(dss):
                 _command(dss, f"Edit PVSystem.{name} irradiance=0")
             _command(dss, "Solve")
@@ -229,9 +253,6 @@ def sweep(
                     max_step=voltage_step_pct,
                 )
             )
-
-            fault_currents = fault_study(master_file, dss=dss)
-            n_prot_violations = len(checks.check_fault_current_violations(fault_currents))
 
             samples.append(
                 HCSample(
@@ -252,6 +273,74 @@ def sweep(
                 )
             )
     return samples
+
+
+def protection_report(
+    master_file: Path,
+    penetrations_pct: list[float],
+    interrupting_ratings: dict[str, float] | None = None,
+    protection_margin_pct: float | None = None,
+) -> list[dict[str, Any]]:
+    """Build per-bus protection-impact rows at baseline vs max-penetration PV.
+
+    Runs an in-place fault study at ``min(penetrations_pct)`` (the baseline,
+    least PV) and at ``max(penetrations_pct)`` (the most PV-scaled state), and
+    returns one row per bus that appears in the max-penetration fault study:
+    ``Bus``, ``Baseline Isc (kA)``, ``Max-penetration Isc (kA)``,
+    ``Delta (kA)``, ``Rating (kA)`` (empty string when unrated), and
+    ``Flagged`` (bool), using the same binding rule as
+    :func:`dss_grid.protection.check_protection_impact`. Returns ``[]`` when
+    ``penetrations_pct`` is empty.
+    """
+    from dss_grid.solver import _command, _load_dss, fault_study_in_place
+
+    if not penetrations_pct:
+        return []
+    ratings = interrupting_ratings or {}
+    master_file = Path(master_file)
+    dss = _load_dss()
+
+    def _solve_at(pct: float) -> dict[str, float]:
+        factor = pct / 100.0
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        if _existing_pv_names(dss):
+            _scale_existing_pv(dss, factor)
+        else:
+            _synthesize_pv(dss, factor)
+        _command(dss, "Solve")
+        return fault_study_in_place(dss)
+
+    faults_base = _solve_at(min(penetrations_pct))
+    faults_max = _solve_at(max(penetrations_pct))
+
+    rows: list[dict[str, Any]] = []
+    for bus in sorted(faults_max):
+        isc_max = faults_max[bus]
+        isc_base = faults_base.get(bus, 0.0)
+        rating = ratings.get(bus)
+        if rating is None:
+            flagged = False
+        else:
+            exceeds = isc_max > rating
+            margin_eroded = (
+                protection_margin_pct is not None
+                and isc_base > 0
+                and isc_max > isc_base * (1 + protection_margin_pct / 100)
+                and isc_max > rating * (1 - protection_margin_pct / 100)
+            )
+            flagged = exceeds or margin_eroded
+        rows.append(
+            {
+                "Bus": bus,
+                "Baseline Isc (kA)": isc_base,
+                "Max-penetration Isc (kA)": isc_max,
+                "Delta (kA)": isc_max - isc_base,
+                "Rating (kA)": rating if rating is not None else "",
+                "Flagged": flagged,
+            }
+        )
+    return rows
 
 
 def _evaluate_bus_pv_detail(

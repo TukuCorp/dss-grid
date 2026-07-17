@@ -5,6 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-07-17
+
+### Fixed
+- **Protection is now a real, PV-aware binding criterion** (`dss_grid.checks`,
+  `dss_grid.protection`, `dss_grid.solver`, `dss_grid.hosting_capacity`):
+  `check_fault_current_violations` gained `flag_unknown: bool = False`, so unknown ratings no
+  longer flag every energized bus by default (the old stub's behavior, preserved only when
+  `flag_unknown=True`); `sweep()` now runs `fault_study_in_place` — an in-place fault study on
+  the currently-loaded, PV-scaled circuit — instead of `fault_study(master_file, dss=dss)`, which
+  discarded PV scaling by re-`Clear`+`Redirect`ing the base circuit and made protection inert to
+  DER contribution. `check_protection_impact` binds per bus on outright interrupting-rating
+  exceedance or, optionally, eroded coordination margin (`protection_margin_pct`).
+- **Manifest input hashes are now platform-stable**: added `.gitattributes` normalizing `.dss`,
+  `.py`, `.csv`, `.json`, `.yaml`/`.yml`, `.md`, and `.toml` files to LF on checkout, so
+  `dss_grid.results.sha256_file` reports the same digest for the same committed model
+  regardless of the checking-out machine's `core.autocrlf` setting.
+
+### Added
+- **`dss-grid protection <master_file>`**: reports per-bus fault current at the lowest and
+  highest swept PV penetration levels (baseline vs PV-scaled), the delta, any configured
+  interrupting rating, and whether the bus is flagged; writes `protection.csv` +
+  `manifest.json`. Ratings are read from an optional sidecar
+  `<master_dir>/interrupting_ratings.yaml` (bus/device name → kA).
+- **`sweep()` gained `interrupting_ratings` and `protection_margin_pct` keyword parameters**
+  (both optional, default `None` ⇒ criterion off); threaded through `HostingCapacityConfig` and
+  the new `StudyConfig.interrupting_ratings` / `StudyConfig.protection_margin_pct` fields into
+  `run_study`.
+- **`hosting_capacity.protection_report`**: builds the per-bus protection-impact rows consumed
+  by the CLI command and (indirectly) future report integration.
+- **`tests/test_cli_surface.py`**: a drift guard asserting the README's documented CLI command
+  count matches `len(app.registered_commands)`, so future command additions can't silently go
+  undocumented.
+
+### Changed
+- **Mini-feeder golden HC literals updated**: `hosting_capacity_sg`/`hosting_capacity_of` on
+  `tests/fixtures/mini/Master.dss` move from `0.0`/`0.0` to `100.0`/`50.0`. This was **entirely**
+  caused by the protection stub flagging every bus regardless of physics; with protection
+  correctly defaulting off (no ratings supplied), the mini feeder is violation-free across its
+  whole swept ladder and per-level min-voltage literals are unchanged, confirming this is not a
+  physics regression. See the updated docstring in `tests/test_golden_mini_feeder.py`.
+
+### Removed
+- **Repo hygiene**: deleted nine already-git-ignored, one-shot report-generator scripts from the
+  repo root (`.make_report.py`, `.probe.py`, `.xc.py`, `.report_phase2.py` … `.report_phase7.py`,
+  `.report_final.py`) — their HTML outputs remain committed under `reports/`.
+- **README**: removed the `ditto` bullet from the open-source stack list (never a dependency nor
+  imported anywhere in `src/`).
+
 ## [1.5.0] - 2026-07-16
 
 ### Added
@@ -125,6 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private-wire DPPA/BESS analysis (near + far cases)
 - CI on Python 3.11/3.12, ruff + mypy clean, 171 tests passing
 
+[1.6.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.1.0...v1.4.0
 [1.1.0]: https://github.com/tah-allotrope/dss-grid/compare/v1.0.0...v1.1.0

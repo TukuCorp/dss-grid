@@ -214,19 +214,8 @@ def solve_all(
     return results
 
 
-def fault_study(master_file: Path, dss: Any | None = None) -> dict[str, float]:
-    """Run a fault study and return ``{bus_name: Isc_kA}`` for each bus.
-
-    Sets ``Mode=Faultstudy``, solves, collects per-bus fault currents via
-    ``dss.Bus.Isc()``, then restores snapshot mode. Returns the dict of
-    buses with non-zero fault current magnitude.
-    """
-    if dss is None:
-        dss = _load_dss()
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{Path(master_file)}"')
-    _command(dss, "Set Mode=Faultstudy")
-    _command(dss, "Solve")
+def _collect_fault_currents(dss: Any) -> dict[str, float]:
+    """Read per-bus fault current (kA) off the already-solved circuit."""
     fault_currents: dict[str, float] = {}
     for name in dss.Circuit.AllBusNames():
         dss.Circuit.SetActiveBus(name)
@@ -236,8 +225,44 @@ def fault_study(master_file: Path, dss: Any | None = None) -> dict[str, float]:
             max_isc = max(mags)
             if max_isc > 0:
                 fault_currents[name] = max_isc / 1000.0  # A -> kA
+    return fault_currents
+
+
+def fault_study(master_file: Path, dss: Any | None = None) -> dict[str, float]:
+    """Run a fresh fault study and return ``{bus_name: Isc_kA}`` for each bus.
+
+    Clears and re-``Redirect``s the master file, sets ``Mode=Faultstudy``,
+    solves, collects per-bus fault currents via ``dss.Bus.Isc()``, then
+    restores snapshot mode. Returns the dict of buses with non-zero fault
+    current magnitude.
+    """
+    if dss is None:
+        dss = _load_dss()
+    _command(dss, "Clear")
+    _command(dss, f'Redirect "{Path(master_file)}"')
+    _command(dss, "Set Mode=Faultstudy")
+    _command(dss, "Solve")
+    fault_currents = _collect_fault_currents(dss)
     _command(dss, "Set Mode=SnapShot")
     return fault_currents
+
+
+def fault_study_in_place(dss: Any) -> dict[str, float]:
+    """Run a fault study on the already-loaded circuit, without re-``Redirect``.
+
+    Unlike :func:`fault_study`, this does not ``Clear``/``Redirect`` the
+    master file first, so it reflects whatever PV/DER scaling is currently
+    applied to ``dss`` (e.g. mid-sweep). Sets ``Mode=Faultstudy``, solves,
+    collects per-bus fault currents, then restores snapshot mode in a
+    ``finally`` block so a failure never leaves the circuit stuck in
+    fault-study mode.
+    """
+    try:
+        _command(dss, "Set Mode=Faultstudy")
+        _command(dss, "Solve")
+        return _collect_fault_currents(dss)
+    finally:
+        _command(dss, "Set Mode=SnapShot")
 
 
 def solve_timeseries(

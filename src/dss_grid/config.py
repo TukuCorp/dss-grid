@@ -56,6 +56,8 @@ class HostingCapacityConfig(BaseModel):
     synthesize_pv_if_missing: bool = True
     # Optional interrupting ratings for protection criterion: bus/device name -> kA
     interrupting_ratings: dict[str, float] = Field(default_factory=dict)
+    # Optional coordination-margin threshold (percent) for the protection criterion
+    protection_margin_pct: float | None = None
 
 
 class ProjectConfig(BaseModel):
@@ -147,6 +149,10 @@ class StudyConfig(BaseModel):
     )
     private_wire: PrivateWireConfig | None = None
     tea: TEAConfig | None = None
+    # Optional interrupting ratings for protection criterion: bus/device name -> kA
+    interrupting_ratings: dict[str, float] = Field(default_factory=dict)
+    # Optional coordination-margin threshold (percent) for the protection criterion
+    protection_margin_pct: float | None = None
 
 
 def load_study_config(path: Path) -> StudyConfig:

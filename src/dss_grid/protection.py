@@ -1,0 +1,74 @@
+"""Protection / fault-current criterion (NREL §1.1.1 criterion #4).
+
+Turns fault-current impact into a real, ratings-aware, PV-contribution-aware
+binding criterion instead of the stub that flagged every bus whenever
+ratings were unknown (``dss_grid.checks.check_fault_current_violations``
+with ``ratings=None``). See :func:`dss_grid.solver.fault_study_in_place` for
+the in-place (PV-scaling-preserving) fault study this module consumes.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+
+def parse_interrupting_ratings(master_file: Path) -> dict[str, float]:
+    """Read a sidecar ``<master_dir>/interrupting_ratings.yaml`` if present.
+
+    Expected format: a mapping of bus or device name to interrupting rating
+    in kA, e.g. ``{"busA": 10.0, "busB": 12.5}``. Returns ``{}`` when the
+    sidecar file does not exist.
+    """
+    import yaml
+
+    path = Path(master_file).parent / "interrupting_ratings.yaml"
+    if not path.exists():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not data:
+        return {}
+    return {str(k): float(v) for k, v in data.items()}
+
+
+def fault_current_contribution(
+    faults_base: dict[str, float],
+    faults_pen: dict[str, float],
+) -> dict[str, float]:
+    """Return per-bus ``faults_pen[b] - faults_base.get(b, 0.0)`` (kA)."""
+    return {bus: isc - faults_base.get(bus, 0.0) for bus, isc in faults_pen.items()}
+
+
+def check_protection_impact(
+    faults_base: dict[str, float],
+    faults_pen: dict[str, float],
+    ratings: dict[str, float] | None,
+    *,
+    margin_pct: float | None = None,
+) -> int:
+    """Count buses whose fault current now exceeds their interrupting rating.
+
+    A rated bus ``b`` counts as a violation when its penetration-level fault
+    current exceeds its rating outright, OR (when ``margin_pct`` is given)
+    when it has grown past ``faults_base[b] * (1 + margin_pct/100)`` from a
+    nonzero baseline AND has also crossed within ``margin_pct`` percent of
+    its rating (``faults_pen[b] > ratings[b] * (1 - margin_pct/100)``) —
+    signaling eroded coordination margin, not just an outright exceedance.
+    Buses absent from ``ratings`` never count (unrated ⇒ criterion inactive
+    for that bus); when ``ratings`` is empty or ``None``, returns 0.
+    """
+    if not ratings:
+        return 0
+    count = 0
+    for bus, rating in ratings.items():
+        pen = faults_pen.get(bus, 0.0)
+        base = faults_base.get(bus, 0.0)
+        exceeds = pen > rating
+        margin_eroded = (
+            margin_pct is not None
+            and base > 0
+            and pen > base * (1 + margin_pct / 100)
+            and pen > rating * (1 - margin_pct / 100)
+        )
+        if exceeds or margin_eroded:
+            count += 1
+    return count

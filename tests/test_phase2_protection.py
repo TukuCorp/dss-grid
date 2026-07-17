@@ -7,7 +7,7 @@ from dss_grid.checks import check_fault_current_violations
 
 def test_no_ratings_flags_unknown() -> None:
     fault_currents = {"bus_a": 5.0, "bus_b": 0.0, "bus_c": 12.5}
-    result = check_fault_current_violations(fault_currents, ratings=None)
+    result = check_fault_current_violations(fault_currents, ratings=None, flag_unknown=True)
     assert "bus_a" in result
     assert "bus_b" not in result
     assert "bus_c" in result

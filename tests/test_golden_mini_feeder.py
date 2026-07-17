@@ -9,6 +9,15 @@ Scalars that carry solver noise are rounded (losses to 2 dp, p.u. voltages to
 3 dp); integer counts and the converged flag are pinned exactly. If a future
 OpenDSS wheel legitimately shifts a rounded value, update the literal here and
 note the platform.
+
+HC literals updated 2026-07-17: protection criterion fixed (the stub used to
+flag every energized bus as a fault-current violation whenever interrupting
+ratings were unknown, which pinned this fixture's hosting capacity at 0%
+regardless of physics). With no ratings supplied, protection now defaults OFF
+(0 violations everywhere) and the mini feeder is violation-free through the
+whole swept ladder: hosting_capacity_sg binds at the top of the ladder (100%)
+and hosting_capacity_of binds at 50% (see the per-scenario min-voltage check
+below, unchanged, for confirmation this is not a physics regression).
 """
 
 from __future__ import annotations
@@ -52,9 +61,10 @@ def test_golden_hosting_capacity_sweep() -> None:
     # Two scenarios x three penetration levels.
     assert len(samples) == 6
 
-    # No PV headroom on this deliberately marginal fixture (binding at 0 %).
-    assert hosting_capacity_sg(samples) == 0.0
-    assert hosting_capacity_of(samples) == 0.0
+    # Violation-free across the whole ladder now that protection defaults OFF
+    # (no interrupting ratings supplied) instead of flagging every bus.
+    assert hosting_capacity_sg(samples) == 100.0
+    assert hosting_capacity_of(samples) == 50.0
 
     peak = [s for s in samples if s.scenario == "peak"]
     assert [s.penetration_pct for s in peak] == [0.0, 50.0, 100.0]

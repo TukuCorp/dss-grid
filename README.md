@@ -49,7 +49,6 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 
 - [**OpenDSS**](https://www.epri.com/pages/sa/opendss) (EPRI) via [`opendssdirect.py`](https://github.com/dss-extensions/OpenDSSDirect.py)
 - [`pandapower`](https://www.pandapower.org/) (Fraunhofer IEE / Univ. Kassel)
-- [`NREL ditto`](https://github.com/NREL/ditto) for optional model translation (CYME, PSS/E, GridLAB-D ↔ OpenDSS)
 - [`pydantic`](https://docs.pydantic.dev/) + [`typer`](https://typer.tiangolo.com/) + [`rich`](https://rich.readthedocs.io/)
 - Optional: [`plotly`](https://plotly.com/python/) for interactive HTML dashboards
 - Optional agent providers: Anthropic Claude API or any OpenAI-compatible local model (e.g. via `ollama`/`vllm`) — neither required for the core analyzer
@@ -64,7 +63,7 @@ The partner outputs (CSVs and PNGs) live under `ref/.../analysis/`.
 pip install -e ".[dev,report]"
 ```
 
-The CLI exposes 16 subcommands (`dss-grid --help`):
+The CLI exposes 17 subcommands (`dss-grid --help`):
 
 ```bash
 # --- discovery & power flow ---
@@ -93,6 +92,8 @@ dss-grid charts runs/475                            # slide-ready PNGs for prese
 # --- validation ---
 dss-grid validate ./models/.../Master.dss ./ref/.../analysis --output-dir runs/validate
                                                      # measured agreement vs a partner snapshot dir
+dss-grid protection ./models/.../Master.dss --sweep 0,50,100 --output-dir runs/protection
+                                                     # PV-aware fault-current / protection impact by bus
 
 # --- agent ---
 # deterministic plan (no API key):
@@ -140,6 +141,23 @@ against them directly. Instead, `tests/fixtures/validation/udico_fingerprint.jso
 partner files, never the partner's data itself — and `tests/test_validation.py` regression-guards
 that agreement against feeder 475 whenever `ref/` is present locally, so a future refactor that
 silently drifts the replication is caught immediately.
+
+## Protection
+
+`dss-grid protection <master_file>` runs an **in-place** fault-current study (the circuit's PV
+scaling is preserved, unlike a fresh `Clear`/`Redirect`ed solve) at both the lowest and highest
+swept penetration levels, and reports each bus's baseline vs PV-scaled fault current, the delta,
+and whether it exceeds an optional interrupting rating:
+
+```bash
+dss-grid protection ./models/.../Master.dss --sweep 0,50,100 --output-dir runs/protection
+```
+
+Interrupting ratings (bus/device name → kA) are read from an optional sidecar
+`<master_dir>/interrupting_ratings.yaml`. With no ratings supplied, the criterion is
+**informational only** — every bus is reported unflagged, matching `dss-grid hca`'s default
+behavior of leaving the protection criterion off (rather than flagging every energized bus, as an
+earlier version of this criterion did whenever ratings were unknown).
 
 ## Repo layout
 

@@ -117,13 +117,16 @@ def test_sweep_synthesizes_pv_and_reaches_capacity() -> None:
     by_pct = {s.penetration_pct: s for s in samples}
     # Synthesizing PV at the load bus offloads the DAIDAT transformer at 100%...
     assert by_pct[0].n_xfmr_overloads == 1
-    # Protection criterion flags "rating unknown" for all buses (no ratings data).
-    # Thermal/voltage criteria are clean at 100% PV.
+    # Protection now defaults OFF with no interrupting ratings supplied (2026-07-17:
+    # the old stub used to flag "rating unknown" for every energized bus regardless
+    # of PV; see tests/test_golden_mini_feeder.py for the same fix on the mini
+    # feeder). Thermal/voltage criteria are clean at 100% PV.
     assert by_pct[100].n_xfmr_overloads == 0
     assert by_pct[100].n_overvoltages == 0
     assert by_pct[100].n_undervoltages == 0
+    assert by_pct[100].n_protection_violations == 0
     # ...but heavy over-build pushes voltage up past the 1.05 limit eventually.
     assert by_pct[400].max_pu_voltage > by_pct[100].max_pu_voltage
-    # Without interrupting ratings, protection flags are "rating unknown" so
-    # SG HC includes protection violations; thermal-only HC is still >= 100.
-    assert hosting_capacity(samples) == 0.0  # protection flags known-unknown
+    # With protection off by default (no ratings data) and 100% PV violation-free,
+    # 100 is now the highest clean penetration in this ladder (400% overvolts).
+    assert hosting_capacity(samples) == 100

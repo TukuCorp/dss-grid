@@ -1,10 +1,23 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-07-09
+**Last updated:** 2026-07-17
 
 ## Current state
 
-**v1.0.0 released.** Plans 1–4 of the NREL/UDICO replication are complete. Task 3 TEA integration is complete. Foundation-first hardening (phases 3–5 of next-level plan) is complete.
+**v1.6.0 in progress.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, and the
+2026-07-15 "next frontier" credibility arc (provenance manifest, measured validation, real
+solar/load profiles) are complete through v1.5.0. Now executing
+`plans/2026-07-17-protection-stochastic-backlog-execution-plan.md`:
+
+- **PHASE-01 (v1.6.0):** Protection is now a real, PV-aware, ratings-aware binding criterion
+  (`sweep()` runs an in-place fault study before PV irradiance is zeroed for the flicker check,
+  default OFF with no ratings supplied); `dss-grid protection` reports per-bus baseline vs
+  PV-scaled fault current; `.gitattributes` normalizes line endings for stable cross-platform
+  manifest hashes; root droppings removed.
+- **PHASE-02 (v1.7.0):** Stochastic hosting capacity (Monte-Carlo P10/P50/P90) + solve cache —
+  planned, not yet executed at time of this note (see the plan for status as work proceeds).
+- **PHASE-03..06 (v1.8.0–v1.11.0):** Run registry/report integration, agent+MCP parity, smart
+  inverters + losses criterion, distribution polish — planned, not yet executed.
 
 ## Task 3 — TEA via REopt fixture replay
 
@@ -13,32 +26,47 @@
 - Scenarios: EVN baseline, rooftop PV+BESS, private-wire near, and private-wire far.
 - Economics: exact CIT schedule recompute, NPV/LCOE/IRR/payback/bill savings, wire/bay adders.
 - Grid: far case uses an assumed 350 MVA, X/R=9 lumped 110/22 kV Thevenin equivalent.
-- Outputs: distance breakeven, tornado sensitivity, report/PNG figure builders, agent narration.
-- Deck: TEA slides (metrics, breakeven, tornado) appended via `present/append_tea_slides.py`.
-- Agent: `narrate_tea()` wired into the deterministic scripted plan's comparison report.
+- Real solar/load profiles (v1.5.0): `dss_grid.profiles` ingests measured load CSVs and
+  offline-cached PVWatts shapes into both TEA and QSTS.
 
-## Foundation-first hardening (next-level plan)
+## Protection criterion (v1.6.0)
 
-- **PHASE-01:** Green suite + golden regression + model ID refresh + README update (completed prior)
-- **PHASE-02:** Reporting subpackage refactor (completed prior)
-- **PHASE-03:** Thin CLI + library study functions (`studies.py` with `run_tea_study`, `run_private_wire_study`)
-- **PHASE-04:** Unified study driver (`dss-grid study study.yaml` + `StudyConfig` + `run_study`)
-- **PHASE-05:** Configurable voltage bases, CHANGELOG.md, version bump to 1.0.0
+- `check_fault_current_violations(..., flag_unknown=False)` defaults OFF instead of flagging
+  every energized bus when ratings are unknown.
+- `fault_study_in_place(dss)` (in `solver.py`) runs the fault study on the currently-loaded,
+  PV-scaled circuit instead of rebuilding the PV-free base circuit.
+- `dss_grid.protection.check_protection_impact` binds on outright rating exceedance or
+  (optionally) eroded coordination margin; `dss-grid protection` surfaces it per bus.
+- The mini-feeder golden HC changed from `0.0`/`0.0` to `100.0`/`50.0` (SG/OF) — this was the
+  stub flagging every bus, not a physics regression; see the docstring in
+  `tests/test_golden_mini_feeder.py`.
+
+## Provenance & validation (v1.4.0–v1.5.0)
+
+- `manifest.json` (schema version, dss-grid version, git commit, input SHA-256s, resolved
+  config) + typed `*.json` result envelopes beside every run's CSVs.
+- `dss-grid validate` computes measured replication agreement (voltage RMSE, violation Jaccard,
+  loading/loss error) against a partner snapshot dir; a committed, license-safe fingerprint
+  regression-guards feeder 475 agreement in CI when `ref/` is present.
 
 ## Scope decisions
 
-- CI and normal execution use fixture replay only; no real REopt calls were made.
+- CI and normal execution use fixture replay only; no real REopt or PVWatts network calls.
 - Economics are DER-versus-EVN-baseline only. Grid-upgrade deferral value is excluded.
 - REopt is a single-site approximation constrained by HCA, not CADET network optimization.
 - Voltage bases are configurable via `PrivateWireConfig.voltage_bases_kv` (default `[22.0, 0.4]`).
+- Protection defaults OFF (no ratings ⇒ no violations); ratings are opt-in via
+  `HostingCapacityConfig.interrupting_ratings` / `StudyConfig.interrupting_ratings` or a sidecar
+  `interrupting_ratings.yaml` next to a master file.
 
 ## Review / results
 
-- **176 tests pass** offline (171 original + 5 new from phases 3–4); ruff clean.
-- **Library/studies.py:** `run_tea_study`, `run_private_wire_study`, `run_study` separate orchestration from CLI.
+- Full suite green (17 CLI commands, `dss-grid protection` added in v1.6.0); ruff + mypy clean.
+- **Library/studies.py:** `run_tea_study`, `run_private_wire_study`, `run_study` separate
+  orchestration from CLI; `run_study` now threads `interrupting_ratings`/`protection_margin_pct`.
 - **Config/study:** `StudyConfig` + `load_study_config` enable unified YAML-driven studies.
 - **CLI/study:** `dss-grid study examples/study.yaml` runs HCA + private-wire + TEA from one config.
-- **Version:** 1.0.0 (Production/Stable); CHANGELOG.md documents all changes.
-- **Final report:** `reports/2026-05-30-final-dss-grid-replication.html` (from `.report_final.py`).
+- **Final report:** `reports/2026-05-30-final-dss-grid-replication.html` (historical; the
+  one-shot `.report_*.py` generator scripts that produced it were removed as repo hygiene —
+  they were already git-ignored and their outputs are committed under `reports/`).
 - **Deck:** `present/dss-grid-hosting-capacity.pptx` includes TEA addendum (4 slides).
-- **TEA PNGs:** `present/assets/charts/tea_metrics.png`, `tea_breakeven.png`, `tea_tornado.png`.

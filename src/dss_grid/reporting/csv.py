@@ -174,6 +174,29 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
     return path
 
 
+def write_protection_csv(result_dir: Path, rows: list[dict[str, Any]]) -> Path:
+    """Write a per-bus protection/fault-current impact table to ``protection.csv``.
+
+    ``rows`` are dicts with keys ``Bus``, ``Baseline Isc (kA)``,
+    ``Max-penetration Isc (kA)``, ``Delta (kA)``, ``Rating (kA)``, ``Flagged``.
+    """
+    import pandas as pd
+
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    path = result_dir / "protection.csv"
+    columns = [
+        "Bus",
+        "Baseline Isc (kA)",
+        "Max-penetration Isc (kA)",
+        "Delta (kA)",
+        "Rating (kA)",
+        "Flagged",
+    ]
+    pd.DataFrame(rows, columns=columns).to_csv(path, index=False)
+    return path
+
+
 def write_locational_hca_csv(result_dir: Path, results: list, feeder_label: str = "") -> Path:
     """Write a per-bus locational HC table to ``locational_hca.csv``."""
     import pandas as pd
