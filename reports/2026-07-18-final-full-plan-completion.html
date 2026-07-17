@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final Report :: dss-grid Next-Frontier Execution — Full Plan Completion</title>
+  <meta name="color-scheme" content="dark light">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) {
+        return;
+      }
+
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'base',
+        securityLevel: 'loose',
+        themeVariables: {
+          primaryColor: '#f3ead9',
+          primaryTextColor: '#1f1912',
+          primaryBorderColor: '#9d6b37',
+          lineColor: '#3b6f76',
+          secondaryColor: '#efe4d0',
+          tertiaryColor: '#ffffff',
+          background: '#fbf7f1',
+          mainBkg: '#fbf7f1',
+          nodeBorder: '#9d6b37',
+          clusterBkg: '#f7efdf',
+          clusterBorder: '#3b6f76',
+          edgeLabelBackground: '#fbf7f1'
+        }
+      });
+
+      await mermaid.run({ nodes: blocks });
+    }
+
+    const run = () => initMermaid().catch((error) => console.error('Mermaid render failed', error));
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run, { once: true });
+    } else {
+      run();
+    }
+  </script>
+  <style>
+    :root {
+      --paper: #fbf7f1;
+      --paper-strong: #fffdf9;
+      --ink: #1f1912;
+      --ink-soft: #5f564c;
+      --line: #dccdb6;
+      --line-strong: #bfa37d;
+      --accent: #9d6b37;
+      --accent-soft: #efe4d0;
+      --accent-2: #3b6f76;
+      --shadow: 0 18px 40px rgba(49, 33, 16, 0.08);
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --radius-sm: 12px;
+      --page-width: 1040px;
+      --display-font: Georgia, "Times New Roman", serif;
+      --body-font: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --mono-font: "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(157, 107, 55, 0.09), transparent 26%),
+        radial-gradient(circle at 88% 10%, rgba(59, 111, 118, 0.08), transparent 22%),
+        linear-gradient(180deg, #f7f1e7 0%, #fbf7f1 28%, #f6efe5 100%);
+      font-family: var(--body-font);
+      line-height: 1.65;
+      letter-spacing: 0.01em;
+    }
+
+    a {
+      color: var(--accent-2);
+    }
+
+    code,
+    pre,
+    .technical,
+    .meta-chip,
+    .section-index,
+    .eyebrow,
+    .stat-label,
+    .stat-value,
+    .mermaid {
+      font-family: var(--mono-font);
+    }
+
+    .page-shell {
+      width: min(var(--page-width), calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 56px;
+    }
+
+    .hero {
+      padding: 34px;
+      border: 1px solid rgba(159, 123, 79, 0.28);
+      border-radius: 30px;
+      background:
+        linear-gradient(135deg, rgba(157, 107, 55, 0.1), transparent 34%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.86)),
+        var(--paper-strong);
+      box-shadow: var(--shadow);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr);
+      gap: 24px;
+      align-items: end;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .title {
+      margin: 0;
+      max-width: 18ch;
+      font-family: var(--display-font);
+      font-size: clamp(2.2rem, 4vw, 3.6rem);
+      line-height: 0.98;
+      letter-spacing: -0.03em;
+      text-wrap: balance;
+    }
+
+    .lede {
+      margin: 18px 0 0;
+      max-width: 60ch;
+      color: var(--ink-soft);
+      font-size: 1rem;
+    }
+
+    .takeaway {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-left: 4px solid var(--accent-2);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      background: rgba(59, 111, 118, 0.08);
+      color: #20373a;
+      font-size: 1.02rem;
+    }
+
+    .meta-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .meta-card,
+    .section,
+    .subcard,
+    .empty-state {
+      border: 1px solid rgba(95, 72, 46, 0.12);
+      background: rgba(255, 253, 249, 0.88);
+      box-shadow: var(--shadow);
+    }
+
+    .meta-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+    }
+
+    .meta-label {
+      color: var(--ink-soft);
+      font-size: 0.76rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .meta-chip {
+      margin-top: 8px;
+      color: var(--accent);
+      font-size: 1rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .section {
+      margin-top: 22px;
+      padding: 24px;
+      border-radius: var(--radius-lg);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px 18px;
+      align-items: end;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-index {
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .section-title {
+      margin: 0;
+      font-family: var(--display-font);
+      font-size: clamp(1.45rem, 2vw, 2rem);
+      line-height: 1.05;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .stat-grid,
+    .appendix-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .appendix-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .subcard {
+      padding: 18px;
+      border-radius: var(--radius-md);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .subcard h3,
+    .subcard h4 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      line-height: 1.2;
+    }
+
+    .subcard p:first-child,
+    .subcard ul:first-child,
+    .subcard ol:first-child {
+      margin-top: 0;
+    }
+
+    .stat-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 16px;
+    }
+
+    .stat {
+      padding: 14px 16px;
+      border: 1px solid rgba(59, 111, 118, 0.16);
+      border-radius: var(--radius-sm);
+      background: rgba(59, 111, 118, 0.06);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .stat-label {
+      color: var(--ink-soft);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      margin-top: 8px;
+      color: var(--accent-2);
+      font-size: 1.18rem;
+      font-weight: 700;
+    }
+
+    .narrative,
+    .chart-frame,
+    .technical-frame,
+    .diagram-frame,
+    .viz-frame {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.54);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .diagram-frame {
+      overflow-x: auto;
+      overflow-y: auto;
+      overscroll-behavior-x: contain;
+      overscroll-behavior-y: contain;
+      max-height: min(70vh, 720px);
+    }
+
+    .chart-frame,
+    .viz-frame {
+      overflow: hidden;
+    }
+
+    .mermaid {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      color: var(--ink);
+    }
+
+    .mermaid svg {
+      display: block;
+      width: auto !important;
+      min-width: 100%;
+      max-width: none !important;
+      height: auto !important;
+    }
+
+    .diagram-frame.compact-diagram {
+      padding: 12px;
+      max-height: min(62vh, 560px);
+    }
+
+    .diagram-frame.compact-diagram .mermaid {
+      min-width: 900px;
+    }
+
+    .chart-frame canvas,
+    .technical-frame > canvas,
+    .viz-frame canvas,
+    canvas.report-chart {
+      display: block;
+      width: 100% !important;
+      max-width: 100%;
+      height: 300px !important;
+      min-height: 300px;
+      max-height: 300px;
+    }
+
+    .technical-frame table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    .technical-frame th,
+    .technical-frame td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    .technical-frame th {
+      color: var(--accent);
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .empty-state {
+      padding: 20px;
+      border-radius: var(--radius-md);
+      text-align: center;
+      color: var(--ink-soft);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .empty-state strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--accent);
+      font-size: 0.84rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    ul,
+    ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    p:last-child,
+    li:last-child {
+      margin-bottom: 0;
+    }
+
+    .badge {
+      display: inline-block;
+      margin: 2px 6px 2px 0;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .badge.done {
+      background: rgba(59, 111, 118, 0.14);
+      color: var(--accent-2);
+    }
+
+    .badge.pending {
+      background: rgba(157, 107, 55, 0.14);
+      color: var(--accent);
+    }
+
+    .footer-note {
+      margin-top: 18px;
+      color: rgba(95, 86, 76, 0.74);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-align: right;
+    }
+
+    @media (max-width: 920px) {
+      .hero-grid,
+      .summary-grid,
+      .dual-grid,
+      .phase-grid,
+      .stat-grid,
+      .appendix-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .title {
+        max-width: none;
+      }
+
+    }
+
+    @media (max-width: 640px) {
+      .page-shell {
+        width: min(100vw - 20px, var(--page-width));
+        padding-top: 16px;
+        padding-bottom: 36px;
+      }
+
+      .hero,
+      .section {
+        padding: 18px;
+        border-radius: 20px;
+      }
+
+      .title {
+        font-size: clamp(2rem, 12vw, 3rem);
+      }
+
+    }
+
+    @media print {
+      :root {
+        --paper: #ffffff;
+        --paper-strong: #ffffff;
+        --ink: #111111;
+        --ink-soft: #444444;
+        --line: #d6d1c8;
+      }
+
+      @page {
+        size: A4;
+        margin: 14mm;
+      }
+
+      body {
+        background: #ffffff;
+      }
+
+      .page-shell {
+        width: 100%;
+        max-width: none;
+        padding: 0;
+      }
+
+      .hero,
+      .meta-card,
+      .section,
+      .subcard,
+      .narrative,
+      .chart-frame,
+      .technical-frame,
+      .diagram-frame,
+      .viz-frame,
+      .empty-state,
+      .stat {
+        background: #ffffff;
+        box-shadow: none;
+      }
+
+      .hero,
+      .section {
+        margin-top: 0;
+        margin-bottom: 10mm;
+      }
+
+      .diagram-frame {
+        overflow: visible;
+        max-height: none;
+      }
+
+      .diagram-frame.compact-diagram .mermaid {
+        min-width: 0;
+      }
+
+      .section-header,
+      .takeaway {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero" id="title-hero">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">Final Report / Shareable Analysis Artifact</p>
+          <h1 class="title">Next-Frontier Execution — Full Plan Completion</h1>
+          <p class="lede">
+            All six phases of the 2026-07-17 execution plan, from a broken protection criterion
+            to a distributable, documented, deck-generating release.
+          </p>
+          <div class="takeaway">
+            The plan is fully shipped: six tagged releases (v1.6.0 → v1.11.0), the full test
+            suite grew from 204 to 275 passing tests with zero unintended golden-regression
+            drift, and dss-grid now implements all five NREL/EPRI-DRIVE hosting-capacity binding
+            criteria, quantifies siting uncertainty, exposes a 15-tool agent registry over both
+            a scripted/LLM loop and MCP, and ships client-facing deliverables (study reports,
+            slide decks, a docs site) end to end.
+          </div>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="meta-label">Project</div>
+            <div class="meta-chip">dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Repository</div>
+            <div class="meta-chip">tah-allotrope/dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Date</div>
+            <div class="meta-chip">2026-07-18</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="executive-summary">
+      <div class="section-header">
+        <div>
+          <div class="section-index">01 / Executive Summary</div>
+          <h2 class="section-title">Executive Summary</h2>
+        </div>
+      </div>
+      <div class="summary-grid">
+        <div class="subcard">
+          <h3>What shipped</h3>
+          <ul>
+            <li><strong>Protection &amp; provenance (v1.6.0–v1.7.0).</strong> Fixed a stub that
+              silently pinned hosting capacity at 0%; added Monte-Carlo hosting-capacity
+              uncertainty (P10/P50/P90) over a reusable solve cache.</li>
+            <li><strong>Provenance made actionable (v1.8.0).</strong> A run registry
+              (<code>dss-grid runs list/diff</code>) turns every run's manifest into a
+              queryable index with a built-in regression signal; the study report now folds in
+              validation, protection, and stochastic results automatically.</li>
+            <li><strong>Full agent/MCP parity (v1.9.0).</strong> The agent tool registry grew
+              from 4 to 14 tools, and a new <code>dss-grid mcp</code> server exposes the entire
+              analyzer to any MCP client (Claude Code/Desktop or otherwise).</li>
+            <li><strong>Physics completeness (v1.10.0).</strong> Smart-inverter
+              (IEEE 1547-2018) hosting-capacity comparison and a losses criterion complete all
+              five NREL/EPRI-DRIVE binding criteria this tool implements.</li>
+            <li><strong>Distribution readiness (v1.11.0).</strong> One command
+              (<code>dss-grid study --deck</code>) now produces a client-ready slide deck; a
+              tag-triggered release workflow, a documentation site, and a second
+              (feeder-477) validation fingerprint round out the release.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Why it matters</h3>
+          <ul>
+            <li>Every phase landed on a fully green gate (pytest + ruff + mypy) before the next
+              began, and only <em>one</em> golden-regression literal pair moved across all six
+              phases — the intentional protection fix in phase 1 — confirming every later
+              addition is genuinely additive and opt-in.</li>
+            <li>The credibility arc (typed provenance, measured validation, uncertainty
+              quantification) and the distribution arc (agent parity, MCP, decks, docs) are now
+              both complete, closing the gap between "a well-engineered replication" and "a
+              defensible, explorable, client-grade DER study platform" that motivated this
+              plan.</li>
+            <li>A latent, pre-existing gap was surfaced during phase-6 manual verification (see
+              Findings) — worth a follow-up, not a regression introduced by this work.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="background-objective">
+      <div class="section-header">
+        <div>
+          <div class="section-index">02 / Background &amp; Objective</div>
+          <h2 class="section-title">Background &amp; Objective</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        <p>
+          <code>dss-grid</code> is an open-source, agent-friendly replication of a partner's
+          22 kV hosting-capacity analysis (UDICO, Nhơn Trạch, Vietnam), built on OpenDSS +
+          pandapower with a Typer CLI and a provider-agnostic agent layer. By v1.5.0 the project
+          had already shipped a typed-results/provenance layer, a measured replication-validation
+          command, and real solar/load profile ingestion — a "credibility before new surface"
+          arc from an earlier planning cycle.
+        </p>
+        <p>
+          A follow-up review of that state surfaced two remaining defects and four surface gaps:
+          the fault-current ("protection") criterion was a stub that flagged every bus whenever
+          ratings were unknown (the default case) and computed its fault study on a PV-free
+          circuit, making it permanently blind to the DER penetration under study; every
+          hosting-capacity number came from one deterministic PV placement, with no way to
+          express siting uncertainty; the new provenance manifests had no consumer beyond
+          individual runs; the agent's tool registry covered only 4 of roughly a dozen library
+          capabilities and had no MCP surface; two of five NREL hosting-capacity criteria
+          (smart-inverter uplift, losses) were unimplemented; and there was no path from a
+          completed study to a client deliverable (deck, docs site, or tagged release).
+        </p>
+        <p>
+          The objective of this work was to execute a six-phase plan addressing all of the
+          above, shipping a tagged, fully-tested release after every phase rather than only at
+          the end.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="inputs-scope">
+      <div class="section-header">
+        <div>
+          <div class="section-index">03 / Inputs &amp; Scope</div>
+          <h2 class="section-title">Inputs &amp; Scope</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>Inputs</h3>
+          <ul>
+            <li><code>plans/2026-07-17-protection-stochastic-backlog-execution-plan.md</code> —
+              the six-phase plan this report covers in full.</li>
+            <li><code>research/2026-07-17-dss-grid-next-moves-brainstorm.md</code> — the
+              brainstorm the plan was derived from.</li>
+            <li>The proprietary partner reference tree (<code>ref/</code>, git-ignored),
+              present locally throughout — used to generate and regression-guard both the
+              feeder-475 and feeder-477 validation fingerprints.</li>
+            <li>New third-party dependencies added along the way: <code>mcp</code> (MCP SDK),
+              <code>python-pptx</code> (deck builder), <code>mkdocs-material</code> (docs site)
+              — all behind optional extras (<code>[mcp]</code>, <code>[deck]</code>,
+              <code>[docs]</code>).</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Scope boundary</h3>
+          <ul>
+            <li><strong>In scope:</strong> all six plan phases — protection, stochastic HC, run
+              registry + report integration, agent/MCP parity, smart inverters + losses,
+              distribution polish.</li>
+            <li><strong>Out of scope:</strong> a committed real-site PVWatts 8760 solar cache
+              (needs an API key not available in this environment — see Risks); PyPI publish
+              automation (deliberately left manual); the 2026-07-11 backlog's items already
+              absorbed here (agent parity, MCP, smart-inverter/losses) are not re-derived from
+              that older plan.</li>
+            <li>No default numeric threshold for any existing criterion was changed; every new
+              criterion (protection, losses) and every new mode (smart-inverter) defaults off or
+              inert unless explicitly configured.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="assumptions-constraints">
+      <div class="section-header">
+        <div>
+          <div class="section-index">04 / Assumptions &amp; Constraints</div>
+          <h2 class="section-title">Assumptions &amp; Constraints</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>Assumptions applied</h3>
+          <ul>
+            <li>Uncommitted, in-progress protection work found in the working tree at the start
+              of phase 1 was completed in place per the plan's binding default, not reverted.</li>
+            <li>Version train fixed at the outset: v1.6.0 → v1.11.0, one tag per phase, never
+              re-using or back-filling a version number.</li>
+            <li>The Monte-Carlo stochastic-HC model checks voltage and thermal violations only
+              (not protection/flicker) — a documented scope choice from phase 2, unchanged since.</li>
+            <li>The run registry recomputes headline HC numbers from
+              <code>hosting_capacity.json</code> when <code>run_meta.json</code> lacks them, so
+              older run directories degrade gracefully to name-only records instead of failing.</li>
+            <li>Conditional phase-6 tasks executed only when their local prerequisite existed:
+              the feeder-477 fingerprint (executed — <code>ref/</code> was present) and the
+              real-site PVWatts cache (skipped — no API key) were both gated this way rather than
+              guessed at.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Constraints honored</h3>
+          <ul>
+            <li>Zero network calls in tests or default runs throughout — REopt fixture-replayed,
+              PVWatts cache-only, MCP tested in-process.</li>
+            <li>Existing CSV columns and the <code>dss_grid.reporter</code> façade's public names
+              stayed additive-only across all six phases; nothing existing was renamed or
+              removed.</li>
+            <li>Exactly two numeric literals in the golden regression test were allowed to move,
+              and did — in phase 1 only. No other phase touched that file.</li>
+            <li>Every phase's full gate (pytest full suite, ruff, mypy) was run and confirmed
+              green before that phase's commit; nothing was committed on a failing gate.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="methodology">
+      <div class="section-header">
+        <div>
+          <div class="section-index">05 / Methodology</div>
+          <h2 class="section-title">Methodology</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        <p>
+          Each of the six phases followed the same loop: implement the plan's tasks against its
+          own function signatures and specifications; run the targeted test module first to
+          observe actual behavior against the bundled synthetic feeder (and, where relevant,
+          real partner feeder data); update any golden literal only after observing the new
+          number directly, with a docstring explaining why it moved; run the full suite, ruff,
+          and mypy; fix anything red before committing (never commit on a failing gate); commit
+          with a descriptive message; tag the release; move to the next phase.
+        </p>
+        <p>
+          This discipline caught a second, plan-external test in phase 1 that also encoded the
+          old protection stub's behavior against real partner feeder 477 data — it failed under
+          the fix for the same reason the golden did, and was corrected on the same evidentiary
+          basis (re-run, observe, justify in a comment) rather than silently loosened. It also
+          surfaced, during phase 6's manual verification, a pre-existing gap unrelated to any of
+          the six phases' own changes (see Findings).
+        </p>
+      </div>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-label">Phases shipped</div>
+          <div class="stat-value">6 / 6</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Golden literals moved</div>
+          <div class="stat-value">2 (phase 1 only)</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Gate failures committed</div>
+          <div class="stat-value">0</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="phase-analysis">
+      <div class="section-header">
+        <div>
+          <div class="section-index">06 / Phase-by-Phase Analysis</div>
+          <h2 class="section-title">Phase-by-Phase Analysis</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        <div class="subcard">
+          <h3>PHASE-01 — Protection + provenance hash fix <span class="badge done">v1.6.0</span></h3>
+          <p>Fixed the fault-current criterion to run in-place (PV scaling intact) and default
+            off when ratings are unknown, instead of flagging every bus. Added
+            <code>.gitattributes</code> for platform-stable manifest hashes and
+            <code>dss-grid protection</code>. This is the sole phase whose golden literals moved
+            (mini-feeder HC: 0%/0% → 100%/50%, SG/OF) — a criterion fix, not a physics change.</p>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-02 — Stochastic hosting capacity <span class="badge done">v1.7.0</span></h3>
+          <p>Added Monte-Carlo PV-siting hosting-capacity uncertainty
+            (<code>dss-grid stochastic</code>, P10/P50/P90) over a new content-addressed
+            <code>SolveCache</code> that memoizes repeated solves across trials and runs.
+            Determinism verified both by automated tests and a manual double-run.</p>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-03 — Run registry + report integration <span class="badge done">v1.8.0</span></h3>
+          <p><code>dss-grid runs list/diff</code> turn every run's <code>manifest.json</code>
+            into an index, including a "same inputs, config, and version — different result"
+            regression signal (exit code 2). The study report now folds in validation,
+            protection, and stochastic artifacts as conditional sections.</p>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-04 — Agent + MCP parity <span class="badge done">v1.9.0</span></h3>
+          <p>The agent tool registry grew from 4 to 14 tools, wrapping essentially every library
+            capability shipped so far. A new <code>dss-grid mcp</code> stdio server bridges the
+            same registry to any MCP client, returning tool errors as structured JSON rather than
+            crashing.</p>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-05 — Smart inverters + losses <span class="badge done">v1.10.0</span></h3>
+          <p>IEEE 1547-2018 volt-var/volt-watt hosting-capacity comparison
+            (<code>dss-grid smart-inverter</code>) and losses as a fifth binding criterion —
+            both default off. This completes all five NREL/EPRI-DRIVE criteria the tool
+            implements, plus the reverse-flow screen. Agent registry: 14 → 15 tools.</p>
+        </div>
+        <div class="subcard">
+          <h3>PHASE-06 — Distribution polish <span class="badge done">v1.11.0</span></h3>
+          <p><code>dss-grid study --deck</code> builds a client <code>.pptx</code> from any
+            completed run; a tag-triggered GitHub release workflow builds distributable
+            artifacts; a docs site (CLI reference + full config schema) builds
+            <code>--strict</code> in CI; a second (feeder-477) validation fingerprint extends the
+            measured-replication regression guard.</p>
+        </div>
+      </div>
+      <div class="diagram-frame compact-diagram">
+        <pre class="mermaid">
+flowchart LR
+    A["v1.5.0\nbaseline"] --> B["PHASE-01\nprotection fix\nv1.6.0"]
+    B --> C["PHASE-02\nstochastic HC\nv1.7.0"]
+    C --> D["PHASE-03\nrun registry\nv1.8.0"]
+    D --> E["PHASE-04\nagent + MCP\nv1.9.0"]
+    E --> F["PHASE-05\nsmart inverters\nv1.10.0"]
+    F --> G["PHASE-06\ndistribution\nv1.11.0"]
+    style A fill:#efe4d0,stroke:#9d6b37
+    style B fill:#d7ecec,stroke:#3b6f76
+    style C fill:#d7ecec,stroke:#3b6f76
+    style D fill:#d7ecec,stroke:#3b6f76
+    style E fill:#d7ecec,stroke:#3b6f76
+    style F fill:#d7ecec,stroke:#3b6f76
+    style G fill:#d7ecec,stroke:#3b6f76
+        </pre>
+      </div>
+    </section>
+
+    <section class="section" id="findings-recommendation">
+      <div class="section-header">
+        <div>
+          <div class="section-index">07 / Findings &amp; Recommendation</div>
+          <h2 class="section-title">Findings &amp; Recommendation</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        <p>
+          <strong>Finding 1 — the protection stub was the single largest credibility defect in
+          the tool, and it is now fixed.</strong> Before phase 1, the bundled mini feeder's
+          hosting capacity was pinned at 0% for both HC definitions regardless of the underlying
+          grid physics; the same defect reproduced against real partner feeder 477 data. Both are
+          now fixed on the same evidentiary basis, with min-voltage literals unchanged as proof
+          the fix is criterion-logic-only.
+        </p>
+        <p>
+          <strong>Finding 2 — the infrastructure phases compounded, not just accumulated.</strong>
+          The typed-JSON provenance layer from earlier work made phase 3's run registry and
+          report integration nearly mechanical; phase 4's agent tools could return typed
+          envelopes directly instead of re-parsing CSVs; phase 6's deck builder reused phase 3's
+          chart-PNG pipeline unchanged. Each phase's foundation-first investment paid down in the
+          next.
+        </p>
+        <p>
+          <strong>Finding 3 — a pre-existing, unrelated gap surfaced during phase-6 manual
+          verification.</strong> <code>dss-grid study examples/study.yaml --deck</code> fails
+          with a <code>FixtureMissingError</code> from the TEA sub-study, because no committed
+          REopt fixture matches that exact example config's request hash — and it fails
+          identically with or without <code>--deck</code>, confirming this predates phase 6.
+          No existing automated test exercises the full example (with its TEA section) end to
+          end; only config-parsing and a TEA-free minimal config are covered. This is a real,
+          reproducible defect worth a follow-up fixture-recording pass — not a regression
+          introduced by this work.
+        </p>
+        <p><strong>Recommendation:</strong> ship v1.11.0 as-is (all six phases' own exit criteria
+          are met) and open a follow-up item to record the missing REopt fixture for
+          <code>examples/study.yaml</code> so the documented "one command to a deck" path works
+          out of the box on the example config, not just on TEA-free studies.</p>
+      </div>
+      <div class="phase-grid">
+        <div class="viz-frame">
+          <canvas id="chart-tests"></canvas>
+        </div>
+        <div class="viz-frame">
+          <canvas id="chart-surface"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="implementation-path">
+      <div class="section-header">
+        <div>
+          <div class="section-index">08 / Implementation Path</div>
+          <h2 class="section-title">Implementation Path</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        <div class="subcard">
+          <h3>Immediate follow-up</h3>
+          <ul>
+            <li>Record a REopt fixture for <code>examples/study.yaml</code>'s TEA config (or add
+              a fixture-recording test) so <code>dss-grid study --deck</code> succeeds end to end
+              on the documented example, closing Finding 3.</li>
+            <li>When a <code>PVWATTS_API_KEY</code> becomes available: run
+              <code>profiles.pvwatts_pv_profile(10.72, 106.95, cache_dir=Path("examples/profiles"))</code>
+              and wire it into <code>examples/study.yaml</code>, completing the one pending
+              phase-6 task.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Later candidates</h3>
+          <ul>
+            <li>Verify the release workflow end to end by pushing a real tag and confirming a
+              GitHub Release with attached artifacts appears (not exercised in this session,
+              since it only runs on an actual tag push to the remote).</li>
+            <li>Consider a gh-pages deployment step for the new docs site, if a hosted reference
+              is wanted beyond local <code>mkdocs serve</code>.</li>
+            <li>The remaining, not-yet-superseded scope of the older 2026-07-11 backlog (this
+              plan's agent/MCP-parity and physics-fidelity phases already absorbed that plan's
+              equivalent items) — review what, if anything, is still open there.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="risks-open-questions">
+      <div class="section-header">
+        <div>
+          <div class="section-index">09 / Risks / Open Questions</div>
+          <h2 class="section-title">Risks / Open Questions</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        <div class="subcard">
+          <h3>Risks</h3>
+          <ul>
+            <li>The tag-triggered release workflow (<code>.github/workflows/release.yml</code>)
+              has not been exercised against a real tag push in this session — its correctness
+              is inferred from the workflow definition, not observed CI output.</li>
+            <li>PyPI publishing is deliberately manual (<code>uv build</code> +
+              <code>uv publish</code>), a scope choice, not an oversight — worth confirming this
+              still matches the project's distribution intent before a wider release.</li>
+            <li>The <code>examples/study.yaml</code> TEA fixture gap (Finding 3) means the most
+              visible "try the deck feature" path in the README currently fails; it is
+              documented here rather than silently left for a user to discover.</li>
+          </ul>
+        </div>
+        <div class="subcard">
+          <h3>Open questions</h3>
+          <ul>
+            <li>Whether the real-site PVWatts cache (pending, needs an API key) should block a
+              future release or ship whenever convenient — no urgency was assigned in the plan
+              beyond "pending, not blocking."</li>
+            <li>Whether the stochastic HC model should eventually incorporate protection/flicker
+              criteria — an explicit phase-2 scope choice, not revisited here.</li>
+            <li>Whether a hosted docs site (gh-pages or similar) is wanted, versus the current
+              CI-verified-but-unpublished <code>mkdocs build --strict</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="appendices-evidence">
+      <div class="section-header">
+        <div>
+          <div class="section-index">10 / Appendices / Evidence Notes</div>
+          <h2 class="section-title">Appendices / Evidence Notes</h2>
+        </div>
+      </div>
+      <div class="appendix-grid">
+        <div class="subcard technical-frame">
+          <h4>Releases</h4>
+          <table>
+            <tr><th>Version</th><th>Commit</th><th>Phase</th></tr>
+            <tr><td><code>v1.6.0</code></td><td><code>199026a</code></td><td>Protection + provenance hash fix</td></tr>
+            <tr><td><code>v1.7.0</code></td><td><code>938ef96</code></td><td>Stochastic hosting capacity</td></tr>
+            <tr><td><code>v1.8.0</code></td><td><code>861ca4f</code></td><td>Run registry + report integration</td></tr>
+            <tr><td><code>v1.9.0</code></td><td><code>e21be3b</code></td><td>Agent + MCP parity</td></tr>
+            <tr><td><code>v1.10.0</code></td><td><code>a98e726</code></td><td>Smart inverters + losses</td></tr>
+            <tr><td><code>v1.11.0</code></td><td><code>5514e00</code></td><td>Distribution polish</td></tr>
+          </table>
+        </div>
+        <div class="subcard technical-frame">
+          <h4>Test suite growth</h4>
+          <table>
+            <tr><th>Version</th><th>Passing tests</th></tr>
+            <tr><td>v1.5.0 (baseline)</td><td>204</td></tr>
+            <tr><td>v1.6.0</td><td>214</td></tr>
+            <tr><td>v1.7.0</td><td>222</td></tr>
+            <tr><td>v1.8.0</td><td>239</td></tr>
+            <tr><td>v1.9.0</td><td>253</td></tr>
+            <tr><td>v1.10.0</td><td>269</td></tr>
+            <tr><td>v1.11.0</td><td>275</td></tr>
+          </table>
+        </div>
+        <div class="subcard technical-frame">
+          <h4>CLI &amp; agent surface growth</h4>
+          <table>
+            <tr><th>Version</th><th>CLI commands</th><th>Agent tools</th></tr>
+            <tr><td>v1.5.0</td><td>16</td><td>4</td></tr>
+            <tr><td>v1.8.0</td><td>18 + 1 group</td><td>4</td></tr>
+            <tr><td>v1.9.0</td><td>19 + 1 group</td><td>14</td></tr>
+            <tr><td>v1.11.0</td><td>20 + 1 group</td><td>15</td></tr>
+          </table>
+        </div>
+        <div class="subcard technical-frame">
+          <h4>New top-level modules this plan</h4>
+          <table>
+            <tr><th>Path</th><th>Phase</th></tr>
+            <tr><td><code>src/dss_grid/protection.py</code></td><td>01</td></tr>
+            <tr><td><code>src/dss_grid/solve_cache.py</code></td><td>02</td></tr>
+            <tr><td><code>src/dss_grid/runs_registry.py</code></td><td>03</td></tr>
+            <tr><td><code>src/dss_grid/mcp_server.py</code></td><td>04</td></tr>
+            <tr><td><code>src/dss_grid/deck.py</code></td><td>06</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="footer-note">designed for html first, printable without reconstruction</div>
+    </section>
+  </main>
+  <script>
+    (function() {
+      const chartCanvases = document.querySelectorAll('canvas');
+      chartCanvases.forEach((canvas) => {
+        canvas.classList.add('report-chart');
+        const parent = canvas.parentElement;
+        if (parent && parent.classList.contains('technical-frame') && !parent.classList.contains('chart-frame')) {
+          parent.classList.add('chart-frame');
+        }
+      });
+    })();
+
+    if (window.Chart) {
+      Chart.defaults.devicePixelRatio = 1;
+      Chart.defaults.animation = false;
+      Chart.defaults.resizeDelay = 150;
+      Chart.defaults.normalized = true;
+      Chart.defaults.maintainAspectRatio = false;
+      Chart.defaults.responsive = true;
+      window.__REPORT_CHART_DEFAULTS__ = {
+        animation: false,
+        resizeDelay: 150,
+        normalized: true,
+        maintainAspectRatio: false,
+        responsive: true
+      };
+    }
+
+    function buildCharts() {
+      if (!window.Chart) {
+        return;
+      }
+
+      const testsCanvas = document.getElementById('chart-tests');
+      if (testsCanvas) {
+        new Chart(testsCanvas, {
+          type: 'line',
+          data: {
+            labels: ['v1.5.0', 'v1.6.0', 'v1.7.0', 'v1.8.0', 'v1.9.0', 'v1.10.0', 'v1.11.0'],
+            datasets: [{
+              label: 'Passing tests',
+              data: [204, 214, 222, 239, 253, 269, 275],
+              borderColor: '#3b6f76',
+              backgroundColor: 'rgba(59, 111, 118, 0.18)',
+              fill: true,
+              tension: 0.25,
+              pointRadius: 4,
+              pointBackgroundColor: '#3b6f76'
+            }]
+          },
+          options: {
+            animation: false,
+            resizeDelay: 150,
+            normalized: true,
+            maintainAspectRatio: false,
+            responsive: true,
+            plugins: {
+              legend: { display: false },
+              title: { display: true, text: 'Test suite growth across all six phases' }
+            },
+            scales: {
+              y: { beginAtZero: false, title: { display: true, text: 'passing tests' } }
+            }
+          }
+        });
+      }
+
+      const surfaceCanvas = document.getElementById('chart-surface');
+      if (surfaceCanvas) {
+        new Chart(surfaceCanvas, {
+          type: 'bar',
+          data: {
+            labels: ['v1.5.0 baseline', 'v1.9.0 (agent+MCP)', 'v1.11.0 final'],
+            datasets: [
+              {
+                label: 'CLI commands',
+                data: [16, 19, 20],
+                backgroundColor: '#3b6f76'
+              },
+              {
+                label: 'Agent tools',
+                data: [4, 14, 15],
+                backgroundColor: '#9d6b37'
+              }
+            ]
+          },
+          options: {
+            animation: false,
+            resizeDelay: 150,
+            normalized: true,
+            maintainAspectRatio: false,
+            responsive: true,
+            plugins: {
+              title: { display: true, text: 'CLI command & agent tool surface growth' }
+            },
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: 'count' } }
+            }
+          }
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', buildCharts, { once: true });
+    } else {
+      buildCharts();
+    }
+  </script>
+</body>
+</html>
