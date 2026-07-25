@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-07-25
+
+### Added
+- **`src/dss_grid/criteria.py`**: a single declarative registry (`Criterion`, `CRITERIA`) that is
+  now the only definition of "what counts as a violation," consumed by
+  `HCSample.total_violations`, `hosting_capacity_sg`/`hosting_capacity_of`, `binding_criterion`,
+  `runs_registry._hc_from_result_samples`, `reporting/study.py`'s per-criterion results table, and
+  `CRITERIA_CITATIONS`. Importable without `opendssdirect` (no OpenDSS/pandas import), matching the
+  guarantee `dss_grid.solve_cache` already makes.
+
+### Fixed
+- **The losses criterion (v1.10.0) did not bind the headline ICA-SG hosting-capacity number.**
+  `hosting_capacity_sg()` re-enumerated the criteria by hand and omitted
+  `n_losses_violations`, so a sample with a losses violation still counted as violation-free for
+  ICA-SG. Reproduced: `hosting_capacity_sg([s0, s1])` where `s1` carries
+  `n_losses_violations=1` returned `100.0`; it now returns `0.0`. **This is a behavior change** —
+  ICA-SG now includes every criterion except reverse flow (matching its own docstring, "HC
+  ignoring reverse-flow violations"). No committed artifact is affected: `losses_max_increase_pct`
+  defaults to `None` (criterion off) and no file under `examples/` or `tests/fixtures/` sets it
+  (verified via `grep -rn "losses_max_increase_pct" examples/ tests/fixtures/`).
+- **`binding_criterion()` could never return `"losses"`** — the key was absent from its
+  hand-maintained criteria map. Reproduced: a sweep bound solely by losses returned `"none"`; it
+  now returns `"losses"`. The function's dead `criteria` dict (built and never read) is removed.
+- **The study report's per-criterion table (`reporting/study.py`) omitted both Protection and
+  Losses** — it now renders one section per registry entry, in the registry's declaration order
+  (`overvoltage, undervoltage, xfmr_overload, line_overload, reverse_flow, protection, flicker,
+  losses`), so both newest criteria are now visible.
+- **`_binding_from_rows` (the study report's binding-criterion inference) now shares the same
+  registry and tie-break order as `hosting_capacity.binding_criterion`.** Previously the two used
+  different criteria maps and different tie-break orders; a tie at the same penetration level
+  could report a different binding criterion in `dss-grid hca`'s console output than in
+  `STUDY_REPORT.md` for the same run. Both now order ties as:
+  `overvoltage, undervoltage, xfmr_overload, line_overload, reverse_flow, protection, flicker,
+  losses`.
+- `sweep()` now iterates `sorted(penetrations_pct)` regardless of caller-supplied order, so the
+  protection and losses baselines (captured at the lowest level) can no longer be silently skipped
+  by a descending or shuffled penetration ladder.
+
 ## [1.12.0] - 2026-07-25
 
 ### Fixed

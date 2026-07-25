@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dss_grid import criteria
+
 
 @dataclass
 class RunRecord:
@@ -53,29 +55,24 @@ class RunDiff:
 def _hc_from_result_samples(samples: list[dict[str, Any]]) -> tuple[float | None, float | None]:
     """Recompute ICA-SG/ICA-OF HC from ``hosting_capacity.json``'s sample list.
 
-    Mirrors :func:`dss_grid.hosting_capacity.hosting_capacity_sg`/``_of``
-    without importing that (OpenDSS-touching) module.
+    Mirrors :func:`dss_grid.hosting_capacity.hosting_capacity_sg`/``_of`` by
+    sharing the same :mod:`dss_grid.criteria` registry, without importing
+    that (OpenDSS-touching) module.
     """
     if not samples:
         return None, None
 
-    def total_violations(s: dict[str, Any]) -> int:
-        return (
-            int(s.get("n_overvoltages", 0))
-            + int(s.get("n_undervoltages", 0))
-            + int(s.get("n_xfmr_overloads", 0))
-            + int(s.get("n_line_overloads", 0))
-            + int(s.get("n_protection_violations", 0))
-            + int(s.get("n_flicker_violations", 0))
-        )
-
     clean_sg = [
-        s["penetration_pct"] for s in samples if s.get("converged") and total_violations(s) == 0
+        s["penetration_pct"]
+        for s in samples
+        if s.get("converged") and criteria.total_sg_violations(s) == 0
     ]
     clean_of = [
         s["penetration_pct"]
         for s in samples
-        if s.get("converged") and total_violations(s) == 0 and not s.get("reverse_flow")
+        if s.get("converged")
+        and criteria.total_sg_violations(s) == 0
+        and not s.get("reverse_flow")
     ]
     hc_sg = max(clean_sg) if clean_sg else 0.0
     hc_of = max(clean_of) if clean_of else 0.0

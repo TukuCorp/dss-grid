@@ -43,6 +43,22 @@ def test_losses_criterion_included_in_total_violations() -> None:
         assert s.total_violations >= s.n_losses_violations
 
 
+def test_losses_violation_actually_lowers_hosting_capacity_sg() -> None:
+    """A losses violation must bind the headline ICA-SG number, not just be
+    counted in ``total_violations`` without affecting the reported HC.
+
+    ``losses_max_increase_pct=-100.0`` flags every sample with nonzero
+    losses, so the only violation-free level (if any) is the ``0%``
+    baseline — the mini feeder still has some loss at 0% PV, so every level
+    is flagged and ICA-SG must be ``0.0``.
+    """
+    from dss_grid.hosting_capacity import hosting_capacity_sg, sweep
+
+    samples = sweep(MINI, [0.0, 50.0, 100.0], losses_max_increase_pct=-100.0)
+    assert any(s.n_losses_violations == 1 for s in samples)
+    assert hosting_capacity_sg(samples) == 0.0
+
+
 def test_golden_mini_feeder_unaffected() -> None:
     """The losses criterion defaults off, so the golden HC must be unchanged."""
     from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep

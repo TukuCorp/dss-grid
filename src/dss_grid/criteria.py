@@ -1,0 +1,197 @@
+"""The single declarative registry of hosting-capacity binding criteria.
+
+Before this module existed, "what counts as a violation" was re-implemented
+independently in ``HCSample.total_violations``, ``hosting_capacity_sg``,
+``binding_criterion`` (``hosting_capacity.py``),
+``runs_registry._hc_from_result_samples``, and
+``reporting/study.py::_binding_from_rows`` plus its hardcoded
+``criteria_results`` list — and the copies disagreed (most notably: the
+losses criterion, added in v1.10.0, reached the CSV writer and
+``HCSample.total_violations`` but not ``hosting_capacity_sg`` or
+``binding_criterion``, so it never actually bound the headline ICA-SG
+number). Every consumer of "the criteria" now derives from :data:`CRITERIA`.
+
+This module MUST NOT import ``opendssdirect``, ``pandas``, or any module
+that does — it stays importable without the OpenDSS engine, matching the
+guarantee :mod:`dss_grid.solve_cache` makes for the same reason (the run
+registry, which never touches OpenDSS, imports this module directly).
+
+Note on vocabulary: the *locational* hosting-capacity path
+(``exact_hosting_capacity`` / ``_evaluate_bus_pv_detail`` /
+``locational_hosting_capacity``) returns criterion names from a related but
+distinct vocabulary that additionally includes ``"no_convergence"`` and
+(from the 2026-07-25 plan's PHASE-05) ``"baseline_infeasible"`` — those are
+per-bus PV-siting outcomes, not sweep-level binding criteria, and are
+deliberately not entries in :data:`CRITERIA`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Criterion:
+    key: str
+    sample_field: str
+    csv_column: str
+    label: str
+    description: str
+    citation: str
+    is_boolean: bool = False
+    in_sg_envelope: bool = True
+
+
+CRITERIA: tuple[Criterion, ...] = (
+    Criterion(
+        key="overvoltage",
+        sample_field="n_overvoltages",
+        csv_column="Overvoltages",
+        label="Overvoltage",
+        description="Buses exceeding upper voltage limit.",
+        citation="IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
+    ),
+    Criterion(
+        key="undervoltage",
+        sample_field="n_undervoltages",
+        csv_column="Undervoltages",
+        label="Undervoltage",
+        description="Buses below lower voltage limit.",
+        citation="IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
+    ),
+    Criterion(
+        key="xfmr_overload",
+        sample_field="n_xfmr_overloads",
+        csv_column="Transformer overloads",
+        label="Transformer Overload",
+        description="Transformers exceeding loading limit.",
+        citation="EPRI DRIVE; CA Rule 21 Screen B",
+    ),
+    Criterion(
+        key="line_overload",
+        sample_field="n_line_overloads",
+        csv_column="Line overloads",
+        label="Line Overload",
+        description="Lines exceeding loading limit.",
+        citation="EPRI DRIVE; CA Rule 21 Screen B",
+    ),
+    Criterion(
+        key="reverse_flow",
+        sample_field="reverse_flow",
+        csv_column="Reverse flow",
+        label="Reverse Power Flow (ICA-OF)",
+        description="Net export at feeder head.",
+        citation="CA ICA OF screen; NREL §1.5 back-feed constraint",
+        is_boolean=True,
+        in_sg_envelope=False,
+    ),
+    Criterion(
+        key="protection",
+        sample_field="n_protection_violations",
+        csv_column="Protection violations",
+        label="Protection / Fault Current",
+        description="Buses whose fault current exceeds their interrupting rating.",
+        citation="IEEE 1547-2018 §6.4.2; EPRI DRIVE protection screen",
+    ),
+    Criterion(
+        key="flicker",
+        sample_field="n_flicker_violations",
+        csv_column="Flicker violations",
+        label="Voltage Fluctuation (Flicker)",
+        description="DER switching voltage step exceeds threshold.",
+        citation="IEEE 1547-2018 §6.4.1.2; IEC 61000-3-7",
+    ),
+    Criterion(
+        key="losses",
+        sample_field="n_losses_violations",
+        csv_column="Losses violations",
+        label="Network Losses",
+        description=(
+            "Network losses exceed the scenario baseline by more than the configured percentage."
+        ),
+        citation="EPRI DRIVE; NREL §1.1.1",
+    ),
+)
+
+_BY_KEY: dict[str, Criterion] = {c.key: c for c in CRITERIA}
+
+
+def criterion_by_key(key: str) -> Criterion:
+    """Return the criterion matching ``key``; raises ``KeyError`` if unknown."""
+    return _BY_KEY[key]
+
+
+def sg_criteria() -> tuple[Criterion, ...]:
+    """Return the criteria that count toward the ICA-SG envelope."""
+    return tuple(c for c in CRITERIA if c.in_sg_envelope)
+
+
+def _is_nan(value: Any) -> bool:
+    return isinstance(value, float) and value != value
+
+
+def count_from(source: Any, criterion: Criterion) -> int:
+    """Return ``criterion``'s violation count from ``source``.
+
+    ``source`` may be an ``HCSample`` (or anything exposing
+    ``criterion.sample_field`` as an attribute), a ``hosting_capacity.csv``
+    row mapping (keyed by ``criterion.csv_column``), or a
+    ``hosting_capacity.json`` sample mapping (keyed by
+    ``criterion.sample_field``, as produced by ``dataclasses.asdict``).
+    Returns ``0`` when the value is absent, ``None``, or NaN.
+    """
+    value: Any = None
+    if hasattr(source, criterion.sample_field):
+        value = getattr(source, criterion.sample_field)
+    elif isinstance(source, Mapping) and criterion.csv_column in source:
+        value = source[criterion.csv_column]
+    elif isinstance(source, Mapping) and criterion.sample_field in source:
+        value = source[criterion.sample_field]
+
+    if value is None or _is_nan(value):
+        return 0
+    if criterion.is_boolean:
+        return 1 if bool(value) else 0
+    return int(value)
+
+
+def total_sg_violations(source: Any) -> int:
+    """Return the sum of :func:`count_from` over :func:`sg_criteria`."""
+    return sum(count_from(source, c) for c in sg_criteria())
+
+
+def binding_criterion_from_counts(
+    entries: Sequence[tuple[float, Mapping[str, int]]],
+) -> str:
+    """Return the key of the criterion that first binds as penetration rises.
+
+    ``entries`` is a sequence of ``(penetration_pct, counts)`` pairs, where
+    ``counts`` maps a criterion key to its violation count at that
+    penetration level (already restricted to converged samples by the
+    caller). Ties at the same minimum penetration are broken by declaration
+    order in :data:`CRITERIA`. Returns ``"none"`` when no criterion ever
+    violates.
+    """
+    first_violation_pct: dict[str, float] = {}
+    for pct, counts in entries:
+        for criterion in CRITERIA:
+            count = counts.get(criterion.key, 0)
+            if count and count > 0:
+                existing = first_violation_pct.get(criterion.key)
+                if existing is None or pct < existing:
+                    first_violation_pct[criterion.key] = pct
+
+    if not first_violation_pct:
+        return "none"
+
+    for criterion in CRITERIA:
+        if criterion.key not in first_violation_pct:
+            continue
+        min_pct = min(first_violation_pct.values())
+        if first_violation_pct[criterion.key] == min_pct:
+            return criterion.key
+    # Unreachable: every key in first_violation_pct is a CRITERIA key, so the
+    # loop above always returns.
+    return "none"

@@ -1,8 +1,9 @@
 """Study-grade report writer (``STUDY_REPORT.md``) + its helpers.
 
-Split out of the former monolithic ``dss_grid.reporter`` module; behaviour is
-unchanged. ``CRITERIA_CITATIONS`` lives here alongside the study report that
-documents the cited criteria.
+Split out of the former monolithic ``dss_grid.reporter`` module.
+``CRITERIA_CITATIONS`` and the per-criterion results table are now derived
+from the single :mod:`dss_grid.criteria` registry rather than a hardcoded
+dict/list — see that module's docstring for why.
 """
 
 from __future__ import annotations
@@ -10,18 +11,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from dss_grid import criteria as _criteria
 from dss_grid.reporting.csv import _controls_val, _read_run_csvs
 
-CRITERIA_CITATIONS: dict[str, str] = {
-    "overvoltage": "IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
-    "undervoltage": "IEEE 1547-2018 §6.4.1.1; CA Rule 21 Screen A",
-    "xfmr_overload": "EPRI DRIVE; CA Rule 21 Screen B",
-    "line_overload": "EPRI DRIVE; CA Rule 21 Screen B",
-    "flicker": "IEEE 1547-2018 §6.4.1.2; IEC 61000-3-7",
-    "reverse_flow": "CA ICA OF screen; NREL §1.5 back-feed constraint",
-    "protection": "IEEE 1547-2018 §6.4.2; EPRI DRIVE protection screen",
-    "losses": "EPRI DRIVE; NREL §1.1.1",
-}
+CRITERIA_CITATIONS: dict[str, str] = {c.key: c.citation for c in _criteria.CRITERIA}
 
 
 def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
@@ -103,47 +96,21 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
 
     criteria_results = [
         {
-            "name": "Overvoltage",
-            "description": "Buses exceeding upper voltage limit.",
-            "violations_peak": _count_col(hca_rows, "Overvoltages", "peak"),
-            "violations_min_load": _count_col(hca_rows, "Overvoltages", "min_load"),
-            "binding": binding == "overvoltage",
-        },
-        {
-            "name": "Undervoltage",
-            "description": "Buses below lower voltage limit.",
-            "violations_peak": _count_col(hca_rows, "Undervoltages", "peak"),
-            "violations_min_load": _count_col(hca_rows, "Undervoltages", "min_load"),
-            "binding": binding == "undervoltage",
-        },
-        {
-            "name": "Transformer Overload",
-            "description": "Transformers exceeding loading limit.",
-            "violations_peak": _count_col(hca_rows, "Transformer overloads", "peak"),
-            "violations_min_load": _count_col(hca_rows, "Transformer overloads", "min_load"),
-            "binding": binding == "xfmr_overload",
-        },
-        {
-            "name": "Line Overload",
-            "description": "Lines exceeding loading limit.",
-            "violations_peak": _count_col(hca_rows, "Line overloads", "peak"),
-            "violations_min_load": _count_col(hca_rows, "Line overloads", "min_load"),
-            "binding": binding == "line_overload",
-        },
-        {
-            "name": "Voltage Fluctuation (Flicker)",
-            "description": "DER switching voltage step exceeds threshold.",
-            "violations_peak": _count_col(hca_rows, "Flicker violations", "peak"),
-            "violations_min_load": _count_col(hca_rows, "Flicker violations", "min_load"),
-            "binding": binding == "flicker",
-        },
-        {
-            "name": "Reverse Power Flow (ICA-OF)",
-            "description": "Net export at feeder head.",
-            "violations_peak": _count_rev(hca_rows, "peak"),
-            "violations_min_load": _count_rev(hca_rows, "min_load"),
-            "binding": binding == "reverse_flow",
-        },
+            "name": c.label,
+            "description": c.description,
+            "violations_peak": (
+                _count_rev(hca_rows, "peak")
+                if c.key == "reverse_flow"
+                else _count_col(hca_rows, c.csv_column, "peak")
+            ),
+            "violations_min_load": (
+                _count_rev(hca_rows, "min_load")
+                if c.key == "reverse_flow"
+                else _count_col(hca_rows, c.csv_column, "min_load")
+            ),
+            "binding": binding == c.key,
+        }
+        for c in _criteria.CRITERIA
     ]
 
     xc = data.get("crosscheck")
@@ -535,25 +502,16 @@ def _binding_from_rows(rows: list[dict[str, Any]]) -> str:
     Ranks by the lowest ``PV penetration (%)`` at which each criterion first
     violates, not by raw row order — rows are written scenario-major (all of
     one scenario, then all of the next), so row index conflates "which
-    scenario block" with "how early within it" a violation occurred.
+    scenario block" with "how early within it" a violation occurred. Shares
+    :func:`dss_grid.criteria.binding_criterion_from_counts` with
+    :func:`dss_grid.hosting_capacity.binding_criterion`, so both agree on tie
+    order and on which criteria (including protection and losses) exist.
     """
-    criteria_map = {
-        "overvoltage": "Overvoltages",
-        "undervoltage": "Undervoltages",
-        "xfmr_overload": "Transformer overloads",
-        "line_overload": "Line overloads",
-        "flicker": "Flicker violations",
-        "reverse_flow": "",
-        "protection": "Protection violations",
-    }
-    first_pct: dict[str, float] = {}
-    for name, col in criteria_map.items():
-        if name == "reverse_flow":
-            pcts = [r["PV penetration (%)"] for r in rows if r.get("Reverse flow", False)]
-        else:
-            pcts = [r["PV penetration (%)"] for r in rows if r.get(col, 0) > 0]
-        if pcts:
-            first_pct[name] = min(pcts)
-    if not first_pct:
-        return "none"
-    return min(first_pct, key=first_pct.__getitem__)
+    entries = [
+        (
+            r["PV penetration (%)"],
+            {c.key: _criteria.count_from(r, c) for c in _criteria.CRITERIA},
+        )
+        for r in rows
+    ]
+    return _criteria.binding_criterion_from_counts(entries)

@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from dss_grid import criteria
+
 
 @dataclass
 class HCSample:
@@ -33,15 +35,8 @@ class HCSample:
 
     @property
     def total_violations(self) -> int:
-        return (
-            self.n_overvoltages
-            + self.n_undervoltages
-            + self.n_xfmr_overloads
-            + self.n_line_overloads
-            + self.n_protection_violations
-            + self.n_flicker_violations
-            + self.n_losses_violations
-        )
+        """Sum of every criterion in the ICA-SG envelope (see :mod:`dss_grid.criteria`)."""
+        return criteria.total_sg_violations(self)
 
 
 @dataclass
@@ -244,6 +239,12 @@ def sweep(
     criterion) flags a sample's losses as a violation when they exceed the
     scenario's minimum-penetration baseline losses by more than this
     percentage.
+
+    ``penetrations_pct`` is swept in ascending order regardless of the order
+    it is supplied in, so the protection and losses baselines (captured at
+    the lowest level) are never accidentally skipped by a descending or
+    shuffled caller-supplied ladder. The returned samples are therefore
+    always in ascending-penetration order within each scenario.
     """
     from dss_grid import checks
     from dss_grid.protection import check_protection_impact
@@ -256,6 +257,7 @@ def sweep(
     if scenarios is None:
         scenarios = [{"name": "peak", "load_mult": 1.0}]
 
+    penetrations_pct = sorted(penetrations_pct)
     samples: list[HCSample] = []
     min_pen = min(penetrations_pct) if penetrations_pct else None
 
@@ -736,20 +738,17 @@ def hosting_capacity(samples: list[HCSample]) -> float:
 
 
 def hosting_capacity_sg(samples: list[HCSample]) -> float:
-    """ICA-SG: HC ignoring reverse-flow violations (thermal, voltage, protection, flicker)."""
+    """ICA-SG: HC ignoring reverse-flow violations (every other criterion counts).
+
+    Every criterion in :func:`dss_grid.criteria.sg_criteria` binds this
+    envelope, including losses — see :mod:`dss_grid.criteria` for the single
+    definition every other consumer (``binding_criterion``, the run
+    registry, the study report) shares.
+    """
     clean = [
         s.penetration_pct
         for s in samples
-        if s.converged
-        and (
-            s.n_overvoltages
-            + s.n_undervoltages
-            + s.n_xfmr_overloads
-            + s.n_line_overloads
-            + s.n_protection_violations
-            + s.n_flicker_violations
-        )
-        == 0
+        if s.converged and criteria.total_sg_violations(s) == 0
     ]
     return max(clean) if clean else 0.0
 
@@ -759,7 +758,7 @@ def hosting_capacity_of(samples: list[HCSample]) -> float:
     clean = [
         s.penetration_pct
         for s in samples
-        if s.converged and s.total_violations == 0 and not s.reverse_flow
+        if s.converged and criteria.total_sg_violations(s) == 0 and not s.reverse_flow
     ]
     return max(clean) if clean else 0.0
 
@@ -1034,55 +1033,22 @@ def load_hosting_capacity(
 def binding_criterion(samples: list[HCSample]) -> str:
     """Return the name of the criterion that first binds the HC across scenarios.
 
-    Evaluates each criterion independently and returns the one that first
-    produces a violation as penetration increases. Scenarios are considered
-    together — the worst-case criterion across all scenarios is reported.
-    If no violations occur across all penetrations, returns 'none'.
+    Evaluates each criterion independently (via :mod:`dss_grid.criteria`) and
+    returns the one that first produces a violation as penetration increases.
+    Scenarios are considered together — the worst-case criterion across all
+    scenarios is reported. Ties at the same minimum penetration are broken by
+    declaration order in :data:`dss_grid.criteria.CRITERIA`. If no violations
+    occur across all penetrations, returns 'none'.
     """
-    criteria: dict[str, list[int]] = {
-        "overvoltage": [],
-        "undervoltage": [],
-        "xfmr_overload": [],
-        "line_overload": [],
-        "reverse_flow": [],
-        "protection": [],
-        "flicker": [],
-    }
-    for s in samples:
-        if not s.converged:
-            continue
-        criteria["overvoltage"].append(s.n_overvoltages)
-        criteria["undervoltage"].append(s.n_undervoltages)
-        criteria["xfmr_overload"].append(s.n_xfmr_overloads)
-        criteria["line_overload"].append(s.n_line_overloads)
-        criteria["reverse_flow"].append(1 if s.reverse_flow else 0)
-        criteria["protection"].append(s.n_protection_violations)
-        criteria["flicker"].append(s.n_flicker_violations)
-
-    converged_samples = [s for s in samples if s.converged]
-    criteria_flags: dict[str, list[bool]] = {
-        "overvoltage": [s.n_overvoltages > 0 for s in converged_samples],
-        "undervoltage": [s.n_undervoltages > 0 for s in converged_samples],
-        "xfmr_overload": [s.n_xfmr_overloads > 0 for s in converged_samples],
-        "line_overload": [s.n_line_overloads > 0 for s in converged_samples],
-        "reverse_flow": [s.reverse_flow for s in converged_samples],
-        "protection": [s.n_protection_violations > 0 for s in converged_samples],
-        "flicker": [s.n_flicker_violations > 0 for s in converged_samples],
-    }
-
-    # Rank by the lowest penetration_pct at which each criterion first
-    # violates (across all scenarios), not by raw sample order — samples are
-    # laid out scenario-major by sweep(), so raw index conflates "which
-    # scenario block" with "how early within it" a violation occurred.
-    first_violation_pct: dict[str, float] = {}
-    for name, flags in criteria_flags.items():
-        pcts = [s.penetration_pct for s, flag in zip(converged_samples, flags, strict=True) if flag]
-        if pcts:
-            first_violation_pct[name] = min(pcts)
-
-    if not first_violation_pct:
-        return "none"
-    return min(first_violation_pct, key=first_violation_pct.__getitem__)
+    entries = [
+        (
+            s.penetration_pct,
+            {c.key: criteria.count_from(s, c) for c in criteria.CRITERIA},
+        )
+        for s in samples
+        if s.converged
+    ]
+    return criteria.binding_criterion_from_counts(entries)
 
 
 def controls_comparison(
