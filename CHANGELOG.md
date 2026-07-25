@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.0] - 2026-07-25
+
+### Added
+- New `"baseline_infeasible"` locational binding-criterion value: when a candidate bus's feeder
+  already violates a criterion with **no PV present**, `dss-grid hca-map` now reports
+  `baseline_infeasible` instead of the base case's own violation name (e.g. `"undervoltage"`).
+  The old behavior misleadingly read as "PV causes undervoltage here" on a feeder that was already
+  undervoltage before any PV was considered. `STUDY_REPORT.md`'s locational-HC section prints a
+  note when any row carries this value.
+
+### Performance
+- `_evaluate_bus_pv_detail` (and therefore `exact_hosting_capacity`/`locational_hosting_capacity`)
+  no longer re-evaluates the no-PV base case — which depends on neither the candidate bus nor its
+  swept kVA — on every one of the ~20 internal coarse-scan/bisection evaluations
+  `exact_hosting_capacity` performs per bus. It is now evaluated once (via the new
+  `_evaluate_base_case_full`) and shared across the whole per-bus search;
+  `locational_hosting_capacity` shares it once per bus (across its `ProcessPoolExecutor` workers).
+  The flicker check's voltage baseline is preserved exactly — the cached base-case voltage
+  snapshot is threaded through rather than silently falling back to nominal (1.0 p.u.) — so no HC
+  value changes (verified via a golden-value equivalence guard test).
+  **Measured**, mini feeder, a load bus, `hi=100.0, tol_kva=50.0`: solve count dropped from 18 to
+  13 (a 27.8% reduction), HC value unchanged (100.0 both). End-to-end wall-clock on a real
+  (proprietary, not committed) small UDICO feeder tree (~6 candidate buses) via `dss-grid hca-map`
+  did not show a reliable net improvement in this measurement (10.7-13.8 s new vs 12.9 s old,
+  single runs) — for a feeder this small, `ProcessPoolExecutor` process-spawn overhead on Windows
+  dominates the wall-clock and masks the per-evaluation solve-count savings; the mechanism scales
+  with search depth (more penetration/kVA resolution, i.e. smaller `tol_kva`, means more
+  evaluations sharing one hoisted base case) and with candidate-bus count (more workers amortizing
+  spawn cost), neither of which this small local fixture exercises.
+- `_coarse_scan`'s unused `dss` parameter (accepted, never read — it always called `_load_dss()`
+  internally) is removed. `exact_hosting_capacity`'s docstring now states plainly that
+  `opendssdirect` is a process-global singleton and that isolation across buses in
+  `locational_hosting_capacity` comes solely from its `ProcessPoolExecutor`, not from any per-call
+  engine instance.
+
 ## [1.15.0] - 2026-07-25
 
 ### Added

@@ -103,6 +103,10 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 {% for row in locational_hc_table %}
 | {{ row.bus }} | {{ row.feeder }} | {{ row.hc_kva }} | {{ row.distance_km }} | {{ row.binding }} |
 {% endfor %}
+{% if locational_baseline_infeasible_note %}
+
+{{ locational_baseline_infeasible_note }}
+{% endif %}
 {% else %}
 *Locational HC not computed for this run.*
 {% endif %}

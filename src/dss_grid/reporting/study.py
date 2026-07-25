@@ -125,6 +125,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
 
     lhca = data.get("locational_hca")
     locational_table = []
+    locational_baseline_infeasible_note = ""
     if lhca is not None and len(lhca):
         for _, row in lhca.head(20).iterrows():
             locational_table.append(
@@ -135,6 +136,15 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
                     "distance_km": f"{row.get('Distance_km', 0):.1f}",
                     "binding": row.get("Binding_criterion", ""),
                 }
+            )
+        has_infeasible = "Binding_criterion" in lhca.columns and (
+            lhca["Binding_criterion"] == "baseline_infeasible"
+        ).any()
+        if has_infeasible:
+            locational_baseline_infeasible_note = (
+                "One or more buses report 'baseline_infeasible': the feeder already violates a "
+                "criterion with no PV present, so no hosting capacity can be attributed to PV at "
+                "those buses."
             )
 
     criteria_results = [
@@ -323,6 +333,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         hc_of_min_load=hc_of_min,
         binding_criterion=binding,
         locational_hc_table=locational_table,
+        locational_baseline_infeasible_note=locational_baseline_infeasible_note,
         validation_text=validation_text,
         sensitivity_text=sensitivity_text,
         sensitivity_rows=sensitivity_rows,

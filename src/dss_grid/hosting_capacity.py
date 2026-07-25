@@ -421,6 +421,94 @@ def protection_report(
     return rows
 
 
+def _evaluate_base_case_full(
+    dss: Any,
+    master_file: Path,
+    scenarios: list[dict[str, Any]] | None = None,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+) -> tuple[str, list[dict[str, float]]]:
+    """Evaluate the no-PV base case once; return ``(verdict, per_scenario_der_on_v)``.
+
+    ``verdict`` is the first criterion violated (one of ``"no_convergence"``,
+    ``"overvoltage"``, ``"undervoltage"``, ``"xfmr_overload"``,
+    ``"line_overload"``, ``"reverse_flow"``, or ``"none"``), evaluated
+    scenario by scenario, stopping at the first violation — exactly
+    mirroring the per-call short-circuit ``_evaluate_bus_pv_detail`` used to
+    perform inline before this function existed.
+
+    ``per_scenario_der_on_v`` is the bus-voltage snapshot each evaluated
+    scenario's base-case solve produced (one dict per entry in ``scenarios``,
+    in order; fewer entries when a violation stopped evaluation early). This
+    is the same "DER on" snapshot :func:`_evaluate_bus_pv_detail`'s flicker
+    check compares against — callers that already know the base case is
+    violation-free must pass these snapshots back into
+    :func:`_evaluate_bus_pv_detail` (via ``base_der_on_v``) rather than
+    discard them, or the flicker check would silently start comparing
+    against a fallback of 1.0 p.u. for every bus instead of the feeder's
+    actual pre-PV operating voltage.
+    """
+    from dss_grid import checks
+    from dss_grid.solver import _command, bus_pu_voltages
+
+    if scenarios is None:
+        scenarios = [{"name": "peak", "load_mult": 1.0}]
+
+    der_on_by_scenario: list[dict[str, float]] = []
+    for sc in scenarios:
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        load_mult = sc.get("load_mult", 1.0)
+        if load_mult != 1.0:
+            _command(dss, f"Set LoadMult={load_mult}")
+        _command(dss, "Solve")
+        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+        line, _ = checks.check_line_overloads(dss, line_max_pu)
+        rev_flow = checks.check_reverse_power_flow(dss)
+        bus_v, _, _ = bus_pu_voltages(dss)
+        der_on_by_scenario.append({name: v for v, name in bus_v})
+
+        if not bool(dss.Solution.Converged()):
+            return "no_convergence", der_on_by_scenario
+        if over:
+            return "overvoltage", der_on_by_scenario
+        if under:
+            return "undervoltage", der_on_by_scenario
+        if xfmr:
+            return "xfmr_overload", der_on_by_scenario
+        if line:
+            return "line_overload", der_on_by_scenario
+        if rev_flow:
+            return "reverse_flow", der_on_by_scenario
+    return "none", der_on_by_scenario
+
+
+def _evaluate_base_case(
+    dss: Any,
+    master_file: Path,
+    scenarios: list[dict[str, Any]] | None = None,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+) -> str:
+    """Return the first criterion violated by the feeder with no PV placed.
+
+    Thin wrapper over :func:`_evaluate_base_case_full` for callers that only
+    need the verdict (e.g. tests). Callers that go on to evaluate candidate
+    PV placements at this same base case should call
+    :func:`_evaluate_base_case_full` directly and thread both return values
+    through, so the flicker check's voltage baseline is preserved exactly.
+    """
+    verdict, _ = _evaluate_base_case_full(
+        dss, master_file, scenarios, upper_pu, lower_pu, transformer_max_pu, line_max_pu
+    )
+    return verdict
+
+
 def _evaluate_bus_pv_detail(
     dss: Any,
     master_file: Path,
@@ -434,10 +522,27 @@ def _evaluate_bus_pv_detail(
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
     voltage_step_pct: float = 0.03,
+    *,
+    base_verdict: str | None = None,
+    base_der_on_v: list[dict[str, float]] | None = None,
 ) -> str:
     """Return the first criterion that violates when placing ``kva`` PV at ``bus``.
 
     Returns ``"none"`` if no scenario violates any criterion.
+
+    ``base_verdict``/``base_der_on_v`` let a caller that has already
+    evaluated the (bus/kva-independent) no-PV base case for this
+    ``(feeder, scenario set)`` — via :func:`_evaluate_base_case_full` — pass
+    the result in, so this call skips repeating that solve:
+
+    - ``base_verdict=None`` (the default): behaves exactly as before this
+      parameter existed — evaluates the base case fresh, per scenario, here.
+    - ``base_verdict`` supplied and not ``"none"``: the base case is already
+      known infeasible; returns ``"baseline_infeasible"`` immediately
+      without solving anything.
+    - ``base_verdict="none"`` with ``base_der_on_v`` supplied: skips the
+      base-case solve and reuses the cached per-scenario voltage snapshot
+      for the flicker comparison below.
     """
     from dss_grid import checks
     from dss_grid.solver import _command, bus_pu_voltages
@@ -445,33 +550,42 @@ def _evaluate_bus_pv_detail(
     if scenarios is None:
         scenarios = [{"name": "peak", "load_mult": 1.0}]
 
-    for sc in scenarios:
-        _command(dss, "Clear")
-        _command(dss, f'Redirect "{master_file}"')
+    if base_verdict is not None and base_verdict != "none":
+        return "baseline_infeasible"
+
+    for idx, sc in enumerate(scenarios):
         load_mult = sc.get("load_mult", 1.0)
-        if load_mult != 1.0:
-            _command(dss, f"Set LoadMult={load_mult}")
+        use_cached = (
+            base_verdict == "none" and base_der_on_v is not None and idx < len(base_der_on_v)
+        )
+        if use_cached:
+            der_on_v = base_der_on_v[idx]  # type: ignore[index]
+        else:
+            _command(dss, "Clear")
+            _command(dss, f'Redirect "{master_file}"')
+            if load_mult != 1.0:
+                _command(dss, f"Set LoadMult={load_mult}")
 
-        _command(dss, "Solve")
-        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-        line, _ = checks.check_line_overloads(dss, line_max_pu)
-        rev_flow = checks.check_reverse_power_flow(dss)
-        bus_v, _, _ = bus_pu_voltages(dss)
-        der_on_v: dict[str, float] = {name: v for v, name in bus_v}
+            _command(dss, "Solve")
+            under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+            xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+            line, _ = checks.check_line_overloads(dss, line_max_pu)
+            rev_flow = checks.check_reverse_power_flow(dss)
+            bus_v, _, _ = bus_pu_voltages(dss)
+            der_on_v = {name: v for v, name in bus_v}
 
-        if not bool(dss.Solution.Converged()):
-            return "no_convergence"
-        if over:
-            return "overvoltage"
-        if under:
-            return "undervoltage"
-        if xfmr:
-            return "xfmr_overload"
-        if line:
-            return "line_overload"
-        if rev_flow:
-            return "reverse_flow"
+            if not bool(dss.Solution.Converged()):
+                return "no_convergence"
+            if over:
+                return "overvoltage"
+            if under:
+                return "undervoltage"
+            if xfmr:
+                return "xfmr_overload"
+            if line:
+                return "line_overload"
+            if rev_flow:
+                return "reverse_flow"
 
         _command(dss, "Clear")
         _command(dss, f'Redirect "{master_file}"')
@@ -517,6 +631,9 @@ def _evaluate_bus_pv(
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
     voltage_step_pct: float = 0.03,
+    *,
+    base_verdict: str | None = None,
+    base_der_on_v: list[dict[str, float]] | None = None,
 ) -> bool:
     """Return True if placing ``kva`` PV at ``bus`` causes no violations across all scenarios."""
     return (
@@ -533,13 +650,14 @@ def _evaluate_bus_pv(
             transformer_max_pu,
             line_max_pu,
             voltage_step_pct,
+            base_verdict=base_verdict,
+            base_der_on_v=base_der_on_v,
         )
         == "none"
     )
 
 
 def _coarse_scan(
-    dss: Any,
     master_file: Path,
     bus: str,
     kv: float,
@@ -547,6 +665,9 @@ def _coarse_scan(
     hi: float,
     scenarios: list[dict[str, Any]] | None = None,
     n_steps: int = 5,
+    *,
+    base_verdict: str | None = None,
+    base_der_on_v: list[dict[str, float]] | None = None,
 ) -> list[bool]:
     """Run a coarse linear scan from 0 to hi to detect non-monotonic violation onset."""
     from dss_grid.solver import _load_dss
@@ -556,7 +677,17 @@ def _coarse_scan(
         kva = hi * i / n_steps
         dss_inner = _load_dss()
         results.append(
-            _evaluate_bus_pv(dss_inner, master_file, bus, kva, kv, phases, scenarios=scenarios)
+            _evaluate_bus_pv(
+                dss_inner,
+                master_file,
+                bus,
+                kva,
+                kv,
+                phases,
+                scenarios=scenarios,
+                base_verdict=base_verdict,
+                base_der_on_v=base_der_on_v,
+            )
         )
     return results
 
@@ -572,19 +703,50 @@ def exact_hosting_capacity(
     tol_kva: float = 1.0,
     scenarios: list[dict[str, Any]] | None = None,
     dss: Any | None = None,
+    base_verdict: str | None = None,
+    base_der_on_v: list[dict[str, float]] | None = None,
 ) -> float:
     """Return the maximum DER kVA at ``bus`` with zero violations via binary search.
 
     Uses bisection on DER size, assuming monotonic violation onset. A coarse
     pre-scan guards against non-monotonic cases — if violations appear then
     clear then reappear, falls back to a fine linear scan and records a caveat.
+
+    The no-PV base case (which depends on neither ``bus`` nor the swept
+    ``kva`` — see :func:`_evaluate_base_case_full`) is evaluated once here,
+    not on every one of the ~20 internal coarse-scan/bisection evaluations
+    this function performs. Pass ``base_verdict``/``base_der_on_v`` when the
+    caller already evaluated it (e.g. :func:`_locational_hc_one`, which
+    shares one base-case evaluation across the entire per-bus search);
+    otherwise it is computed once, here. When the base case is infeasible,
+    returns ``lo`` immediately without running the coarse scan or bisection.
+
+    ``opendssdirect`` is a process-global singleton (see
+    :mod:`dss_grid.solver`'s module docstring): ``dss`` and every internal
+    ``_load_dss()`` call return the *same* module object, not independent
+    engines. Isolation across buses in :func:`locational_hosting_capacity`
+    comes solely from its ``ProcessPoolExecutor``, one process per worker.
     """
     from dss_grid.solver import _load_dss
 
     if dss is None:
         dss = _load_dss()
 
-    coarse = _coarse_scan(dss, master_file, bus, kv, phases, hi, scenarios=scenarios)
+    if base_verdict is None:
+        base_verdict, base_der_on_v = _evaluate_base_case_full(dss, master_file, scenarios)
+    if base_verdict != "none":
+        return lo
+
+    coarse = _coarse_scan(
+        master_file,
+        bus,
+        kv,
+        phases,
+        hi,
+        scenarios=scenarios,
+        base_verdict=base_verdict,
+        base_der_on_v=base_der_on_v,
+    )
 
     transitions = sum(1 for i in range(1, len(coarse)) if coarse[i] != coarse[i - 1])
     if transitions == 0:
@@ -595,7 +757,17 @@ def exact_hosting_capacity(
         kva = lo
         while kva <= hi:
             d = _load_dss()
-            if _evaluate_bus_pv(d, master_file, bus, kva, kv, phases, scenarios=scenarios):
+            if _evaluate_bus_pv(
+                d,
+                master_file,
+                bus,
+                kva,
+                kv,
+                phases,
+                scenarios=scenarios,
+                base_verdict=base_verdict,
+                base_der_on_v=base_der_on_v,
+            ):
                 best = kva
             kva += fine_step
         return best
@@ -604,7 +776,17 @@ def exact_hosting_capacity(
     while right - left > tol_kva:
         mid = (left + right) / 2.0
         d = _load_dss()
-        ok = _evaluate_bus_pv(d, master_file, bus, mid, kv, phases, scenarios=scenarios)
+        ok = _evaluate_bus_pv(
+            d,
+            master_file,
+            bus,
+            mid,
+            kv,
+            phases,
+            scenarios=scenarios,
+            base_verdict=base_verdict,
+            base_der_on_v=base_der_on_v,
+        )
         if ok:
             left = mid
         else:
@@ -658,32 +840,54 @@ class LocationalHCResult:
 
 
 def _locational_hc_one(args: tuple) -> LocationalHCResult:
-    """Worker for :func:`locational_hosting_capacity` (pickle-able for spawn)."""
+    """Worker for :func:`locational_hosting_capacity` (pickle-able for spawn).
+
+    Evaluates the no-PV base case exactly once per bus (it does not depend
+    on ``bus``/``kva``, but this worker itself runs once per bus in its own
+    process) and threads the result into :func:`exact_hosting_capacity` so
+    the whole ~20-evaluation search for this bus shares one base-case solve
+    instead of repeating it on every step. When the base case is already
+    infeasible, reports ``"baseline_infeasible"`` directly rather than the
+    base case's own violation name — the earlier behavior (falling through
+    to whatever criterion the base case itself violated) misleadingly read
+    as "PV causes undervoltage here" on a feeder that was already
+    undervoltage with no PV present at all.
+    """
     master_file, bus, kv, phases, hi, tol_kva, feeder = args
     from dss_grid.solver import _command, _load_dss
 
     dss = _load_dss()
-    hc = exact_hosting_capacity(
-        Path(master_file),
-        bus,
-        kv,
-        phases,
-        hi=hi,
-        tol_kva=tol_kva,
-        dss=dss,
-    )
-    if hc >= hi:
-        # No violation found anywhere up to the search ceiling.
-        binding = "none"
+    base_verdict, base_der_on_v = _evaluate_base_case_full(dss, Path(master_file))
+
+    if base_verdict != "none":
+        hc = 0.0
+        binding = "baseline_infeasible"
     else:
-        binding = _evaluate_bus_pv_detail(
-            dss,
+        hc = exact_hosting_capacity(
             Path(master_file),
             bus,
-            hc + tol_kva,
             kv,
             phases,
+            hi=hi,
+            tol_kva=tol_kva,
+            dss=dss,
+            base_verdict=base_verdict,
+            base_der_on_v=base_der_on_v,
         )
+        if hc >= hi:
+            # No violation found anywhere up to the search ceiling.
+            binding = "none"
+        else:
+            binding = _evaluate_bus_pv_detail(
+                dss,
+                Path(master_file),
+                bus,
+                hc + tol_kva,
+                kv,
+                phases,
+                base_verdict=base_verdict,
+                base_der_on_v=base_der_on_v,
+            )
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
     _command(dss, "Solve")
