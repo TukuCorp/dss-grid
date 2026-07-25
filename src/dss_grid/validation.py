@@ -251,11 +251,12 @@ def validate(
 ) -> dict[str, Any]:
     """Solve ``master_file``, compare against ``partner_dir``'s snapshot CSVs.
 
-    Writes ``validation.json``, ``VALIDATION.md``, and ``manifest.json`` into
-    ``output_dir``. Returns ``{"metrics": {...}, "passed": bool, "tolerances": {...}}``.
+    Writes ``validation.json``, ``VALIDATION.md``, ``manifest.json``, and
+    ``run_meta.json`` into ``output_dir``. Returns
+    ``{"metrics": {...}, "passed": bool, "tolerances": {...}}``.
     """
     from dss_grid.reporter import write_snapshot_csvs
-    from dss_grid.results import write_manifest
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import analyze_snapshot
 
     master_file = Path(master_file)
@@ -275,7 +276,7 @@ def validate(
     payload = {"metrics": metrics.to_dict(), "passed": passed, "tolerances": tol}
     (output_dir / "validation.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     _write_validation_md(output_dir / "VALIDATION.md", metrics, tol, passed)
-    write_manifest(
+    write_run_provenance(
         output_dir,
         command="validate",
         master_file=master_file,

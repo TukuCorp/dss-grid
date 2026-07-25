@@ -38,7 +38,7 @@ def run_tea_study(
 
     from dss_grid.config import load_tea_config
     from dss_grid.reopt_client import REoptClient
-    from dss_grid.reporter import write_run_meta
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.tea import (
         breakeven_distance_sweep,
         build_8760_profiles,
@@ -115,9 +115,12 @@ def run_tea_study(
     if sweep_distance:
         sweep = breakeven_distance_sweep(cfg, profiles, inputs, client, far=scenario == "far")
         pd.DataFrame(sweep).to_csv(output_dir / "tea_sweep.csv", index=False)
-    write_run_meta(
+    extra_inputs = [p for p in (load_profile_csv, pv_profile_csv) if p is not None]
+    write_run_provenance(
         output_dir,
-        master_file,
+        command="tea",
+        master_file=master_file,
+        config={"scenario": scenario, "sweep_distance": sweep_distance},
         extra={
             "command": "tea",
             "scenario": scenario,
@@ -128,6 +131,7 @@ def run_tea_study(
             "load_profile": str(load_profile_csv) if load_profile_csv else None,
             "pv_profile": str(pv_profile_csv) if pv_profile_csv else None,
         },
+        extra_inputs=extra_inputs,
     )
     return [result.__dict__ for result in results]
 
@@ -153,7 +157,7 @@ def run_private_wire_study(
     Returns a dict with baseline and augmented net-kW values.
     """
     from dss_grid.private_wire import build_private_wire, size_bess_for_constraints
-    from dss_grid.reporter import write_run_meta
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import _command, _load_dss
 
     if scenario not in {"near", "far"}:
@@ -177,9 +181,18 @@ def run_private_wire_study(
         remote_bess_kw = result.bess_kw
         remote_bess_kwh = result.bess_kwh
 
-    write_run_meta(
+    write_run_provenance(
         output_dir,
-        master_file,
+        command="private-wire",
+        master_file=master_file,
+        config={
+            "poc": poc,
+            "distance_km": distance_km,
+            "remote_pv_kw": remote_pv_kw,
+            "remote_bess_kw": remote_bess_kw,
+            "remote_bess_kwh": remote_bess_kwh,
+            "scenario": scenario,
+        },
         extra={
             "command": "private-wire",
             "poc": poc,
@@ -247,9 +260,12 @@ def run_private_wire_study(
     }
 
 
-def run_study(cfg: Any) -> Path:
+def run_study(cfg: Any, config_path: Path | None = None) -> Path:
     """Run a unified study composing HCA, private-wire, and TEA.
 
+    ``config_path`` (the study YAML the caller loaded ``cfg`` from, when
+    known) is folded into the manifest's hashed input-file set, so an edit
+    to the YAML shows up as an input change in ``dss-grid runs diff``.
     Returns the path to the combined study report.
     """
     from dataclasses import asdict
@@ -257,11 +273,11 @@ def run_study(cfg: Any) -> Path:
     from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
     from dss_grid.reporter import (
         write_hca_csv,
-        write_run_meta,
         write_snapshot_csvs,
         write_study_report,
     )
-    from dss_grid.results import dump_result_json, write_manifest
+    from dss_grid.results import dump_result_json
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import analyze_snapshot
 
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
@@ -293,16 +309,13 @@ def run_study(cfg: Any) -> Path:
     hc_sg = hosting_capacity_sg(samples)
     hc_of = hosting_capacity_of(samples)
 
-    write_run_meta(
-        cfg.output_dir,
-        cfg.master_file,
-        extra={"command": "study", "hc_sg_pct": hc_sg, "hc_of_pct": hc_of},
-    )
-    write_manifest(
+    write_run_provenance(
         cfg.output_dir,
         command="study",
         master_file=cfg.master_file,
         config=cfg.model_dump(mode="json"),
+        extra={"command": "study", "hc_sg_pct": hc_sg, "hc_of_pct": hc_of},
+        extra_inputs=[config_path] if config_path is not None else None,
     )
     dump_result_json(cfg.output_dir, "hosting_capacity", [asdict(s) for s in samples])
     dump_result_json(cfg.output_dir, "snapshot", {"hc_sg_pct": hc_sg, "hc_of_pct": hc_of})

@@ -33,7 +33,11 @@ def write_run_meta(
 
     master_file = Path(master_file)
     file_hash = ""
-    if master_file.exists():
+    # `master_file` may be a discovery root (directory), not a single model
+    # file, for multi-feeder commands like `batch`/`hca-map` — skip hashing
+    # rather than let `open()` raise (PermissionError on Windows,
+    # IsADirectoryError on POSIX).
+    if master_file.is_file():
         with open(master_file, "rb") as f:
             file_hash = hashlib.sha256(f.read()).hexdigest()[:16]
 

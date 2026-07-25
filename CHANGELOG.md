@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-07-25
+
+### Added
+- **`src/dss_grid/run_context.py`**: `write_run_provenance(run_dir, *, command, master_file, ...)`
+  is now the single choke point every output-producing CLI command and `studies.py`/
+  `validation.py` function writes provenance through — it writes both `manifest.json` and
+  `run_meta.json` in one call. Before this, only `study`, `validate`, `protection`, and
+  `stochastic` called `write_manifest`; an audit of `runs/` found 5 of 22 run directories with a
+  `manifest.json`. All ~15 output-producing commands (`solve`, `batch`, `hca`, `hca-map`,
+  `crosscheck`, `controls`, `timeseries`, `sensitivity`, `protection`, `smart-inverter`,
+  `stochastic`, `tea`, `private-wire`, `study`, `validate`) now write one; enforced by a new
+  introspection test (`tests/test_run_provenance.py`) that fails if a future command with
+  `--output-dir` omits the call.
+- `collect_input_files` now follows `Redirect`/`Compile` statements (line-based, case-insensitive,
+  quote/inline-comment-stripping, cycle-guarded, depth-limited to 10) instead of only hashing
+  sibling `*.dss` files, and folds in the `interrupting_ratings.yaml` sidecar and an optional
+  `extra_inputs` list (the `study` command now includes its own YAML config path). `git_dirty()`
+  reports working-tree cleanliness; `write_manifest` records it as `manifest.json`'s `git_dirty`
+  field. **`SCHEMA_VERSION` bumped `"1.0"` → `"1.1"`** — a manifest written before this release is
+  not directly input-hash-comparable to one written after (runs are git-ignored, so no committed
+  artifact is affected; regenerate local runs to diff them across this boundary).
+- `solve_cache.CACHE_SCHEMA` (`"2"`): `SolveCache.key()` now prefixes its hashed payload with this
+  constant, so a future change to violation-check semantics can invalidate every previously-cached
+  entry by bumping it. **This release's bump already invalidates any existing
+  `runs/.solve-cache`** (by design — that cache predates the PHASE-02 criteria-registry fix and
+  could otherwise serve pre-fix verdicts).
+- `RunDiff.code_changed` (new property): `True` when the dss-grid version *or* the git commit
+  differs between two runs. `same_inputs_different_results` now requires an identical commit (not
+  just an identical version) before flagging a regression — during normal development a commit
+  changes the code without necessarily bumping the version, and that should not itself trigger the
+  alarm. `dss-grid runs diff` prints a distinct note (exit code unchanged, `0`) when results differ
+  but the code changed, instead of staying silent about *why* the regression check didn't fire.
+
+### Fixed
+- `write_run_meta`/`collect_input_files` no longer crash when `master_file` is a directory (the
+  discovery root passed by `batch`/`hca-map`, which have no single model file) — `open()` on a
+  directory raises `PermissionError` on Windows / `IsADirectoryError` on POSIX; both are now
+  guarded, and directory inputs are simply skipped for hashing purposes. `hca-map` previously hit
+  this every time it ran (untested — no CLI-level test exercised it).
+- README's *"Every run directory produced since v1.4.0 carries a `manifest.json`"* was false as
+  of this release's predecessors; corrected to describe the actual (now universal, as of this
+  release) behavior.
+
 ## [1.14.0] - 2026-07-25
 
 ### Fixed

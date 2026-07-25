@@ -41,13 +41,21 @@ class RunDiff:
     result_deltas: dict[str, tuple[float | None, float | None]]
 
     @property
+    def code_changed(self) -> bool:
+        """True when the dss-grid version or the git commit differs between the two runs."""
+        return self.version_change is not None or self.commit_change is not None
+
+    @property
     def same_inputs_different_results(self) -> bool:
-        """True when inputs/config/version are all identical but a result differs.
+        """True when inputs/config/code are all identical but a result differs.
 
         This is the regression signal: nothing that should have changed the
-        answer changed, yet the answer changed anyway.
+        answer changed, yet the answer changed anyway. Requires an identical
+        git commit (not just an identical package version) — during normal
+        development a commit changes the code without necessarily bumping
+        the version, and that should not itself trigger a regression alarm.
         """
-        if self.input_changes or self.config_changes or self.version_change is not None:
+        if self.input_changes or self.config_changes or self.code_changed:
             return False
         return any(a != b for a, b in self.result_deltas.values())
 

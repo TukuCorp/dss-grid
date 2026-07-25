@@ -13,6 +13,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+# Bump whenever the *semantics* of what a cached entry means change (e.g. a
+# violation-check formula changes) so stale pre-change verdicts can never be
+# served to a post-change caller. Not tied to ``dss_grid.__version__`` —
+# most releases don't change check semantics, and keying on the package
+# version would discard the entire cache (defeating its purpose for
+# Monte-Carlo workloads) on every routine patch release.
+CACHE_SCHEMA: str = "2"
+
 
 class SolveCache:
     """One JSON file per cache key under ``cache_dir``.
@@ -28,13 +36,18 @@ class SolveCache:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def key(self, input_hashes: list[str], params: dict[str, Any]) -> str:
-        """Return a stable hex digest for ``(input_hashes, params)``.
+        """Return a stable hex digest for ``(CACHE_SCHEMA, input_hashes, params)``.
 
         Order-independent in both arguments: ``input_hashes`` is sorted and
-        ``params`` is serialized with ``sort_keys=True``.
+        ``params`` is serialized with ``sort_keys=True``. Prefixed with
+        :data:`CACHE_SCHEMA` so a bump to that constant invalidates every
+        previously-cached entry.
         """
-        payload = ",".join(sorted(input_hashes)) + "|" + json.dumps(
-            params, sort_keys=True, default=str
+        payload = (
+            f"{CACHE_SCHEMA}|"
+            + ",".join(sorted(input_hashes))
+            + "|"
+            + json.dumps(params, sort_keys=True, default=str)
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 

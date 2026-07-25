@@ -60,7 +60,7 @@ def study(
     console = Console()
     cfg = load_study_config(config_file)
     console.print(f"[cyan]Running study: {cfg.project_name}[/cyan]")
-    report = run_study(cfg)
+    report = run_study(cfg, config_path=config_file)
     console.print(f"[green]Study complete. Report: {report}[/green]")
 
     if deck:
@@ -106,6 +106,7 @@ def batch(root: Path, output_dir: Path = Path("runs/batch"), workers: int = 0) -
 
     from dss_grid.discover import find_feeders
     from dss_grid.reporter import write_snapshot_csvs
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import solve_all
 
     console = Console()
@@ -113,6 +114,13 @@ def batch(root: Path, output_dir: Path = Path("runs/batch"), workers: int = 0) -
     if not feeders:
         console.print(f"[yellow]No leaf feeders found under {root}[/yellow]")
         return
+
+    write_run_provenance(
+        output_dir,
+        command="batch",
+        master_file=root,
+        config={"workers": workers, "feeder_count": len(feeders)},
+    )
 
     with Progress(console=console) as progress:
         task = progress.add_task("Solving feeders", total=len(feeders))
@@ -151,12 +159,13 @@ def solve(master_file: Path, output_dir: Path = Path("runs/snapshot")) -> None:
     from rich.console import Console
     from rich.table import Table
 
-    from dss_grid.reporter import write_run_meta, write_snapshot_csvs
+    from dss_grid.reporter import write_snapshot_csvs
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import analyze_snapshot
 
     console = Console()
     analysis = analyze_snapshot(master_file)
-    write_run_meta(output_dir, master_file)
+    write_run_provenance(output_dir, command="solve", master_file=master_file)
     written = write_snapshot_csvs(output_dir, analysis)
 
     r = analysis.result
@@ -193,7 +202,8 @@ def hca(
         hosting_capacity_sg,
     )
     from dss_grid.hosting_capacity import sweep as run_sweep
-    from dss_grid.reporter import write_hca_csv, write_run_meta
+    from dss_grid.reporter import write_hca_csv
+    from dss_grid.run_context import write_run_provenance
 
     console = Console()
     try:
@@ -206,7 +216,13 @@ def hca(
         {"name": "min_load", "load_mult": 0.3},
     ]
     samples = run_sweep(master_file, penetrations, scenarios=scenarios)
-    write_run_meta(output_dir, master_file, scenarios=scenarios)
+    write_run_provenance(
+        output_dir,
+        command="hca",
+        master_file=master_file,
+        scenarios=scenarios,
+        config={"sweep": penetrations},
+    )
     csv_path = write_hca_csv(output_dir, samples)
     hc_sg = hosting_capacity_sg(samples)
     hc_of = hosting_capacity_of(samples)
@@ -254,7 +270,8 @@ def hca_map(
 
     from dss_grid.discover import find_feeders
     from dss_grid.hosting_capacity import locational_hosting_capacity
-    from dss_grid.reporter import write_locational_hca_csv, write_run_meta
+    from dss_grid.reporter import write_locational_hca_csv
+    from dss_grid.run_context import write_run_provenance
 
     console = Console()
     feeders = find_feeders(root)
@@ -262,7 +279,13 @@ def hca_map(
         console.print(f"[yellow]No leaf feeders found under {root}[/yellow]")
         return
 
-    write_run_meta(output_dir, root, extra={"command": "hca-map", "feeder_count": len(feeders)})
+    write_run_provenance(
+        output_dir,
+        command="hca-map",
+        master_file=root,
+        config={"workers": workers, "feeder_count": len(feeders)},
+        extra={"feeder_count": len(feeders)},
+    )
     all_results: list = []
     with Progress(console=console) as progress:
         task = progress.add_task("Computing locational HC per feeder", total=len(feeders))
@@ -370,6 +393,7 @@ def crosscheck(
     from rich.table import Table
 
     from dss_grid.crosscheck import solve_pandapower
+    from dss_grid.run_context import write_run_provenance
 
     console = Console()
     result = solve_pandapower(master_file)
@@ -378,6 +402,12 @@ def crosscheck(
         raise typer.Exit(1)
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    write_run_provenance(
+        output_dir,
+        command="crosscheck",
+        master_file=master_file,
+        config={"tol": tol},
+    )
     rows = [
         {"Bus": b, "OpenDSS p.u.": o, "pandapower p.u.": p, "abs diff": d}
         for b, (o, p, d) in sorted(result.comparison.items(), key=lambda kv: -kv[1][2])
@@ -421,11 +451,12 @@ def controls(
     from rich.table import Table
 
     from dss_grid.hosting_capacity import controls_comparison
-    from dss_grid.reporter import write_controls_comparison_csv, write_run_meta
+    from dss_grid.reporter import write_controls_comparison_csv
+    from dss_grid.run_context import write_run_provenance
 
     console = Console()
     result = controls_comparison(master_file)
-    write_run_meta(output_dir, master_file, extra={"command": "controls"})
+    write_run_provenance(output_dir, command="controls", master_file=master_file)
     csv_path = write_controls_comparison_csv(output_dir, result)
 
     table = Table(title=f"Voltage-control comparison: {master_file}")
@@ -454,7 +485,8 @@ def timeseries(
     from rich.console import Console
     from rich.table import Table
 
-    from dss_grid.reporter import write_run_meta, write_timeseries_csv
+    from dss_grid.reporter import write_timeseries_csv
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import solve_timeseries
 
     console = Console()
@@ -463,10 +495,12 @@ def timeseries(
         n_steps=n_steps,
         penetration_pct=penetration_pct,
     )
-    write_run_meta(
+    write_run_provenance(
         output_dir,
-        master_file,
-        extra={"command": "timeseries", "n_steps": n_steps, "penetration_pct": penetration_pct},
+        command="timeseries",
+        master_file=master_file,
+        config={"n_steps": n_steps, "penetration_pct": penetration_pct},
+        extra={"n_steps": n_steps, "penetration_pct": penetration_pct},
     )
     csv_path = write_timeseries_csv(output_dir, results)
 
@@ -501,11 +535,12 @@ def sensitivity(
     from rich.table import Table
 
     from dss_grid.hosting_capacity import sensitivity_sweep
-    from dss_grid.reporter import write_run_meta, write_sensitivity_csv
+    from dss_grid.reporter import write_sensitivity_csv
+    from dss_grid.run_context import write_run_provenance
 
     console = Console()
     rows = sensitivity_sweep(master_file)
-    write_run_meta(output_dir, master_file, extra={"command": "sensitivity"})
+    write_run_provenance(output_dir, command="sensitivity", master_file=master_file)
     csv_path = write_sensitivity_csv(output_dir, rows)
 
     table = Table(title=f"Sensitivity sweep: {master_file}")
@@ -548,8 +583,8 @@ def protection(
 
     from dss_grid.hosting_capacity import protection_report
     from dss_grid.protection import parse_interrupting_ratings
-    from dss_grid.reporter import write_protection_csv, write_run_meta
-    from dss_grid.results import write_manifest
+    from dss_grid.reporter import write_protection_csv
+    from dss_grid.run_context import write_run_provenance
 
     console = Console()
     try:
@@ -565,8 +600,7 @@ def protection(
         interrupting_ratings=ratings or None,
         protection_margin_pct=margin_pct,
     )
-    write_run_meta(output_dir, master_file, extra={"command": "protection"})
-    write_manifest(
+    write_run_provenance(
         output_dir,
         command="protection",
         master_file=master_file,
@@ -607,14 +641,17 @@ def smart_inverter(
     from rich.table import Table
 
     from dss_grid.hosting_capacity import smart_inverter_comparison
-    from dss_grid.reporter import write_run_meta, write_smart_inverter_csv
+    from dss_grid.reporter import write_smart_inverter_csv
+    from dss_grid.run_context import write_run_provenance
 
     if mode not in {"volt-var", "volt-watt"}:
         raise typer.BadParameter("--mode must be volt-var or volt-watt")
 
     console = Console()
     result = smart_inverter_comparison(master_file, mode=mode)
-    write_run_meta(output_dir, master_file, extra={"command": "smart-inverter", "mode": mode})
+    write_run_provenance(
+        output_dir, command="smart-inverter", master_file=master_file, config={"mode": mode}
+    )
     csv_path = write_smart_inverter_csv(output_dir, result)
 
     table = Table(title=f"Smart-inverter ({mode}) comparison: {master_file}")
@@ -646,8 +683,9 @@ def stochastic(
     from rich.table import Table
 
     from dss_grid.hosting_capacity import stochastic_hosting_capacity
-    from dss_grid.reporter import write_run_meta, write_stochastic_csv
-    from dss_grid.results import dump_result_json, write_manifest
+    from dss_grid.reporter import write_stochastic_csv
+    from dss_grid.results import dump_result_json
+    from dss_grid.run_context import write_run_provenance
     from dss_grid.solve_cache import SolveCache
 
     console = Console()
@@ -665,12 +703,12 @@ def stochastic(
         seed=seed,
         cache=cache,
     )
-    write_run_meta(output_dir, master_file, extra={"command": "stochastic", "seed": seed})
-    write_manifest(
+    write_run_provenance(
         output_dir,
         command="stochastic",
         master_file=master_file,
         config={"sweep": penetrations, "n_trials": n_trials, "seed": seed},
+        extra={"seed": seed},
     )
     csv_path = write_stochastic_csv(output_dir, result)
     dump_result_json(output_dir, "stochastic", asdict(result))
@@ -857,6 +895,11 @@ def runs_diff(dir_a: Path, dir_b: Path) -> None:
             "results — investigate before trusting either run.[/red]"
         )
         raise typer.Exit(code=2)
+    if diff.code_changed and any(a != b for a, b in diff.result_deltas.values()):
+        console.print(
+            "Results differ, but the code changed (version/commit) — not "
+            "flagged as a regression."
+        )
 
 
 if __name__ == "__main__":

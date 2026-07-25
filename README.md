@@ -238,9 +238,11 @@ across trials or runs are never re-solved.
 
 ## Run registry
 
-Every run directory produced since v1.4.0 carries a `manifest.json` (input file hashes,
-resolved config, dss-grid version, git commit). `dss-grid runs` turns that provenance into an
-actionable index instead of a pile of directories:
+Every run directory produced by a command that takes an `--output-dir` carries a `manifest.json`
+(input file hashes, working-tree dirty flag, resolved config, dss-grid version, git commit) —
+universally since v1.15.0; before that, only `study`, `validate`, `protection`, and `stochastic`
+wrote one. `dss-grid runs` turns that provenance into an actionable index instead of a pile of
+directories:
 
 ```bash
 dss-grid runs list runs                              # tabulate every run under runs/
@@ -248,7 +250,8 @@ dss-grid runs diff runs/study-a runs/study-b          # explain what changed bet
 ```
 
 `runs list` reads each subdirectory's `manifest.json` (degrading to a name-only row when one is
-absent — e.g. pre-v1.4.0 runs) and shows the command, dss-grid version, headline HC numbers,
+absent — e.g. a directory populated by a pre-v1.15.0 command run) and shows the command, dss-grid
+version, headline HC numbers,
 validation pass/fail, and stochastic P50, sorted by creation time. `runs diff` compares two run
 directories' manifests and reports which input files changed, which config keys changed, and
 whether the dss-grid version or git commit differed — then flags the case that matters most:

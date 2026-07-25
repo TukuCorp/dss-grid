@@ -20,7 +20,7 @@ def test_manifest_has_full_hash_and_commit(tmp_path: Path) -> None:
     path = write_manifest(tmp_path, command="study", master_file=master, config={"a": 1})
     manifest = json.loads(path.read_text(encoding="utf-8"))
 
-    assert manifest["schema_version"] == "1.0"
+    assert manifest["schema_version"] == "1.1"
     assert manifest["command"] == "study"
     assert manifest["config"] == {"a": 1}
     assert len(manifest["input_files"]) >= 1
@@ -29,6 +29,7 @@ def test_manifest_has_full_hash_and_commit(tmp_path: Path) -> None:
     assert all(c in "0123456789abcdef" for c in sha)
     assert isinstance(manifest["git_commit"], str)
     assert manifest["git_commit"] != ""
+    assert isinstance(manifest["git_dirty"], bool)
 
 
 def test_dump_result_json_round_trips(tmp_path: Path) -> None:
@@ -39,7 +40,7 @@ def test_dump_result_json_round_trips(tmp_path: Path) -> None:
 
     assert envelope["kind"] == "snapshot"
     assert envelope["result"] == {"hc_sg_pct": 50.0}
-    assert envelope["schema_version"] == "1.0"
+    assert envelope["schema_version"] == "1.1"
 
 
 def test_collect_input_files_includes_siblings(tmp_path: Path) -> None:
