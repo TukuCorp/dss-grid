@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-07-25
+
+### Fixed
+- **`dss-grid validate` could report PASS having compared zero buses.** `compare_snapshot`
+  computes every metric over the *intersection* of computed and partner keys, and every
+  empty-intersection branch degraded to the perfect value rather than to a failure
+  (`voltage_rmse_pu = 0.0`, `violation_jaccard = 1.0`, loading errors `0.0`), and
+  `ValidationMetrics.passes()` never checked `n_buses > 0`. Reproduced: a partner directory whose
+  CSVs are identical to the computed ones except every `Bus`/`Name` value renamed reported
+  `passed=True, n_buses=0`. `passes()` now requires `n_buses >= MIN_SHARED_BUSES` (default `1`) as
+  its first condition; a validation that shares no keys with its partner directory now fails
+  explicitly instead of passing vacuously.
+- New `dss_grid.validation.failure_reasons(metrics, tolerances=None) -> list[str]` reports one
+  human-readable sentence per failed check (shared-bus coverage first, then each tolerance in
+  declaration order); both `VALIDATION.md` and `dss-grid validate`'s console output now print these
+  reasons on a FAIL.
+- `ValidationMetrics` gained `n_shared_loading_elements: int = 0` (the count of transformer/line
+  names shared between computed and partner directories), reported alongside `n_buses` in
+  `VALIDATION.md` and excluded from tolerance comparisons and fingerprint rounding via the new
+  `COUNT_FIELDS` tuple. Committed fingerprints under `tests/fixtures/validation/` remain valid
+  unmodified — `check_fingerprint` iterates the fingerprint's own stored keys.
+
 ## [1.11.0] - 2026-07-18
 
 ### Added

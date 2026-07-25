@@ -26,6 +26,17 @@ DEFAULT_TOLERANCES: dict[str, float] = {
     "summary_loss_rel_err": 1e-2,
 }
 
+# Minimum number of shared buses required for a validation run to be
+# considered meaningful. Below this, every metric degrades to its "perfect
+# agreement" value by construction (empty-intersection arithmetic), so a
+# PASS would be vacuous rather than earned.
+MIN_SHARED_BUSES: int = 1
+
+# ValidationMetrics fields that are sample *counts*, not error metrics — they
+# have no entry in DEFAULT_TOLERANCES and must be skipped wherever the code
+# iterates metric/tolerance pairs.
+COUNT_FIELDS: tuple[str, ...] = ("n_buses", "n_shared_loading_elements")
+
 
 @dataclass
 class ValidationMetrics:
@@ -36,6 +47,7 @@ class ValidationMetrics:
     xfmr_loading_max_abs_err_pu: float
     line_loading_max_abs_err_pu: float
     summary_loss_rel_err: float
+    n_shared_loading_elements: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {f.name: getattr(self, f.name) for f in fields(self)}
@@ -43,7 +55,8 @@ class ValidationMetrics:
     def passes(self, tolerances: dict[str, float] | None = None) -> bool:
         tol = tolerances or DEFAULT_TOLERANCES
         return (
-            self.voltage_rmse_pu <= tol["voltage_rmse_pu"]
+            self.n_buses >= MIN_SHARED_BUSES
+            and self.voltage_rmse_pu <= tol["voltage_rmse_pu"]
             and self.voltage_max_abs_err_pu <= tol["voltage_max_abs_err_pu"]
             and self.violation_jaccard >= tol["violation_jaccard"]
             and self.xfmr_loading_max_abs_err_pu <= tol["xfmr_loading_max_abs_err_pu"]
@@ -80,13 +93,14 @@ def _violation_bus_set(directory: Path) -> set[str]:
     return buses
 
 
-def _loading_max_abs_err(computed_dir: Path, partner_dir: Path, fname: str) -> float:
+def _loading_max_abs_err(computed_dir: Path, partner_dir: Path, fname: str) -> tuple[float, int]:
+    """Return ``(max_abs_error, n_shared)`` for a loading CSV's shared element names."""
     got = _read_key_value_map(computed_dir / fname, "Name", "Loading (p.u.)")
     exp = _read_key_value_map(partner_dir / fname, "Name", "Loading (p.u.)")
     shared = set(got) & set(exp)
     if not shared:
-        return 0.0
-    return max(abs(got[k] - exp[k]) for k in shared)
+        return 0.0, 0
+    return max(abs(got[k] - exp[k]) for k in shared), len(shared)
 
 
 def _summary_loss(directory: Path) -> float:
@@ -122,8 +136,10 @@ def compare_snapshot(computed_dir: Path, partner_dir: Path) -> ValidationMetrics
     union = sc | sp
     violation_jaccard = 1.0 if not union else len(sc & sp) / len(union)
 
-    xfmr_err = _loading_max_abs_err(computed_dir, partner_dir, "peak_transformer_overloads.csv")
-    line_err = _loading_max_abs_err(computed_dir, partner_dir, "peak_line_overloads.csv")
+    xfmr_err, xfmr_n = _loading_max_abs_err(
+        computed_dir, partner_dir, "peak_transformer_overloads.csv"
+    )
+    line_err, line_n = _loading_max_abs_err(computed_dir, partner_dir, "peak_line_overloads.csv")
 
     loss_c = _summary_loss(computed_dir)
     loss_p = _summary_loss(partner_dir)
@@ -137,7 +153,62 @@ def compare_snapshot(computed_dir: Path, partner_dir: Path) -> ValidationMetrics
         xfmr_loading_max_abs_err_pu=xfmr_err,
         line_loading_max_abs_err_pu=line_err,
         summary_loss_rel_err=summary_loss_rel_err,
+        n_shared_loading_elements=xfmr_n + line_n,
     )
+
+
+def failure_reasons(
+    metrics: ValidationMetrics, tolerances: dict[str, float] | None = None
+) -> list[str]:
+    """Return one human-readable sentence per failed check; ``[]`` when all pass.
+
+    Order: the shared-bus coverage check first, then the six tolerance checks
+    in ``DEFAULT_TOLERANCES`` declaration order.
+    """
+    tol = tolerances or DEFAULT_TOLERANCES
+    reasons: list[str] = []
+    if metrics.n_buses == 0:
+        reasons.append(
+            "0 buses in common between computed and partner snapshots — check bus naming "
+            "conventions match between the partner export and this model."
+        )
+    elif metrics.n_buses < MIN_SHARED_BUSES:
+        reasons.append(
+            f"only {metrics.n_buses} bus(es) in common between computed and partner "
+            f"snapshots — below the minimum of {MIN_SHARED_BUSES} required for a meaningful "
+            "comparison."
+        )
+    if metrics.voltage_rmse_pu > tol["voltage_rmse_pu"]:
+        reasons.append(
+            f"voltage_rmse_pu {metrics.voltage_rmse_pu:.6g} exceeds tolerance "
+            f"{tol['voltage_rmse_pu']:.6g}."
+        )
+    if metrics.voltage_max_abs_err_pu > tol["voltage_max_abs_err_pu"]:
+        reasons.append(
+            f"voltage_max_abs_err_pu {metrics.voltage_max_abs_err_pu:.6g} exceeds tolerance "
+            f"{tol['voltage_max_abs_err_pu']:.6g}."
+        )
+    if metrics.violation_jaccard < tol["violation_jaccard"]:
+        reasons.append(
+            f"violation_jaccard {metrics.violation_jaccard:.6g} is below tolerance "
+            f"{tol['violation_jaccard']:.6g}."
+        )
+    if metrics.xfmr_loading_max_abs_err_pu > tol["xfmr_loading_max_abs_err_pu"]:
+        reasons.append(
+            f"xfmr_loading_max_abs_err_pu {metrics.xfmr_loading_max_abs_err_pu:.6g} exceeds "
+            f"tolerance {tol['xfmr_loading_max_abs_err_pu']:.6g}."
+        )
+    if metrics.line_loading_max_abs_err_pu > tol["line_loading_max_abs_err_pu"]:
+        reasons.append(
+            f"line_loading_max_abs_err_pu {metrics.line_loading_max_abs_err_pu:.6g} exceeds "
+            f"tolerance {tol['line_loading_max_abs_err_pu']:.6g}."
+        )
+    if metrics.summary_loss_rel_err > tol["summary_loss_rel_err"]:
+        reasons.append(
+            f"summary_loss_rel_err {metrics.summary_loss_rel_err:.6g} exceeds tolerance "
+            f"{tol['summary_loss_rel_err']:.6g}."
+        )
+    return reasons
 
 
 def _write_validation_md(
@@ -155,11 +226,20 @@ def _write_validation_md(
         "|---|---|---|",
     ]
     for m in metrics.to_dict():
-        if m == "n_buses":
+        if m in COUNT_FIELDS:
             continue
         lines.append(f"| {m} | {getattr(metrics, m):.6g} | {tolerances[m]:.6g} |")
     lines.append("")
-    lines.append(f"Compared over {metrics.n_buses} shared buses.")
+    lines.append(
+        f"Compared over {metrics.n_buses} shared buses and "
+        f"{metrics.n_shared_loading_elements} shared loading elements."
+    )
+    if not passed:
+        lines.append("")
+        lines.append("### Why this failed")
+        lines.append("")
+        for reason in failure_reasons(metrics, tolerances):
+            lines.append(f"- {reason}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -216,8 +296,11 @@ def write_fingerprint(metrics: ValidationMetrics, partner_dir: Path, path: Path)
             partner_files.append({"name": f.name, "sha256": sha256_file(f)})
 
     fingerprint = {
-        "metrics": {k: round(v, 6) for k, v in metrics.to_dict().items() if k != "n_buses"},
+        "metrics": {
+            k: round(v, 6) for k, v in metrics.to_dict().items() if k not in COUNT_FIELDS
+        },
         "n_buses": metrics.n_buses,
+        "n_shared_loading_elements": metrics.n_shared_loading_elements,
         "partner_files": partner_files,
         "tolerances": DEFAULT_TOLERANCES,
     }

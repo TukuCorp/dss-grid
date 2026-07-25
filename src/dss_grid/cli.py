@@ -729,6 +729,7 @@ def validate(
     from rich.console import Console
     from rich.table import Table
 
+    from dss_grid.validation import COUNT_FIELDS, failure_reasons
     from dss_grid.validation import validate as run_validate
 
     console = Console()
@@ -738,13 +739,18 @@ def validate(
     table.add_column("Value")
     table.add_column("Tolerance")
     for key, value in result["metrics"].items():
-        if key == "n_buses":
+        if key in COUNT_FIELDS:
             continue
         table.add_row(key, f"{value:.6g}", f"{result['tolerances'][key]:.6g}")
     console.print(table)
     status = "[green]PASS[/green]" if result["passed"] else "[red]FAIL[/red]"
     console.print(f"Overall: {status}  (wrote {output_dir}/validation.json)")
     if not result["passed"]:
+        from dss_grid.validation import ValidationMetrics
+
+        metrics = ValidationMetrics(**result["metrics"])
+        for reason in failure_reasons(metrics, result["tolerances"]):
+            console.print(f"[red]{reason}[/red]")
         raise typer.Exit(code=1)
 
 
