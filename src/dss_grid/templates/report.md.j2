@@ -49,6 +49,7 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 - Transformer loading limit: {{ transformer_max_pu }} p.u.
 - Line loading limit: {{ line_max_pu }} p.u.
 - Interrupting ratings: {{ interrupting_ratings_status }}
+- Losses criterion: {{ losses_criterion_status }}
 - QSTS profiles: synthetic 24-step illustrative shapes
 
 ---
@@ -63,8 +64,8 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 | Thermal loading (line) | > {{ line_max_pu }} p.u. | EPRI DRIVE; CA Rule 21 Screen B |
 | Voltage fluctuation (flicker) | > {{ voltage_step_pct }} p.u. step | IEEE 1547-2018 §6.4.1.2; IEC 61000-3-7 |
 | Reverse power flow (ICA-OF) | Net export at feeder head | CA ICA OF screen; NREL §1.5 back-feed constraint |
-| Protection / fault current | Exceeds interrupting rating | IEEE 1547-2018 §6.4.2; EPRI DRIVE protection screen |
-| Power losses | Reported (informational) | EPRI DRIVE; NREL §1.1.1 |
+| Protection / fault current | Exceeds interrupting rating ({{ interrupting_ratings_status }}) | IEEE 1547-2018 §6.4.2; EPRI DRIVE protection screen |
+| Power losses | {{ losses_criterion_status }} | EPRI DRIVE; NREL §1.1.1 |
 
 ---
 
@@ -179,7 +180,9 @@ an open EMeRGE/DISCO-equivalent implemented via OpenDSS + OpenDSSDirect.py.
 - The UDICO network is a Vietnamese 22 kV industrial park; regulatory thresholds
   are applied as engineering reference, not legal compliance.
 - QSTS uses synthetic illustrative load/PV shapes (no UDICO-specific time-series data).
-- Protection criterion flags "rating unknown" when interrupting ratings are absent.
+- The protection criterion is inactive unless interrupting ratings are supplied (via a sidecar
+  `interrupting_ratings.yaml` beside the master file, or the study config's
+  `interrupting_ratings` mapping); with no ratings, no bus is flagged.
 - Private-wire BESS sizing is snapshot-based; energy (kWh) adequacy and dispatch
   optimization are Plan 5 territory.
 - Cross-reference: Plan 5 (Capacity Expansion / TEA) extends this document to

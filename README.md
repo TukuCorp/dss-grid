@@ -130,7 +130,7 @@ against the exact locked dependency set:
 ```bash
 uv sync --extra dev --extra report      # materialize the locked environment
 uv run dss-grid <subcommand> ...        # run inside it
-uv run python -m pytest -q              # full test suite (~3 min; runs real OpenDSS solves)
+uv run python -m pytest -q              # full test suite (~80 s; runs real OpenDSS solves)
 ```
 
 > **Note:** if a global `PYTHONPATH` is set in your shell it can shadow packaged

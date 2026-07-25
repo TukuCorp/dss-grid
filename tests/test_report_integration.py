@@ -119,3 +119,36 @@ def test_existing_sections_unaffected_by_new_artifacts(
         "References",
     ):
         assert section in content, f"missing section: {section}"
+
+
+def test_criterion_status_wording_without_manifest(
+    tmp_path: Path, write_run_meta_json
+) -> None:
+    """No manifest.json (or a manifest with no ratings/losses config) — both
+    criteria must read as inactive, and the pre-v1.6.0 'rating unknown'
+    wording must never appear.
+    """
+    write_run_meta_json()
+    content = write_study_report(tmp_path).read_text(encoding="utf-8")
+    assert "none supplied — protection criterion inactive (no buses flagged)" in content
+    assert "not configured — losses criterion inactive" in content
+    assert "rating unknown" not in content
+
+
+def test_criterion_status_wording_with_ratings_and_losses_configured(
+    tmp_path: Path, write_run_meta_json
+) -> None:
+    write_run_meta_json()
+    manifest = {
+        "schema_version": "1.0",
+        "command": "study",
+        "config": {
+            "interrupting_ratings": {"src": 10.0},
+            "losses_max_increase_pct": 5.0,
+        },
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    content = write_study_report(tmp_path).read_text(encoding="utf-8")
+    assert "1 device rating(s) supplied; protection criterion active" in content
+    assert "by more than 5.0%" in content

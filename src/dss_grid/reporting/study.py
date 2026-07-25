@@ -17,6 +17,49 @@ from dss_grid.reporting.csv import _controls_val, _read_run_csvs
 CRITERIA_CITATIONS: dict[str, str] = {c.key: c.citation for c in _criteria.CRITERIA}
 
 
+def _criterion_status_strings(run_dir: Path) -> tuple[str, str]:
+    """Return ``(interrupting_ratings_status, losses_criterion_status)`` sentences.
+
+    Derived from the run's ``manifest.json`` ``config`` block (written by
+    ``dss-grid study``/``dss-grid protection``/``dss-grid stochastic``, etc.)
+    so the report states the criterion's *actual* configured state instead
+    of a hardcoded literal. Falls back to the "inactive" wording for both
+    when no manifest exists yet (e.g. a run directory populated only by
+    ``dss-grid hca``, which — until provenance is unified — may not carry a
+    manifest of its own).
+    """
+    import json
+
+    run_dir = Path(run_dir)
+    manifest_path = run_dir / "manifest.json"
+    config: dict[str, Any] = {}
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        config = manifest.get("config") or {}
+
+    ratings = config.get("interrupting_ratings") or config.get("ratings") or {}
+    margin = config.get("protection_margin_pct")
+    if margin is None:
+        margin = config.get("margin_pct")
+    if ratings:
+        ratings_status = f"{len(ratings)} device rating(s) supplied; protection criterion active"
+        if margin is not None:
+            ratings_status += f"; coordination-margin threshold {margin}%"
+    else:
+        ratings_status = "none supplied — protection criterion inactive (no buses flagged)"
+
+    losses_threshold = config.get("losses_max_increase_pct")
+    if losses_threshold is None:
+        losses_status = "not configured — losses criterion inactive"
+    else:
+        losses_status = (
+            f"active — flags a sample whose losses exceed the scenario baseline by more "
+            f"than {losses_threshold}%"
+        )
+
+    return ratings_status, losses_status
+
+
 def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     """Render the full study-grade report from the Jinja2 template.
 
@@ -253,6 +296,8 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         "Refer to the per-criterion sections and locational HC table for siting guidance."
     )
 
+    interrupting_ratings_status, losses_criterion_status = _criterion_status_strings(run_dir)
+
     template_path = Path(__file__).parent.parent / "templates" / "report.md.j2"
     template = Template(template_path.read_text(encoding="utf-8"))
     md = template.render(
@@ -269,7 +314,8 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         voltage_step_pct=voltage_step_pct,
         transformer_max_pu=loading.get("transformer_max_pu", 1.0),
         line_max_pu=loading.get("line_max_pu", 1.0),
-        interrupting_ratings_status="not available — 'rating unknown' flagged",
+        interrupting_ratings_status=interrupting_ratings_status,
+        losses_criterion_status=losses_criterion_status,
         criteria_results=criteria_results,
         hc_sg_peak=hc_sg_peak,
         hc_of_peak=hc_of_peak,

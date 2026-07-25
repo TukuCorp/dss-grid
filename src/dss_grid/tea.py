@@ -191,13 +191,29 @@ def calculate_irr(cashflows: Sequence[float]) -> float | None:
 
 
 def simple_payback(cashflows: Sequence[float]) -> float | None:
+    """Years until cumulative cashflow first turns non-negative.
+
+    Let ``C[y]`` be the cumulative cashflow through year ``y`` and ``y*`` be
+    the smallest ``y >= 1`` with ``C[y] >= 0``. Returns
+    ``(y* - 1) + |C[y* - 1]| / c[y*]`` — full years already elapsed, plus the
+    fraction of year ``y*`` needed to recover the remaining outlay. Returns
+    ``0.0`` when ``cashflows[0] >= 0`` (nothing to pay back), and ``None``
+    when ``cashflows`` is empty or the series never recovers its outlay.
+    """
+    if not cashflows:
+        return None
+    if cashflows[0] >= 0:
+        return 0.0
+
     cumulative = 0.0
     previous = 0.0
     for year, value in enumerate(cashflows):
         previous = cumulative
         cumulative += value
-        if cumulative >= 0 and year > 0:
-            return year - (abs(previous) / value if value else 0.0)
+        if year >= 1 and cumulative >= 0:
+            if value == 0:
+                return float(year - 1)
+            return (year - 1) + abs(previous) / value
     return None
 
 

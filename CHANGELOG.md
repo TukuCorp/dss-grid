@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-07-25
+
+### Fixed
+- **Every `STUDY_REPORT.md` asserted the pre-v1.6.0 protection behavior.** The report template
+  hardcoded `interrupting_ratings_status="not available — 'rating unknown' flagged"` and the
+  Limitations section stated *"Protection criterion flags 'rating unknown' when interrupting
+  ratings are absent"* — the exact behavior v1.6.0 removed
+  (`check_fault_current_violations(..., flag_unknown=False)` defaults OFF). A new
+  `reporting/study.py::_criterion_status_strings(run_dir)` reads the run's `manifest.json` config
+  block and renders the criterion's actual configured state (e.g. `"none supplied — protection
+  criterion inactive (no buses flagged)"` or `"3 device rating(s) supplied; protection criterion
+  active"`). The Losses criterion — previously described in the template as `"Reported
+  (informational)"` even after becoming a binding criterion in v1.10.0 — now renders the same way.
+- **`tea.simple_payback` mirrored the fractional year.** It returned
+  `year - |cumulative_before| / cashflow_that_year` instead of
+  `(year - 1) + |cumulative_before| / cashflow_that_year`. Worked example:
+  `simple_payback([-100, 60, 60])` — was `1.3333`, now `1.6667`;
+  `simple_payback([-100, 10, 100])` — was `1.1`, now `1.9`. This value is the
+  `simple_payback_years` column of the TEA table in `STUDY_REPORT.md`. No committed fixture or
+  test literal depended on the old value.
+- Deleted `checks.check_fault_current_violations` (dead code whose docstring contradicted its own
+  behavior for partial ratings dicts — its only caller was the now-removed
+  `tests/test_phase2_protection.py`; the live protection path has been
+  `protection.check_protection_impact` since v1.6.0) and updated `protection.py`'s module
+  docstring, which referenced the deleted function by name.
+
 ## [1.13.0] - 2026-07-25
 
 ### Added

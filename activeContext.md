@@ -102,6 +102,8 @@ for anything not superseded, or a fresh brainstorm for the next frontier.
 ## Review / results
 
 - Full suite green (20 top-level CLI commands + 1 `runs` command group); ruff + mypy clean.
+  As of the 2026-07-25 criteria-integrity plan's PHASE-03 (v1.14.0): 306 tests, measured coverage
+  81% (`pytest -q --cov=dss_grid --cov-report=term-missing`).
 - **Library/studies.py:** `run_tea_study`, `run_private_wire_study`, `run_study` separate
   orchestration from CLI; `run_study` threads `interrupting_ratings`/`protection_margin_pct`/
   `losses_max_increase_pct`.

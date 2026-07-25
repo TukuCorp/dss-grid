@@ -1,9 +1,10 @@
 """Protection / fault-current criterion (NREL §1.1.1 criterion #4).
 
-Turns fault-current impact into a real, ratings-aware, PV-contribution-aware
-binding criterion instead of the stub that flagged every bus whenever
-ratings were unknown (``dss_grid.checks.check_fault_current_violations``
-with ``ratings=None``). See :func:`dss_grid.solver.fault_study_in_place` for
+A real, ratings-aware, PV-contribution-aware binding criterion: the
+criterion is inactive (no bus is ever flagged) unless interrupting ratings
+are supplied, via a sidecar ``interrupting_ratings.yaml`` beside the master
+file or the ``interrupting_ratings`` config mapping — there is no "unknown
+rating" flagging mode. See :func:`dss_grid.solver.fault_study_in_place` for
 the in-place (PV-scaling-preserving) fault study this module consumes.
 """
 
