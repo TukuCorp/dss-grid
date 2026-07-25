@@ -7,9 +7,11 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +35,10 @@ jobs:
       - name: Test (pytest)
         # The partner ref/ tree is git-ignored, so its regression tests skip in
         # CI; the bundled mini-feeder + unit tests provide engine coverage.
-        run: pytest -q
+        # Coverage floor (80%, rounded down to the nearest 5 from the
+        # measured baseline) catches future regressions in test coverage;
+        # raise it only after a fresh measurement shows headroom.
+        run: pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=80
 
   test-locked:
     runs-on: ubuntu-latest
@@ -46,7 +51,7 @@ jobs:
           python-version: "3.12"
 
       - name: Sync locked environment
-        run: uv sync --frozen --extra dev --extra report --extra mcp --extra deck
+        run: uv sync --frozen --extra dev --extra report --extra mcp --extra deck --extra tea
 
       - name: Lint (ruff)
         run: uv run ruff check src tests
@@ -56,6 +61,25 @@ jobs:
 
       - name: Test (pytest)
         run: uv run python -m pytest -q
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync locked environment
+        run: uv sync --frozen --extra dev
+
+      - name: Dependency vulnerability scan (pip-audit)
+        # Non-blocking: a newly-published advisory in a transitive dependency
+        # should not fail unrelated PRs. This job exists for visibility.
+        continue-on-error: true
+        run: uvx pip-audit --strict --progress-spinner=off
 
   docs:
     runs-on: ubuntu-latest

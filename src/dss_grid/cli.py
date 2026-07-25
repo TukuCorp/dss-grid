@@ -812,7 +812,18 @@ def agent(
 
 
 @app.command()
-def mcp() -> None:
+def mcp(
+    root: Path | None = typer.Option(
+        None,
+        "--root",
+        help=(
+            "Confine every tool's *_file/*_dir arguments to this directory tree, "
+            "rejecting any that resolve outside it. Solving a caller-supplied model "
+            "still executes the OpenDSS script it contains — treat models from "
+            "untrusted sources as untrusted input regardless of --root."
+        ),
+    ),
+) -> None:
     """Serve the agent tool registry over MCP stdio (for any MCP client).
 
     Client config: {"command": "dss-grid", "args": ["mcp"]}. Requires the
@@ -824,7 +835,7 @@ def mcp() -> None:
         raise typer.BadParameter(
             "Install the MCP extra: pip install 'dss-grid[mcp]'"
         ) from exc
-    serve_stdio()
+    serve_stdio(root=root)
 
 
 runs_app = typer.Typer(help="Inspect recorded runs via their manifest.json provenance.")

@@ -1,26 +1,31 @@
 ---
-title: "dss-grid v1.12→v1.17 — QSTS Validation, Monte-Carlo TEA, CI Hygiene, hosting_capacity.py Split, Static Run-Site Export, IEEE 13-Bus Benchmark"
+title: "dss-grid v1.18→v1.23 — QSTS Validation, Monte-Carlo TEA, CI Hygiene, hosting_capacity.py Split, Static Run-Site Export, IEEE 13-Bus Benchmark"
 date: "2026-07-20"
 status: "draft"
+superseded-sequencing: "this plan's phases follow plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md; its PHASE-03 (CI coverage gate + dependency scanning) is fully absorbed by that plan's PHASE-06 and should be dropped."
 request: "Turn research/2026-07-20-dss-grid-next-level-brainstorm.md into a multi-phase implementation plan; save to plans/ at the project root."
 plan_type: "multi-phase"
 research_inputs:
   - "research/2026-07-20-dss-grid-next-level-brainstorm.md"
 ---
 
-# Plan: dss-grid v1.12→v1.17 — QSTS Validation, Monte-Carlo TEA, CI Hygiene, hosting_capacity.py Split, Static Run-Site Export, IEEE 13-Bus Benchmark
+# Plan: dss-grid v1.18→v1.23 — QSTS Validation, Monte-Carlo TEA, CI Hygiene, hosting_capacity.py Split, Static Run-Site Export, IEEE 13-Bus Benchmark
 
 ## Objective
-Carry `dss-grid` from v1.11.0 through six independently-shippable releases that close out the
-credibility arc the last five brainstorms built toward: extend measured replication validation
-from a single snapshot to the full 24-hour QSTS cycle (v1.12.0), replace TEA's one-at-a-time
-tornado sensitivity with a Monte-Carlo NPV/IRR distribution for investment-grade decision support
-(v1.13.0), make test coverage and dependency risk measurable instead of assumed (v1.14.0), split
-the now-1,238-line `hosting_capacity.py` into a maintainable subpackage before the next feature
-wave lands on top of it (v1.15.0), give a non-CLI reader a single static webpage to open a study
-from instead of navigating a filesystem (v1.16.0), and add an IEEE 13-bus benchmark feeder so an
-outside reviewer can verify the physics engine's correctness without ever touching the proprietary
-UDICO data (v1.17.0).
+Carry `dss-grid` from v1.17.0 (after `plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md`
+lands) through six independently-shippable releases that close out the credibility arc the last
+five brainstorms built toward: extend measured replication validation from a single snapshot to
+the full 24-hour QSTS cycle (v1.18.0), replace TEA's one-at-a-time tornado sensitivity with a
+Monte-Carlo NPV/IRR distribution for investment-grade decision support (v1.19.0), make test
+coverage and dependency risk measurable instead of assumed (v1.20.0) — **note:** this phase's
+coverage-gate and Dependabot scope is already fully absorbed by
+`plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md`'s PHASE-06 (v1.17.0); an
+executor picking up this plan after that one ships should drop this phase rather than duplicate
+it — split the now-1,238-line `hosting_capacity.py` into a maintainable subpackage before the next
+feature wave lands on top of it (v1.21.0), give a non-CLI reader a single static webpage to open a
+study from instead of navigating a filesystem (v1.22.0), and add an IEEE 13-bus benchmark feeder
+so an outside reviewer can verify the physics engine's correctness without ever touching the
+proprietary UDICO data (v1.23.0).
 
 ## Context Snapshot
 - **Current state:** `main` @ `89e7020`, tag `v1.11.0`, working tree clean. `src/dss_grid/`
@@ -308,12 +313,12 @@ IRR is `None` (no sign change in any trial's cashflows), all three IRR percentil
 ## Phase Summary
 | Phase | Goal | Dependencies | Primary outputs |
 |---|---|---|---|
-| PHASE-01 | QSTS-level (24-step) validation against a partner timeseries directory | None | `validate_timeseries`, `dss-grid validate --timeseries`, v1.12.0 |
-| PHASE-02 | Monte-Carlo TEA: P10/P50/P90 NPV and IRR distributions | None | `monte_carlo_tea`, `dss-grid tea --monte-carlo`, v1.13.0 |
-| PHASE-03 | CI coverage gate + dependency-vulnerability scanning | None | Coverage floor in CI, `.github/dependabot.yml`, `security` CI job, v1.14.0 |
-| PHASE-04 | Split `hosting_capacity.py` into a `hosting_capacity/` subpackage (pure refactor) | PHASE-01, PHASE-02, PHASE-03 | `hosting_capacity/` subpackage, unchanged public API, v1.15.0 |
-| PHASE-05 | Static run-site export (`dss-grid runs export-site`) | PHASE-04 | `site_export.py`, static HTML site over `runs/`, v1.16.0 |
-| PHASE-06 | IEEE 13-bus benchmark feeder + published-reference cross-check | None | `examples/ieee13/`, `tests/test_ieee13_benchmark.py`, v1.17.0 |
+| PHASE-01 | QSTS-level (24-step) validation against a partner timeseries directory | None | `validate_timeseries`, `dss-grid validate --timeseries`, v1.18.0 |
+| PHASE-02 | Monte-Carlo TEA: P10/P50/P90 NPV and IRR distributions | None | `monte_carlo_tea`, `dss-grid tea --monte-carlo`, v1.19.0 |
+| PHASE-03 | **Superseded** — CI coverage gate + dependency-vulnerability scanning | None | Already shipped by `plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md` PHASE-06 (v1.17.0); drop this phase, v1.20.0 |
+| PHASE-04 | Split `hosting_capacity.py` into a `hosting_capacity/` subpackage (pure refactor) | PHASE-01, PHASE-02, PHASE-03 | `hosting_capacity/` subpackage, unchanged public API, v1.21.0 |
+| PHASE-05 | Static run-site export (`dss-grid runs export-site`) | PHASE-04 | `site_export.py`, static HTML site over `runs/`, v1.22.0 |
+| PHASE-06 | IEEE 13-bus benchmark feeder + published-reference cross-check | None | `examples/ieee13/`, `tests/test_ieee13_benchmark.py`, v1.23.0 |
 
 ## Detailed Phases
 

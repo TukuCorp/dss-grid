@@ -1,13 +1,15 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-07-18
+**Last updated:** 2026-07-25
 
 ## Current state
 
-**v1.11.0 released.** Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, the
-2026-07-15 "next frontier" credibility arc (provenance manifest, measured validation, real
-solar/load profiles), and all six phases of
-`plans/2026-07-17-protection-stochastic-backlog-execution-plan.md` are **complete**:
+**v1.17.0 released.** All six phases of
+`plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md` are **complete** — see
+"Criteria integrity & provenance consolidation (v1.12.0–v1.17.0)" below. Everything through
+v1.11.0 (Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, the 2026-07-15 "next
+frontier" credibility arc, and all six phases of
+`plans/2026-07-17-protection-stochastic-backlog-execution-plan.md`) remains **complete**:
 
 - **PHASE-01 (v1.6.0):** Protection is a real, PV-aware, ratings-aware binding criterion
   (`sweep()` runs an in-place fault study before PV irradiance is zeroed for the flicker check,
@@ -37,10 +39,58 @@ solar/load profiles), and all six phases of
   available in this environment — `profiles.pvwatts_pv_profile` already supports it whenever a
   key is supplied.
 
-**The 2026-07-17 execution plan is fully shipped.** Next candidate work is the still-open
-2026-07-11 backlog's remaining scope beyond what this plan already absorbed (agent/MCP parity and
-physics fidelity were completed here) — see `plans/2026-07-11-post-v1-integrity-agent-mcp-fidelity-plan.md`
-for anything not superseded, or a fresh brainstorm for the next frontier.
+**The 2026-07-17 execution plan is fully shipped.** The 2026-07-11 backlog's remaining scope
+(agent/MCP parity and physics fidelity were completed by the 2026-07-17 plan) is superseded by the
+2026-07-25 plan below for anything it covers; see
+`plans/2026-07-11-post-v1-integrity-agent-mcp-fidelity-plan.md` only for scope neither plan
+touched.
+
+## Criteria integrity & provenance consolidation (v1.12.0–v1.17.0)
+
+`plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md`, driven by
+`research/2026-07-25-dss-grid-criteria-integrity-brainstorm.md` — this brief found the tool was
+reporting numbers and sentences that weren't true (a validation that could PASS having compared
+zero buses, a hosting-capacity criterion that never bound the headline number, a report describing
+a protection behavior removed two plans earlier, a wrong payback formula) and that provenance was
+far from universal despite the README's claim. All six phases shipped, one release each:
+
+- **PHASE-01 (v1.12.0):** `dss-grid validate` could report PASS having compared zero shared buses
+  — every empty-intersection metric in `compare_snapshot` degraded to its perfect-agreement value
+  by construction. `ValidationMetrics.passes()` now requires `n_buses >= MIN_SHARED_BUSES` (1)
+  first; new `failure_reasons()` explains what failed, printed in `VALIDATION.md` and the CLI.
+- **PHASE-02 (v1.13.0):** `src/dss_grid/criteria.py` is now the single declarative registry of
+  hosting-capacity binding criteria — before it existed, "what counts as a violation" was
+  re-implemented independently in four places, and they disagreed: `hosting_capacity_sg()` omitted
+  the losses criterion (added v1.10.0), so a losses-violating sample still read as violation-free
+  for ICA-SG; `binding_criterion()` could never name `"losses"`; the study report's per-criterion
+  table omitted both Protection and Losses. All four now derive from `criteria.CRITERIA`.
+  **Behavior change:** ICA-SG now includes every criterion except reverse flow (matching its own
+  docstring); no committed example/fixture set `losses_max_increase_pct`, so no default-configured
+  run is affected.
+- **PHASE-03 (v1.14.0):** Study reports no longer assert the pre-v1.6.0 protection behavior
+  ("rating unknown" flagged) — a new `_criterion_status_strings(run_dir)` derives the actual
+  configured state from `manifest.json`. `tea.simple_payback` was mirroring the fractional year
+  (`simple_payback([-100, 60, 60])` was `1.333`, now `1.667`, the correct
+  `(y*-1) + |cumulative| / cashflow` formula). Deleted the dead, docstring-contradicting
+  `checks.check_fault_current_violations` (unused since v1.6.0's `protection.py` superseded it).
+- **PHASE-04 (v1.15.0):** `src/dss_grid/run_context.py::write_run_provenance` is now the one choke
+  point every output-producing command writes provenance through (an audit found only 4 of ~15
+  commands wrote a `manifest.json` before this — `runs/`: 5 of 22 directories had one). An
+  introspection test enforces it. `collect_input_files` now follows `Redirect`/`Compile`
+  statements and includes the `interrupting_ratings.yaml` sidecar; `git_dirty()` records
+  working-tree state; `SCHEMA_VERSION` → `"1.1"`.
+- **PHASE-05 (v1.16.0):** The no-PV base case (invariant across the ~20 evaluations
+  `exact_hosting_capacity` runs per bus) is now evaluated once via `_evaluate_base_case_full`
+  instead of on every evaluation (measured: 18 → 13 Solve commands for one representative
+  bisection, HC value unchanged). New `"baseline_infeasible"` locational binding value replaces
+  misleadingly reporting the base case's own violation name (e.g. `"undervoltage"`) as if PV
+  caused it.
+- **PHASE-06 (v1.17.0):** CI runs on Windows (regression-guarding what `.gitattributes` was added
+  in v1.6.0 to stabilize); coverage gate at 80% (measured baseline, rounded down);
+  `.github/dependabot.yml`; a non-blocking `security` (`pip-audit`) CI job; `release.yml` can no
+  longer publish an untested commit (`release` now `needs: test`); `dss-grid mcp --root <dir>`
+  confines tool file arguments to a directory tree, and every tool call runs via
+  `asyncio.to_thread` instead of blocking the server's event loop.
 
 ## Task 3 — TEA via REopt fixture replay
 
@@ -98,12 +148,26 @@ for anything not superseded, or a fresh brainstorm for the next frontier.
   every optional criterion in this tool is opt-in, never silently on.
 - No PyPI publish is automated; the release workflow only attaches build artifacts to GitHub
   Releases (an explicit choice, not an oversight — see CHANGELOG v1.11.0).
+- `solve_cache.CACHE_SCHEMA` is a hand-bumped constant (currently `"2"`), not tied to
+  `dss_grid.__version__` — bump it whenever the *semantics* of what a cached solve verdict means
+  change (e.g. a violation-check formula changes), never on a routine version release. Keying on
+  the package version would discard the entire cache on every patch release, defeating its purpose
+  for Monte-Carlo workloads.
+- Report-rendered criterion status strings (`reporting/study.py::_criterion_status_strings`) use
+  fixed wording, not a template the executor should vary: `"none supplied — protection criterion
+  inactive (no buses flagged)"` / `"N device rating(s) supplied; protection criterion active[;
+  coordination-margin threshold M%]"` for protection, and `"not configured — losses criterion
+  inactive"` / `"active — flags a sample whose losses exceed the scenario baseline by more than
+  X%"` for losses. Both are derived from a run's `manifest.json` `config` block, so a run
+  directory with no manifest (a command run before v1.15.0, or one of the still-exempt commands)
+  renders the "inactive" wording even if the criterion was actually active elsewhere.
 
 ## Review / results
 
 - Full suite green (20 top-level CLI commands + 1 `runs` command group); ruff + mypy clean.
-  As of the 2026-07-25 criteria-integrity plan's PHASE-03 (v1.14.0): 306 tests, measured coverage
-  81% (`pytest -q --cov=dss_grid --cov-report=term-missing`).
+  As of the 2026-07-25 criteria-integrity plan's PHASE-06 (v1.17.0, final): 338 tests, measured
+  coverage 80% (`pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=80`, now
+  gated in CI). CI runs on `ubuntu-latest` and `windows-latest` × Python 3.11/3.12.
 - **Library/studies.py:** `run_tea_study`, `run_private_wire_study`, `run_study` separate
   orchestration from CLI; `run_study` threads `interrupting_ratings`/`protection_margin_pct`/
   `losses_max_increase_pct`.

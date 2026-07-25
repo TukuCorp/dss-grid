@@ -1,6 +1,6 @@
 [project]
 name = "dss-grid"
-version = "1.16.0"
+version = "1.17.0"
 description = "Agentic OpenDSS-based hosting-capacity & violations analyzer for distribution feeders (replicating UDICO 22 kV partner work with more open-source tooling)."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -77,11 +77,17 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "RUF"]
+select = ["E", "F", "I", "B", "UP", "RUF", "ARG"]
 
 [tool.ruff.lint.flake8-bugbear]
 # Typer uses function calls (Option/Argument) as parameter defaults by design.
 extend-immutable-calls = ["typer.Option", "typer.Argument"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest fixtures are frequently requested for their side effects only, and
+# fake/mock stand-ins (e.g. a fake REoptClient or requests.Session) commonly
+# match a real interface's signature without using every argument.
+"tests/*" = ["ARG001", "ARG002"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

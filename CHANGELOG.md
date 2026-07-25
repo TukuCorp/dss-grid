@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.0] - 2026-07-25
+
+### Added
+- **CI now runs on Windows** (`windows-latest` added to the `test` job's OS matrix, alongside
+  `ubuntu-latest`, both crossed with Python 3.11/3.12; `fail-fast: false`) — this directly
+  regression-guards the thing `.gitattributes` was added in v1.6.0 to stabilize (manifest hashes
+  and test behavior across platforms), which no CI job had actually exercised until now.
+- **Coverage gate**: the `test` job now runs `pytest -q --cov=dss_grid --cov-report=term-missing
+  --cov-fail-under=80` — 80% is the measured baseline (80.22%) rounded down to the nearest
+  multiple of 5, so the floor can only be raised by a future measurement showing headroom, never
+  lowered silently.
+- **`.github/dependabot.yml`**: weekly update checks for the `pip` and `github-actions` ecosystems.
+- **`security` CI job**: `uvx pip-audit --strict` scans the locked dependency set for known
+  vulnerabilities. `continue-on-error: true` — a newly-published advisory in a transitive
+  dependency should not block unrelated pull requests; this job exists for visibility.
+- **`test-locked` now syncs `--extra tea`** — the `[tea]`-gated code paths (`tea.py`'s REopt
+  scenario builders) are now installed in at least one CI job; previously only exercised locally.
+- **`.github/workflows/release.yml` gained a `test` job** (checkout, install, ruff, mypy, pytest)
+  that the `release` job now `needs:` — pushing a `v*` tag can no longer publish sdist/wheel
+  artifacts from a commit that fails lint, type-check, or the test suite.
+- **`dss-grid mcp --root <dir>`**: confines every tool's `*_file`/`*_dir` arguments to that
+  directory tree, rejecting any that resolve outside it with an error result. Both the CLI help
+  text and the README's MCP section now state the trust boundary plainly: solving a caller-supplied
+  model executes the OpenDSS script it contains, so models from untrusted sources should be treated
+  as untrusted input regardless of `--root` (which bounds file *access*, not solve safety).
+  `--root` is optional and defaults to unconfined (`root=None`), matching v1.16.0 behavior exactly
+  when omitted.
+- The MCP server's `handle_call_tool` now runs each tool call via `asyncio.to_thread` instead of
+  synchronously inline — every tool body blocks (OpenDSS solves, subprocess REopt calls, a
+  `ProcessPoolExecutor` for locational sweeps), which previously stalled the event loop for the
+  whole server, including unrelated concurrent calls, for the tool's entire duration.
+- Ruff now runs with the `ARG` rule set enabled (unused-argument detection), with
+  `tests/*` exempted from `ARG001`/`ARG002` (pytest fixtures requested for side effects, and
+  fake/mock stand-ins matching a real interface's signature, commonly leave arguments unused by
+  design). No findings in `src/` — the one legitimate-suppression candidate the 2026-07-20 brief
+  flagged (`_coarse_scan`'s unused `dss` parameter) was already removed in PHASE-05 (v1.16.0).
+
+### Changed
+- README's MCP section corrected from "14 tools" to the actual count, 15.
+- `plans/2026-07-20-next-level-credibility-distribution-plan.md` renumbered from v1.12.0–v1.17.0
+  to v1.18.0–v1.23.0 (this plan's six phases now occupy that range) and its PHASE-03 marked
+  superseded — its CI coverage-gate and Dependabot scope is fully absorbed by this release.
+
 ## [1.16.0] - 2026-07-25
 
 ### Added
