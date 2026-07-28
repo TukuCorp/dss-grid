@@ -1,7 +1,7 @@
 ---
 title: "Plan 2 — Locational & Exact Hosting Capacity"
 date: "2026-06-16"
-status: "draft"
+status: "complete — place_pv_at_bus/exact_hosting_capacity/locational_hosting_capacity/load_hosting_capacity + write_locational_hca_csv + _fig_hc_map + `dss-grid hca-map` all shipped (commits 5d36d66..22640a3, reports/2026-06-17-plan2-complete.html)."
 request: "Deepen dss-grid hosting capacity from one number per feeder into a per-bus/per-section locational HC map with exact (binary-search) thresholds, and add load-side (EV) hosting capacity alongside generation HC."
 plan_type: "multi-phase"
 research_inputs:
@@ -51,10 +51,10 @@ NREL recommends **fixed-location / iterative (centralized)** analysis for this p
 Place DER at one chosen bus and find the exact maximum violation-free size via bisection.
 
 **Tasks**
-- [ ] TASK-01-01: Refactor `_synthesize_pv` ([hosting_capacity.py:59](src/dss_grid/hosting_capacity.py)) to expose `place_pv_at_bus(dss, bus, kva, kv, phases)` that adds a single PVSystem at one bus (the existing all-bus loop becomes a caller).
-- [ ] TASK-01-02: Add `exact_hosting_capacity(master_file, bus, *, lo=0, hi, tol_kva, evaluate)` performing bisection on DER size at `bus`, where `evaluate` is Plan 1's all-criteria/all-scenario checker; return the largest size with zero violations.
-- [ ] TASK-01-03: Add a non-monotone guard: if a coarse scan shows violations clearing then reappearing, fall back to fine linear scan and record the caveat.
-- [ ] TASK-01-04: Tests with a fake `dss` whose violation onset is a known function of size → bisection converges to the threshold within tol.
+- [x] TASK-01-01: Refactor `_synthesize_pv` ([hosting_capacity.py:59](src/dss_grid/hosting_capacity.py)) to expose `place_pv_at_bus(dss, bus, kva, kv, phases)` that adds a single PVSystem at one bus (the existing all-bus loop becomes a caller).
+- [x] TASK-01-02: Add `exact_hosting_capacity(master_file, bus, *, lo=0, hi, tol_kva, evaluate)` performing bisection on DER size at `bus`, where `evaluate` is Plan 1's all-criteria/all-scenario checker; return the largest size with zero violations.
+- [x] TASK-01-03: Add a non-monotone guard: if a coarse scan shows violations clearing then reappearing, fall back to fine linear scan and record the caveat.
+- [x] TASK-01-04: Tests with a fake `dss` whose violation onset is a known function of size → bisection converges to the threshold within tol.
 
 **Files / Surfaces**
 - `src/dss_grid/hosting_capacity.py` — `place_pv_at_bus`, `exact_hosting_capacity`.
@@ -74,10 +74,10 @@ Place DER at one chosen bus and find the exact maximum violation-free size via b
 Compute centralized HC at every candidate bus and emit a per-bus HC table.
 
 **Tasks**
-- [ ] TASK-02-01: Add `locational_hosting_capacity(master_file, buses=None, max_workers=None)` iterating candidate buses, calling `exact_hosting_capacity` per bus, parallelized with the `ProcessPoolExecutor` pattern from `solve_all` ([solver.py:164](src/dss_grid/solver.py)).
-- [ ] TASK-02-02: Candidate-bus selection helper (load buses / primary nodes) with a config filter.
-- [ ] TASK-02-03: `write_locational_hca_csv(run_dir, results)` in [reporter.py](src/dss_grid/reporter.py): columns `bus, distance_km, x, y, hc_kva, binding_criterion`; pull `distance`/coords from `bus_pu_voltages` + `Buscoords.dss`.
-- [ ] TASK-02-04: Tests on the mini fixture: per-bus HC table has one row per candidate bus, values bounded by the feeder-level HC.
+- [x] TASK-02-01: Add `locational_hosting_capacity(master_file, buses=None, max_workers=None)` iterating candidate buses, calling `exact_hosting_capacity` per bus, parallelized with the `ProcessPoolExecutor` pattern from `solve_all` ([solver.py:164](src/dss_grid/solver.py)).
+- [x] TASK-02-02: Candidate-bus selection helper (load buses / primary nodes) with a config filter.
+- [x] TASK-02-03: `write_locational_hca_csv(run_dir, results)` in [reporter.py](src/dss_grid/reporter.py): columns `bus, distance_km, x, y, hc_kva, binding_criterion`; pull `distance`/coords from `bus_pu_voltages` + `Buscoords.dss`.
+- [x] TASK-02-04: Tests on the mini fixture: per-bus HC table has one row per candidate bus, values bounded by the feeder-level HC.
 
 **Files / Surfaces**
 - `src/dss_grid/hosting_capacity.py` — `locational_hosting_capacity`.
@@ -98,9 +98,9 @@ Compute centralized HC at every candidate bus and emit a per-bus HC table.
 Mirror the generation sweep for load growth, bound by undervoltage and thermal overload.
 
 **Tasks**
-- [ ] TASK-03-01: Add `_synthesize_load(dss, factor)` mirroring `_synthesize_pv` ([hosting_capacity.py:59](src/dss_grid/hosting_capacity.py)) — add incremental load at each candidate bus.
-- [ ] TASK-03-02: Add `load_sweep` / `load_hosting_capacity` reusing the scenario+criteria machinery; binding criteria are undervoltage ([checks.py:17](src/dss_grid/checks.py)) and thermal ([checks.py:44,87](src/dss_grid/checks.py)).
-- [ ] TASK-03-03: Tests: increasing load drives undervoltage/thermal violations and a finite load HC on the mini fixture.
+- [x] TASK-03-01: Add `_synthesize_load(dss, factor)` mirroring `_synthesize_pv` ([hosting_capacity.py:59](src/dss_grid/hosting_capacity.py)) — add incremental load at each candidate bus.
+- [x] TASK-03-02: Add `load_sweep` / `load_hosting_capacity` reusing the scenario+criteria machinery; binding criteria are undervoltage ([checks.py:17](src/dss_grid/checks.py)) and thermal ([checks.py:44,87](src/dss_grid/checks.py)).
+- [x] TASK-03-03: Tests: increasing load drives undervoltage/thermal violations and a finite load HC on the mini fixture.
 
 **Files / Surfaces**
 - `src/dss_grid/hosting_capacity.py` — `_synthesize_load`, `load_hosting_capacity`.
@@ -120,10 +120,10 @@ Mirror the generation sweep for load growth, bound by undervoltage and thermal o
 Visualize per-bus HC as a map and expose it via the CLI.
 
 **Tasks**
-- [ ] TASK-04-01: Add `_fig_hc_map(df)` to [reporter.py](src/dss_grid/reporter.py) — scatter on `x,y` (or distance fallback) colored by `hc_kva`; extend `_fig_distance_scatter` styling.
-- [ ] TASK-04-02: Wire the map into `write_html_report` ([reporter.py:349](src/dss_grid/reporter.py)) and `write_chart_pngs` ([reporter.py:401](src/dss_grid/reporter.py)) when a locational CSV is present.
-- [ ] TASK-04-03: Add `dss-grid hca-map <master_file>` command to [cli.py](src/dss_grid/cli.py) running `locational_hosting_capacity` + writing CSV/figure.
-- [ ] TASK-04-04: Generate the 475 locational map; record in `activeContext.md` + phase HTML report.
+- [x] TASK-04-01: Add `_fig_hc_map(df)` to [reporter.py](src/dss_grid/reporter.py) — scatter on `x,y` (or distance fallback) colored by `hc_kva`; extend `_fig_distance_scatter` styling.
+- [x] TASK-04-02: Wire the map into `write_html_report` ([reporter.py:349](src/dss_grid/reporter.py)) and `write_chart_pngs` ([reporter.py:401](src/dss_grid/reporter.py)) when a locational CSV is present.
+- [x] TASK-04-03: Add `dss-grid hca-map <master_file>` command to [cli.py](src/dss_grid/cli.py) running `locational_hosting_capacity` + writing CSV/figure.
+- [x] TASK-04-04: Generate the 475 locational map; record in `activeContext.md` + phase HTML report.
 
 **Files / Surfaces**
 - `src/dss_grid/reporter.py`, `src/dss_grid/cli.py`.

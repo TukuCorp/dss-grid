@@ -1,7 +1,7 @@
 ---
 title: "dss-grid Findings: Slide Map & Deck Assembly (GAP-02)"
 date: "2026-06-06"
-status: "scope-locked"
+status: "complete — deck shipped: present/slide-map.md + dss-grid-hosting-capacity.pptx + present/render/*.pdf/png, phase reports 2026-06-08-phase-01..04, commits 28e060e..6412232."
 request: "Build the colleague-shareable dss-grid findings presentation — plan 2 of 2, covering GAP-02 (findings-to-slides map) and deck assembly via the present skill on the Allotrope template, folding in GAP-03 narrative, GAP-04 branding, and GAP-05 scope."
 plan_type: "multi-phase"
 status_note: "scope-locked 2026-06-07 — Grill Me Q-001/Q-002/Q-003 resolved"
@@ -52,10 +52,10 @@ Grill Me Q-001/Q-002/Q-003 are resolved (user, remote session) — these were th
 Settle audience/length/framing and produce a slide-by-slide content map so the build has an unambiguous blueprint.
 
 **Tasks**
-- [ ] TASK-01-01: Resolve Grill Me Q-001/Q-002 (audience, length, keep-vs-drop the DPPA bridge). Record the answers at the top of the slide map.
-- [ ] TASK-01-02: Inventory reusable template layouts by index (title; section divider; two-column finding+visual; recap) from the 15-slide / 24-layout set; mark which to reuse, retitle, or drop.
-- [ ] TASK-01-03: Draft the narrative arc: motivation (Vietnam clean-energy / DPPA push) → network (Tuy Ha 475/477) → method (OpenDSS snapshot + HC sweep, pandapower cross-check) → baseline violations → hosting-capacity result → validation → implication/next steps.
-- [ ] TASK-01-04: Write `present/slide-map.md` — one row per slide: slide #, reused layout, finding, chart PNG filename (from `present/assets/charts/`), and the one-line takeaway.
+- [x] TASK-01-01: Resolve Grill Me Q-001/Q-002 (audience, length, keep-vs-drop the DPPA bridge). Record the answers at the top of the slide map.
+- [x] TASK-01-02: Inventory reusable template layouts by index (title; section divider; two-column finding+visual; recap) from the 15-slide / 24-layout set; mark which to reuse, retitle, or drop.
+- [x] TASK-01-03: Draft the narrative arc: motivation (Vietnam clean-energy / DPPA push) → network (Tuy Ha 475/477) → method (OpenDSS snapshot + HC sweep, pandapower cross-check) → baseline violations → hosting-capacity result → validation → implication/next steps.
+- [x] TASK-01-04: Write `present/slide-map.md` — one row per slide: slide #, reused layout, finding, chart PNG filename (from `present/assets/charts/`), and the one-line takeaway.
 
 **Files / Surfaces**
 - `present/slide-map.md` — new blueprint (the key artifact of this plan).
@@ -76,10 +76,10 @@ Settle audience/length/framing and produce a slide-by-slide content map so the b
 Reframe the dev/phase-structured reports into results-first prose a non-author can trust.
 
 **Tasks**
-- [ ] TASK-02-01: For each slide in `slide-map.md`, write a one-line takeaway pairing a number with its "so what" (e.g. "Today the feeder sags to 0.82 p.u.; adding PV up to 100% actually raises the minimum and stays violation-free").
-- [ ] TASK-02-02: Write a one-sentence method statement a non-modeler will trust ("two independent power-flow engines agree to <0.5%").
-- [ ] TASK-02-03: Write title-slide text and section-divider titles (GAP-04) — retitle away from "DPPA Pricing Concerns" to the hosting-capacity study while keeping Allotrope identity.
-- [ ] TASK-02-04: Sanity-check every quoted figure against the canonical run CSVs / `runs/p4_475/REPORT.md` so the deck and data agree.
+- [x] TASK-02-01: For each slide in `slide-map.md`, write a one-line takeaway pairing a number with its "so what" (e.g. "Today the feeder sags to 0.82 p.u.; adding PV up to 100% actually raises the minimum and stays violation-free").
+- [x] TASK-02-02: Write a one-sentence method statement a non-modeler will trust ("two independent power-flow engines agree to <0.5%").
+- [x] TASK-02-03: Write title-slide text and section-divider titles (GAP-04) — retitle away from "DPPA Pricing Concerns" to the hosting-capacity study while keeping Allotrope identity.
+- [x] TASK-02-04: Sanity-check every quoted figure against the canonical run CSVs / `runs/p4_475/REPORT.md` so the deck and data agree.
 
 **Files / Surfaces**
 - `present/slide-map.md` — extend each row with final copy.
@@ -100,10 +100,10 @@ Reframe the dev/phase-structured reports into results-first prose a non-author c
 Build the `.pptx` on a copy of the template, placing charts and copy at existing shape positions while preserving masters/brand.
 
 **Tasks**
-- [ ] TASK-03-01: Copy the template to a working file, e.g. `present/dss-grid-hosting-capacity.pptx` (never edit the `(original template)` file — CON-001).
-- [ ] TASK-03-02: Invoke the `present` skill against the working copy, driven by `present/slide-map.md`: reuse the inventoried layouts, replace text at existing placeholders, and drop in `present/assets/charts/*.png`.
-- [ ] TASK-03-03: Remove/repurpose the dropped DPPA-only slides (settlement math, feasibility scenario) per the slide map.
-- [ ] TASK-03-04: Apply the retitled title slide and section dividers from PHASE-02.
+- [x] TASK-03-01: Copy the template to a working file, e.g. `present/dss-grid-hosting-capacity.pptx` (never edit the `(original template)` file — CON-001).
+- [x] TASK-03-02: Invoke the `present` skill against the working copy, driven by `present/slide-map.md`: reuse the inventoried layouts, replace text at existing placeholders, and drop in `present/assets/charts/*.png`.
+- [x] TASK-03-03: Remove/repurpose the dropped DPPA-only slides (settlement math, feasibility scenario) per the slide map.
+- [x] TASK-03-04: Apply the retitled title slide and section dividers from PHASE-02.
 
 **Files / Surfaces**
 - `present/dss-grid-hosting-capacity.pptx` — new working deck (copy of template).
@@ -125,9 +125,9 @@ Build the `.pptx` on a copy of the template, placing charts and copy at existing
 Prove the deck is correct, on-brand, and ready to send.
 
 **Tasks**
-- [ ] TASK-04-01: Slide-by-slide QA against `slide-map.md` — brand preserved, no leftover DPPA placeholder text, charts legible, numbers consistent with the canonical run.
-- [ ] TASK-04-02: Optionally export a PDF for easy sharing/preview.
-- [ ] TASK-04-03: Decide whether to commit the deck (+ `slide-map.md`) to the repo or share it out-of-band; if committing, confirm no `ref/`-derived content is embedded, then `git add present/ && commit && push` (per repo convention, on `main` only when the user asks).
+- [x] TASK-04-01: Slide-by-slide QA against `slide-map.md` — brand preserved, no leftover DPPA placeholder text, charts legible, numbers consistent with the canonical run.
+- [x] TASK-04-02: Optionally export a PDF for easy sharing/preview.
+- [x] TASK-04-03: Decide whether to commit the deck (+ `slide-map.md`) to the repo or share it out-of-band; if committing, confirm no `ref/`-derived content is embedded, then `git add present/ && commit && push` (per repo convention, on `main` only when the user asks).
 
 **Files / Surfaces**
 - `present/dss-grid-hosting-capacity.pptx`, optional `present/dss-grid-hosting-capacity.pdf`.

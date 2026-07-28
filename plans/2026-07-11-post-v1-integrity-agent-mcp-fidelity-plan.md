@@ -1,7 +1,7 @@
 ---
 title: "dss-grid Post-v1.0.0 — Study Integrity, Agent Parity + MCP, Physics Fidelity, Distribution"
 date: "2026-07-11"
-status: "draft"
+status: "superseded — PHASE-01/02 shipped under it as v1.1.0 (61123cf, 6721638); PHASE-03..06 were renumbered into and delivered by plans/2026-07-17-protection-stochastic-backlog-execution-plan.md as v1.9.0–v1.11.0. All of its scope now exists in the codebase."
 request: "Multi-phase implementation plan from research/2026-07-11-dss-grid-post-v1-brainstorm.md — dss-grid post-v1.0.0: flagship study-driver integrity sprint (v1.1.0), agent parity + MCP server (v1.2.0), smart-inverter HC uplift and fidelity work (v1.3.0+), distribution polish."
 plan_type: "multi-phase"
 research_inputs:
@@ -250,34 +250,34 @@ into TEA through the run directory, and fix the two unit defects (percent-as-kW 
 kW-in-`pct_losses`). Zero behavior change for default configs (CON-001).
 
 **Tasks**
-- [ ] TASK-01-01: In `hosting_capacity.py`, rename `HCSample.pct_losses` → `losses_kw` and add
+- [x] TASK-01-01: In `hosting_capacity.py`, rename `HCSample.pct_losses` → `losses_kw` and add
   field `pv_kw: float = 0.0`; update the two construction sites; compute `pv_kw` per
   Specification §1 inside `sweep()`.
-- [ ] TASK-01-02: In `reporting/csv.py::write_hca_csv`, add column `"PV (kW)"` (value
+- [x] TASK-01-02: In `reporting/csv.py::write_hca_csv`, add column `"PV (kW)"` (value
   `getattr(s, "pv_kw", 0.0)`) after `"PV penetration (%)"`; leave all existing columns unchanged.
-- [ ] TASK-01-03: In `tea.py::read_run_inputs`, implement Specification §2, and additionally
+- [x] TASK-01-03: In `tea.py::read_run_inputs`, implement Specification §2, and additionally
   harvest the `private-wire/` subdirectory: after reading root files, if
   `run_dir / "private-wire" / "run_meta.json"` or `run_dir / "private-wire" / "private_wire.csv"`
   exists, apply the same meta/CSV extraction to them (subdirectory values override root values).
-- [ ] TASK-01-04: In `studies.py::run_study`, thread config into the engines: pass
+- [x] TASK-01-04: In `studies.py::run_study`, thread config into the engines: pass
   `upper_pu=cfg.voltage.upper_pu, lower_pu=cfg.voltage.lower_pu,
   transformer_max_pu=cfg.loading.transformer_max_pu, line_max_pu=cfg.loading.line_max_pu` to
   `analyze_snapshot`, and those four plus
   `scenarios=[{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]` and
   `voltage_step_pct=cfg.voltage.voltage_step_pct` to `sweep`.
-- [ ] TASK-01-05: In `run_study`, replace the discarded `hosting_capacity(samples)` call with
+- [x] TASK-01-05: In `run_study`, replace the discarded `hosting_capacity(samples)` call with
   `hc_sg = hosting_capacity_sg(samples)` / `hc_of = hosting_capacity_of(samples)` and record both
   in the run meta: extend the existing `write_run_meta(cfg.output_dir, ...)` call's `extra` dict
   with `{"hc_sg_pct": hc_sg, "hc_of_pct": hc_of}` (move the `write_run_meta` call after the sweep,
   keeping key `"command": "study"`).
-- [ ] TASK-01-06: In `run_study`, keep order snapshot → HCA → private-wire → TEA (ASM-009) and
+- [x] TASK-01-06: In `run_study`, keep order snapshot → HCA → private-wire → TEA (ASM-009) and
   pass `from_run=cfg.output_dir` to `run_tea_study`.
-- [ ] TASK-01-07: Add parameter `voltage_bases_kv: list[float] | None = None` to
+- [x] TASK-01-07: Add parameter `voltage_bases_kv: list[float] | None = None` to
   `run_private_wire_study`; when `None` default to `[22.0, 0.4]`; use it at the current
   hard-code site and record `"voltage_bases_kv": voltage_bases_kv` in that function's
   `write_run_meta` extra. In `run_study`, pass `voltage_bases_kv=pw.voltage_bases_kv`.
-- [ ] TASK-01-08: Create `tests/test_post_v1_study_integrity.py` with the Test Specs below.
-- [ ] TASK-01-09: Run full suite, ruff, mypy — all green; the golden test passes unmodified.
+- [x] TASK-01-08: Create `tests/test_post_v1_study_integrity.py` with the Test Specs below.
+- [x] TASK-01-09: Run full suite, ruff, mypy — all green; the golden test passes unmodified.
 
 **File Changes**
 - `src/dss_grid/hosting_capacity.py` (modify): `HCSample` field rename `pct_losses` → `losses_kw`
@@ -368,10 +368,10 @@ clean the repo, create the missing git tags, add a uv-locked CI job, introduce a
 and release v1.1.0.
 
 **Tasks**
-- [ ] TASK-02-01: Add `max_wait_seconds: float = 600.0` to `REoptClient.__init__`; in
+- [x] TASK-02-01: Add `max_wait_seconds: float = 600.0` to `REoptClient.__init__`; in
   `_live_solve`, record `start = time.monotonic()` before the poll loop and raise
   `TimeoutError(f"REopt run {run_uuid} exceeded {self.max_wait_seconds}s")` when exceeded.
-- [ ] TASK-02-02: Create `examples/feeder-4160/Master.dss` with exactly this content:
+- [x] TASK-02-02: Create `examples/feeder-4160/Master.dss` with exactly this content:
   ```
   ! Synthetic 4.16 kV feeder — demonstrates non-UDICO voltage bases (60 Hz, 4.16/0.48 kV).
   Clear
@@ -388,18 +388,18 @@ and release v1.1.0.
   Set Voltagebases=[4.16, 0.48]
   Calcvoltagebases
   ```
-- [ ] TASK-02-03: Create `examples/study-4160.yaml`: `project_name: "4.16 kV demo study"`,
+- [x] TASK-02-03: Create `examples/study-4160.yaml`: `project_name: "4.16 kV demo study"`,
   `master_file: "examples/feeder-4160/Master.dss"`, `output_dir: "runs/study-4160"`,
   `hca_penetrations_pct: [0.0, 50.0, 100.0]`, and a `private_wire:` block with
   `master_file: "examples/feeder-4160/Master.dss"`, `output_dir: "runs/study-4160/private-wire"`,
   `point_of_connection: "src"`, `line_length_km: 2.0`, `remote_pv_kw: 50.0`,
   `scenario: "near"`, `allow_export: false`, `voltage_bases_kv: [4.16, 0.48]`. No `tea:` block
   (keeps the example offline-runnable).
-- [ ] TASK-02-04: Add `tests/test_second_feeder.py` per Test Specs.
-- [ ] TASK-02-05: Repo hygiene: delete `.oc_cmd.sh`, `phase3-5_cmd.txt`,
+- [x] TASK-02-04: Add `tests/test_second_feeder.py` per Test Specs.
+- [x] TASK-02-05: Repo hygiene: delete `.oc_cmd.sh`, `phase3-5_cmd.txt`,
   `present/dss-grid-hosting-capacity.pptx.bak`; append to `.gitignore`:
   `*.pptx.bak`, `.oc_cmd.sh`, `*_cmd.txt`.
-- [ ] TASK-02-06: Register the `slow` pytest marker in `pyproject.toml`
+- [x] TASK-02-06: Register the `slow` pytest marker in `pyproject.toml`
   (`markers = ["slow: heavy multi-solve OpenDSS tests (deselect with -m \"not slow\")"]` under
   `[tool.pytest.ini_options]`); measure with
   `PYTHONPATH= uv run python -m pytest -q --durations=25` and add
@@ -408,16 +408,16 @@ and release v1.1.0.
   `test_plan2_phase3_load_hc.py`, `test_plan3_phase3_sensitivity.py`,
   `test_plan3_phase5_controls.py`, `test_plan4_phase3_bess_sizing.py`,
   `test_golden_mini_feeder.py` — trust the measurement, not this list).
-- [ ] TASK-02-07: Add a `test-locked` job to `.github/workflows/ci.yml` (Python 3.12):
+- [x] TASK-02-07: Add a `test-locked` job to `.github/workflows/ci.yml` (Python 3.12):
   `astral-sh/setup-uv@v5` → `uv sync --frozen --extra dev --extra report` →
   `uv run ruff check src tests` → `uv run mypy` → `uv run python -m pytest -q`. Keep the existing
   pip matrix job unchanged.
-- [ ] TASK-02-08: Bump version to `1.1.0` in `pyproject.toml` and `src/dss_grid/__init__.py`;
+- [x] TASK-02-08: Bump version to `1.1.0` in `pyproject.toml` and `src/dss_grid/__init__.py`;
   add a `## [1.1.0] - <date>` CHANGELOG section covering PHASE-01+02 (Added: PV kW column,
   4.16 kV example, uv-locked CI, slow marker; Fixed: study config threading, HCA→TEA chaining,
   percent-as-kW, losses-field rename, voltage-base threading, REopt poll timeout); fix the
   compare links.
-- [ ] TASK-02-09: Commit, then create annotated tags: `v0.1.0` (ASM-004), `v1.0.0` at `c56379c`,
+- [x] TASK-02-09: Commit, then create annotated tags: `v0.1.0` (ASM-004), `v1.0.0` at `c56379c`,
   `v1.1.0` at the release commit; `git push origin main --tags`.
 
 **File Changes**
@@ -475,21 +475,21 @@ Expand `build_default_registry()` from 4 to 11 tools so the agent (all three pro
 the whole platform, and upgrade HC reporting to the ICA-SG/ICA-OF operating envelope.
 
 **Tasks**
-- [ ] TASK-03-01: Upgrade `_tool_sweep_hosting_capacity` to return
+- [x] TASK-03-01: Upgrade `_tool_sweep_hosting_capacity` to return
   `{"hosting_capacity_pct": sg, "hosting_capacity_sg_pct": sg, "hosting_capacity_of_pct": of,
   "samples": [...], "output_dir": ...}` using `hosting_capacity_sg/of` (keep the legacy key
   pointing at the SG value so existing consumers keep working).
-- [ ] TASK-03-02: Add 7 new tool wrappers (signatures below), each importing lazily inside the
+- [x] TASK-03-02: Add 7 new tool wrappers (signatures below), each importing lazily inside the
   function like the existing four, returning only JSON-serializable data.
-- [ ] TASK-03-03: Register all tools in `build_default_registry()` with one-sentence descriptions
+- [x] TASK-03-03: Register all tools in `build_default_registry()` with one-sentence descriptions
   and JSON schemas mirroring each wrapper's parameters (`required` = params without defaults).
-- [ ] TASK-03-04: Update `Agent._write_comparison` table to add `HC (SG)` and `HC (OF)` columns
+- [x] TASK-03-04: Update `Agent._write_comparison` table to add `HC (SG)` and `HC (OF)` columns
   (values from `hosting_capacity_sg_pct`/`hosting_capacity_of_pct`), and `_compare_prose` to rank
   by `hosting_capacity_sg_pct`. Update `SYSTEM_PROMPT` to mention private-wire, TEA, timeseries,
   controls, sensitivity, locational-map, and crosscheck tools.
-- [ ] TASK-03-05: Update `tests/test_phase5_agent.py` fakes to include the two new keys in the
+- [x] TASK-03-05: Update `tests/test_phase5_agent.py` fakes to include the two new keys in the
   fake sweep result (the scripted-plan test drives `_write_comparison`).
-- [ ] TASK-03-06: Add `tests/test_agent_registry_parity.py` per Test Specs.
+- [x] TASK-03-06: Add `tests/test_agent_registry_parity.py` per Test Specs.
 
 **File Changes**
 - `src/dss_grid/agent.py` (modify): tool wrappers + registry + comparison table + prompt. Leave
@@ -564,9 +564,9 @@ Expose the tool registry as a Model Context Protocol stdio server (`dss-grid mcp
 host can drive the analyzer; release v1.2.0.
 
 **Tasks**
-- [ ] TASK-04-01: Add optional dependency group `mcp = ["mcp>=1.2"]` to `pyproject.toml`; add
+- [x] TASK-04-01: Add optional dependency group `mcp = ["mcp>=1.2"]` to `pyproject.toml`; add
   `"mcp.*"` to the mypy `ignore_missing_imports` override list.
-- [ ] TASK-04-02: Create `src/dss_grid/mcp_server.py` (ASM-005): `build_server(registry)` creates
+- [x] TASK-04-02: Create `src/dss_grid/mcp_server.py` (ASM-005): `build_server(registry)` creates
   `mcp.server.Server("dss-grid")`, registers a `list_tools` handler returning one
   `mcp.types.Tool(name=t["name"], description=t["description"], inputSchema=t["input_schema"])`
   per `registry.schemas()` entry, and a `call_tool(name, arguments)` handler returning
@@ -574,12 +574,12 @@ host can drive the analyzer; release v1.2.0.
   default=str))]`; exceptions are caught and returned as
   `[TextContent(type="text", text=json.dumps({"error": str(exc)}))]`. `serve_stdio()` runs the
   server over `mcp.server.stdio.stdio_server()` with `asyncio.run`.
-- [ ] TASK-04-03: Add a `mcp` command to `cli.py` that imports `serve_stdio` inside the function;
+- [x] TASK-04-03: Add a `mcp` command to `cli.py` that imports `serve_stdio` inside the function;
   on `ImportError` raise `typer.BadParameter("Install the MCP extra: pip install 'dss-grid[mcp]'")`.
-- [ ] TASK-04-04: README: add an "MCP server" subsection under the agent section with the client
+- [x] TASK-04-04: README: add an "MCP server" subsection under the agent section with the client
   config snippet (`{"command": "dss-grid", "args": ["mcp"]}`) and the extras install line.
-- [ ] TASK-04-05: Create `tests/test_mcp_server.py` (guard: `pytest.importorskip("mcp")`).
-- [ ] TASK-04-06: Bump version to `1.2.0` (both files), CHANGELOG 1.2.0 section (Added: 7 new
+- [x] TASK-04-05: Create `tests/test_mcp_server.py` (guard: `pytest.importorskip("mcp")`).
+- [x] TASK-04-06: Bump version to `1.2.0` (both files), CHANGELOG 1.2.0 section (Added: 7 new
   agent tools, envelope HC in agent, MCP server + extra), commit, tag `v1.2.0`, push with tags.
 
 **File Changes**
@@ -626,32 +626,32 @@ Add smart-inverter (IEEE 1547-2018 volt-var / volt-watt) hosting-capacity compar
 losses criterion completing NREL's five criteria, and diurnal-shaped TEA profiles; release v1.3.0.
 
 **Tasks**
-- [ ] TASK-05-01: Extend `sweep()` with `inverter_control: str = "none"` — after PV placement,
+- [x] TASK-05-01: Extend `sweep()` with `inverter_control: str = "none"` — after PV placement,
   issue the Specification §4 commands for `"volt-var"` / `"volt-watt"`; `"none"` issues nothing;
   anything else raises `ValueError`. (InvControl applies to all PVSystems by default when no
   `DERList` is given — rely on that.)
-- [ ] TASK-05-02: Extend `sweep()` with `losses_max_increase_pct: float | None = None`
+- [x] TASK-05-02: Extend `sweep()` with `losses_max_increase_pct: float | None = None`
   implementing Specification §3 as a per-scenario post-pass before returning; add
   `n_losses_violations: int = 0` to `HCSample` and include it in the `total_violations` property.
   Add a `"Losses violations"` column to `write_hca_csv` (`getattr(s, "n_losses_violations", 0)`).
-- [ ] TASK-05-03: Add `smart_inverter_comparison(master_file, penetrations_pct=None,
+- [x] TASK-05-03: Add `smart_inverter_comparison(master_file, penetrations_pct=None,
   mode="volt-var")` to `hosting_capacity.py`, mirroring `controls_comparison`: two sweeps
   (`inverter_control="none"` vs `mode`), same two scenarios, returning
   `{"hc_plain_sg", "hc_smart_sg", "hc_plain_of", "hc_smart_of", "delta_sg", "delta_of", "mode"}`.
-- [ ] TASK-05-04: Add a `smart_inverter` CLI command (surfaces as `smart-inverter`) mirroring the
+- [x] TASK-05-04: Add a `smart_inverter` CLI command (surfaces as `smart-inverter`) mirroring the
   existing `controls` command: args `master_file: Path`, `--mode volt-var`,
   `--output-dir runs/smart-inverter`; renders a rich table and writes
   `smart_inverter.csv` via a new `write_smart_inverter_csv(result_dir: Path,
   result: dict[str, Any]) -> Path` in `reporting/csv.py` (one row per key).
-- [ ] TASK-05-05: Add public `synthetic_load_shape(n_steps: int) -> list[float]` and
+- [x] TASK-05-05: Add public `synthetic_load_shape(n_steps: int) -> list[float]` and
   `synthetic_pv_shape(n_steps: int) -> list[float]` wrappers in `solver.py` (delegating to the
   private functions); rewrite `run_tea_study`'s profile block per Specification §5.
-- [ ] TASK-05-06: Add `losses_max_increase_pct: float | None = None` to `StudyConfig` AND
+- [x] TASK-05-06: Add `losses_max_increase_pct: float | None = None` to `StudyConfig` AND
   `HostingCapacityConfig` in `config.py`; thread it from `run_study` into `sweep`.
-- [ ] TASK-05-07: Add `smart_inverter_hc` as a 12th agent tool
+- [x] TASK-05-07: Add `smart_inverter_hc` as a 12th agent tool
   (`_tool_smart_inverter_hc(master_file: str, mode: str = "volt-var") -> dict` returning the
   comparison dict) and register it; update the parity test's expected name set to 12.
-- [ ] TASK-05-08: Tests per Test Specs; bump version `1.3.0` (both files); CHANGELOG 1.3.0;
+- [x] TASK-05-08: Tests per Test Specs; bump version `1.3.0` (both files); CHANGELOG 1.3.0;
   commit, tag `v1.3.0`, push with tags.
 
 **File Changes**
@@ -741,9 +741,9 @@ One command to a client deck (`dss-grid study --deck`), a tag-triggered release 
 minimal docs site built in CI.
 
 **Tasks**
-- [ ] TASK-06-01: Add extras `deck = ["python-pptx>=0.6.23"]` and `docs = ["mkdocs-material>=9.5"]`
+- [x] TASK-06-01: Add extras `deck = ["python-pptx>=0.6.23"]` and `docs = ["mkdocs-material>=9.5"]`
   to `pyproject.toml`; add `"pptx.*"` to the mypy override list.
-- [ ] TASK-06-02: Create `src/dss_grid/deck.py` with `build_study_deck(run_dir, output=None,
+- [x] TASK-06-02: Create `src/dss_grid/deck.py` with `build_study_deck(run_dir, output=None,
   template=None)`: renders PNGs via `dss_grid.reporter.write_chart_pngs(run_dir, run_dir /
   "charts")` (skip gracefully if the `[report]` extra is missing — catch `ImportError` and reuse
   any PNGs already in `run_dir/"charts"`); builds a 16:9 PPTX with python-pptx: slide 1 = title
@@ -751,19 +751,19 @@ minimal docs site built in CI.
   slide per PNG sorted by filename (title = filename stem with underscores → spaces, image
   full-width). `output=None` → `run_dir / "study_deck.pptx"`. `template` (an existing .pptx) is
   opened as the base presentation when provided.
-- [ ] TASK-06-03: Add `--deck / --no-deck` (default `--no-deck`) to the `study` CLI command;
+- [x] TASK-06-03: Add `--deck / --no-deck` (default `--no-deck`) to the `study` CLI command;
   when set, call `build_study_deck` after `run_study` and print the deck path; on `ImportError`
   raise `typer.BadParameter("Install the deck extra: pip install 'dss-grid[deck]'")`.
-- [ ] TASK-06-04: Create `.github/workflows/release.yml`: trigger `on: push: tags: ["v*"]`;
+- [x] TASK-06-04: Create `.github/workflows/release.yml`: trigger `on: push: tags: ["v*"]`;
   job: checkout → setup-python 3.12 → `python -m pip install build` → `python -m build` →
   `softprops/action-gh-release@v2` with `files: dist/*`. No PyPI step (ASM-007); document manual
   publishing in README ("Releases" subsection: `uv publish` after `uv build`).
-- [ ] TASK-06-05: Create `mkdocs.yml` (site_name "dss-grid", theme material, nav: Home,
+- [x] TASK-06-05: Create `mkdocs.yml` (site_name "dss-grid", theme material, nav: Home,
   CLI Reference, Study Config) and `docs/index.md` (from README's intro + Quick Start),
   `docs/cli.md` (the 17 commands with one-line descriptions), `docs/study-config.md`
   (every `StudyConfig` field: name, type, default, meaning — transcribe from `config.py`).
   Add a `docs` CI job: `pip install mkdocs-material && mkdocs build --strict`.
-- [ ] TASK-06-06: Create `tests/test_deck.py` per Test Specs; run gates; CHANGELOG "Unreleased"
+- [x] TASK-06-06: Create `tests/test_deck.py` per Test Specs; run gates; CHANGELOG "Unreleased"
   (or 1.3.1 if released) entries.
 
 **File Changes**

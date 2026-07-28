@@ -1,7 +1,7 @@
 ---
 title: "dss-grid Next Level — Foundation-First Hardening"
 date: "2026-07-09"
-status: "draft"
+status: "complete — all five phases shipped through v1.0.0: green suite + golden regression + uv.lock, reporting/ subpackage behind the reporter façade, studies.py, StudyConfig + `dss-grid study`, second example feeder and CHANGELOG (commits 82e9e66, 8023189, 2837f46, c56379c)."
 request: "Multi-phase plan to take dss-grid to the next level via the Foundation-first (A→B→C) roadmap: health & reproducibility, reporting refactor, thin CLI, unified study driver, generalization/packaging."
 plan_type: "multi-phase"
 research_inputs:
@@ -147,19 +147,19 @@ that guards the Phase 2 refactor, refresh stale model IDs, and refresh the READM
 Start to reflect all 13 CLI commands.
 
 **Tasks**
-- [ ] TASK-01-01: Replace the stale far-case test with one asserting the *correct* current
+- [x] TASK-01-01: Replace the stale far-case test with one asserting the *correct* current
   behavior (far dispatches to the far builder and emits a private-wire line + PV, and does
   NOT raise).
-- [ ] TASK-01-02: Add a golden end-to-end regression test on the bundled mini feeder.
-- [ ] TASK-01-03: Centralize and refresh model IDs in `agent.py` into
+- [x] TASK-01-02: Add a golden end-to-end regression test on the bundled mini feeder.
+- [x] TASK-01-03: Centralize and refresh model IDs in `agent.py` into
   `DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5"` and `DEFAULT_OPENAI_MODEL = "gpt-4o-mini"`,
   and use them in all three places currently hard-coding a model string.
-- [ ] TASK-01-04: Generate and commit `uv.lock` (per ASM-003).
-- [ ] TASK-01-05: Refresh `README.md` Quick Start to list all 13 CLI commands and add the
+- [x] TASK-01-04: Generate and commit `uv.lock` (per ASM-003).
+- [x] TASK-01-05: Refresh `README.md` Quick Start to list all 13 CLI commands and add the
   `PYTHONPATH= uv run` reproducibility note; correct the stale "all seven plan phases"
   status line.
-- [ ] TASK-01-06: Run full suite, ruff, and mypy; confirm all green.
-- [ ] TASK-01-07: Write `reports/2026-07-09-phase-1-health.html` summarizing the phase.
+- [x] TASK-01-06: Run full suite, ruff, and mypy; confirm all green.
+- [x] TASK-01-07: Write `reports/2026-07-09-phase-1-health.html` summarizing the phase.
 
 **File Changes**
 - `tests/test_plan4_phase2_private_wire.py` (modify): delete
@@ -242,15 +242,15 @@ re-export façade so no caller (library, CLI, tests) changes. Zero behavior chan
 the Phase 1 golden test and the full suite passing identically.
 
 **Tasks**
-- [ ] TASK-02-01: Create the `reporting/` subpackage and move code by responsibility
+- [x] TASK-02-01: Create the `reporting/` subpackage and move code by responsibility
   (csv writers, figure builders, narrative, study report, run-meta), preserving function
   bodies verbatim.
-- [ ] TASK-02-02: Rewrite `reporter.py` as a façade re-exporting every symbol currently
+- [x] TASK-02-02: Rewrite `reporter.py` as a façade re-exporting every symbol currently
   imported elsewhere (public + the four private ones in CON-002).
-- [ ] TASK-02-03: Fix internal cross-references between the moved functions (imports within
+- [x] TASK-02-03: Fix internal cross-references between the moved functions (imports within
   the new subpackage) without changing logic.
-- [ ] TASK-02-04: Run full suite, ruff, mypy; confirm identical green result to Phase 1.
-- [ ] TASK-02-05: Write `reports/2026-07-09-phase-2-reporting-refactor.html`.
+- [x] TASK-02-04: Run full suite, ruff, mypy; confirm identical green result to Phase 1.
+- [x] TASK-02-05: Write `reports/2026-07-09-phase-2-reporting-refactor.html`.
 
 **File Changes**
 - `src/dss_grid/reporting/__init__.py` (create): re-export the package's public surface.
@@ -324,9 +324,9 @@ Move orchestration logic embedded in the CLI (`tea` and `private_wire` commands)
 library functions so commands become thin adapters.
 
 **Tasks**
-- [ ] TASK-03-01: Create `src/dss_grid/studies.py` with `run_tea_study(...)` and
+- [x] TASK-03-01: Create `src/dss_grid/studies.py` with `run_tea_study(...)` and
   `run_private_wire_study(...)` containing the orchestration currently inline in `cli.py`.
-- [ ] TASK-03-02: Rewrite the `tea` and `private_wire` CLI commands to call those functions
+- [x] TASK-03-02: Rewrite the `tea` and `private_wire` CLI commands to call those functions
   and only handle argument parsing + rich table rendering.
 
 **File Changes**
@@ -360,10 +360,10 @@ Add a single `dss-grid study study.yaml` command that runs HCA + private-wire + 
 validated config and emits one coherent multi-section study.
 
 **Tasks**
-- [ ] TASK-04-01: Add `StudyConfig` Pydantic model composing existing configs.
-- [ ] TASK-04-02: Add a `study` CLI command that loads YAML, runs the sub-studies via
+- [x] TASK-04-01: Add `StudyConfig` Pydantic model composing existing configs.
+- [x] TASK-04-02: Add a `study` CLI command that loads YAML, runs the sub-studies via
   `studies.py`, and writes a combined report.
-- [ ] TASK-04-03: Ship an example `examples/study.yaml`.
+- [x] TASK-04-03: Ship an example `examples/study.yaml`.
 
 **File Changes**
 - `src/dss_grid/config.py` (modify): add `StudyConfig`.
@@ -393,10 +393,10 @@ validated config and emits one coherent multi-section study.
 Remove UDICO-specific hard-codes, add a second example feeder, and prepare a `v1.0` release.
 
 **Tasks**
-- [ ] TASK-05-01: Move `Set Voltagebases=[22, 0.4]` and far-source assumptions into config
+- [x] TASK-05-01: Move `Set Voltagebases=[22, 0.4]` and far-source assumptions into config
   with the UDICO values as defaults.
-- [ ] TASK-05-02: Add a second bundled example feeder distinct from the mini fixture.
-- [ ] TASK-05-03: Add `CHANGELOG.md`; bump `__version__`/`pyproject` to `1.0.0`; update the
+- [x] TASK-05-02: Add a second bundled example feeder distinct from the mini fixture.
+- [x] TASK-05-03: Add `CHANGELOG.md`; bump `__version__`/`pyproject` to `1.0.0`; update the
   `Development Status` classifier.
 
 **File Changes**

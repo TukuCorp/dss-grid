@@ -1,7 +1,7 @@
 ---
 title: "Plan 4 — Private Wire (DPPA) Grid-Impact Analysis & BESS Sizing"
 date: "2026-06-16"
-status: "draft"
+status: "complete — place_bess_at_bus, private_wire.build_private_wire, check_backfeed, size_bess_for_constraints and `dss-grid private-wire` all shipped (commits eaf6aef..25b1819, reports/2026-06-18-plan4-final-report.md)."
 request: "Implement NREL Task 2 (Vietnam Industrial Park Energy Assessments §1.4-1.7): model a new 22 kV private wire connecting the UDICO IP feeder to a nearby solar+BESS farm, assess the feeder grid impact, size the battery, and enforce Vietnam/EVN's no-back-feed constraint."
 plan_type: "multi-phase"
 research_inputs:
@@ -46,10 +46,10 @@ Realize the **second NREL task** the original gap/plan pipeline missed: analyze 
 Teach the solver/checks about `Storage` elements so a BESS can be modeled.
 
 **Tasks**
-- [ ] TASK-01-01: Add storage discovery to [solver.py](src/dss_grid/solver.py)/[checks.py](src/dss_grid/checks.py): enumerate `Storage` elements, read kW/kWh/%stored, include their injection in power-balance and reverse-flow reads.
-- [ ] TASK-01-02: Add `place_bess_at_bus(dss, bus, kw, kwh, state)` mirroring `place_pv_at_bus` (Plan 2 PHASE-01) — `New Storage.<name> bus1=<bus> kWrated=<kw> kWhrated=<kwh> %stored=<s> dispatchmode=...`.
-- [ ] TASK-01-03: Validate against `ref/.../Storage.dss` (the SMART-DS sample) that storage solves and contributes the expected sign of power.
-- [ ] TASK-01-04: Tests with a fake `dss` exposing a `Storage` element charging/discharging.
+- [x] TASK-01-01: Add storage discovery to [solver.py](src/dss_grid/solver.py)/[checks.py](src/dss_grid/checks.py): enumerate `Storage` elements, read kW/kWh/%stored, include their injection in power-balance and reverse-flow reads.
+- [x] TASK-01-02: Add `place_bess_at_bus(dss, bus, kw, kwh, state)` mirroring `place_pv_at_bus` (Plan 2 PHASE-01) — `New Storage.<name> bus1=<bus> kWrated=<kw> kWhrated=<kwh> %stored=<s> dispatchmode=...`.
+- [x] TASK-01-03: Validate against `ref/.../Storage.dss` (the SMART-DS sample) that storage solves and contributes the expected sign of power.
+- [x] TASK-01-04: Tests with a fake `dss` exposing a `Storage` element charging/discharging.
 
 **Files / Surfaces**
 - `src/dss_grid/solver.py`, `src/dss_grid/checks.py`, `src/dss_grid/hosting_capacity.py`.
@@ -68,10 +68,10 @@ Teach the solver/checks about `Storage` elements so a BESS can be modeled.
 Augment the feeder model with a new private line and a remote solar+BESS source.
 
 **Tasks**
-- [ ] TASK-02-01: Add `build_private_wire(dss, *, point_of_connection, line_length_km, line_code, remote_pv_kw, remote_bess_kw, remote_bess_kwh)` issuing `New Line.privatewire ...` + remote `PVSystem`/`Storage` at the far end via `_command`.
-- [ ] TASK-02-02: Implement the **near** case (direct 22 kV line at a chosen POC bus). Add a config flag + stub for the **far** case (110/22 kV interconnect or lumped-equivalent impedance) with a documented `NotImplementedError`/lumped-Z placeholder.
-- [ ] TASK-02-03: Add a `PrivateWireConfig` Pydantic model to [config.py](src/dss_grid/config.py) (POC bus, distance, line code, remote PV/BESS sizes).
-- [ ] TASK-02-04: Tests: building the private wire adds the expected elements and the augmented circuit solves.
+- [x] TASK-02-01: Add `build_private_wire(dss, *, point_of_connection, line_length_km, line_code, remote_pv_kw, remote_bess_kw, remote_bess_kwh)` issuing `New Line.privatewire ...` + remote `PVSystem`/`Storage` at the far end via `_command`.
+- [x] TASK-02-02: Implement the **near** case (direct 22 kV line at a chosen POC bus). Add a config flag + stub for the **far** case (110/22 kV interconnect or lumped-equivalent impedance) with a documented `NotImplementedError`/lumped-Z placeholder.
+- [x] TASK-02-03: Add a `PrivateWireConfig` Pydantic model to [config.py](src/dss_grid/config.py) (POC bus, distance, line code, remote PV/BESS sizes).
+- [x] TASK-02-04: Tests: building the private wire adds the expected elements and the augmented circuit solves.
 
 **Files / Surfaces**
 - `src/dss_grid/hosting_capacity.py` or a new `private_wire.py`; `src/dss_grid/config.py`.
@@ -90,9 +90,9 @@ Augment the feeder model with a new private line and a remote solar+BESS source.
 Find the smallest BESS that keeps the feeder within criteria and prevents back-feed.
 
 **Tasks**
-- [ ] TASK-03-01: Add `check_backfeed(dss, allow_export=False)` to [checks.py](src/dss_grid/checks.py): flag when net feeder power exports to the grid (reuse Plan 1 reverse-flow read); parameterized by the EVN export policy.
-- [ ] TASK-03-02: Add `size_bess_for_constraints(model, poc, pv_kw, ...)` sweeping BESS kW/kWh (reuse the bisection from Plan 2 PHASE-01) until all criteria + back-feed hold across the worst-case scenario (min net load / max DER from Plan 1).
-- [ ] TASK-03-03: Tests on the mini fixture: oversized PV violates back-feed; a sized BESS clears it.
+- [x] TASK-03-01: Add `check_backfeed(dss, allow_export=False)` to [checks.py](src/dss_grid/checks.py): flag when net feeder power exports to the grid (reuse Plan 1 reverse-flow read); parameterized by the EVN export policy.
+- [x] TASK-03-02: Add `size_bess_for_constraints(model, poc, pv_kw, ...)` sweeping BESS kW/kWh (reuse the bisection from Plan 2 PHASE-01) until all criteria + back-feed hold across the worst-case scenario (min net load / max DER from Plan 1).
+- [x] TASK-03-03: Tests on the mini fixture: oversized PV violates back-feed; a sized BESS clears it.
 
 **Files / Surfaces**
 - `src/dss_grid/checks.py`, `src/dss_grid/hosting_capacity.py`/`private_wire.py`.
@@ -111,9 +111,9 @@ Find the smallest BESS that keeps the feeder within criteria and prevents back-f
 Expose the private-wire analysis and fold it into the study document.
 
 **Tasks**
-- [ ] TASK-04-01: Add `dss-grid private-wire <master_file> --poc <bus> --distance-km <d> --remote-pv-kw <p> [--allow-export]` to [cli.py](src/dss_grid/cli.py).
-- [ ] TASK-04-02: Emit a private-wire result CSV + a figure (feeder power with/without BESS); wire into `write_html_report`/`write_markdown_report` and the NREL-shaped "Private Wire" report section (Plan 3).
-- [ ] TASK-04-03: Run the near-case on 475; record sized BESS + binding criterion in `activeContext.md` + phase report.
+- [x] TASK-04-01: Add `dss-grid private-wire <master_file> --poc <bus> --distance-km <d> --remote-pv-kw <p> [--allow-export]` to [cli.py](src/dss_grid/cli.py).
+- [x] TASK-04-02: Emit a private-wire result CSV + a figure (feeder power with/without BESS); wire into `write_html_report`/`write_markdown_report` and the NREL-shaped "Private Wire" report section (Plan 3).
+- [x] TASK-04-03: Run the near-case on 475; record sized BESS + binding criterion in `activeContext.md` + phase report.
 
 **Files / Surfaces**
 - `src/dss_grid/cli.py`, `src/dss_grid/reporter.py`.

@@ -1,7 +1,7 @@
 ---
 title: "dss-grid Next Frontier — Provenance, Validation, Real Profiles, Protection, Stochastic HC"
 date: "2026-07-15"
-status: "draft"
+status: "complete — results.py/manifest provenance (v1.4.0), validation.py measured agreement (v1.4.0), profiles.py real solar+load (v1.5.0), protection.py binding criterion (v1.6.0) and stochastic HC + solve_cache.py (v1.7.0) all shipped; PHASE-04/05 landed via the 2026-07-17 execution plan."
 request: "Create a multi-phase implementation plan from research/2026-07-15-dss-grid-next-frontier-brainstorm.md."
 plan_type: "multi-phase"
 research_inputs:
@@ -300,22 +300,22 @@ SHA-256 set, resolved config) and typed `*.json` result envelopes beside the exi
 changing any existing output. Foundation for validation, stochastic distributions, and audit.
 
 **Tasks**
-- [ ] TASK-01-01: Create `src/dss_grid/results.py` with `SCHEMA_VERSION = "1.0"`, `sha256_file`,
+- [x] TASK-01-01: Create `src/dss_grid/results.py` with `SCHEMA_VERSION = "1.0"`, `sha256_file`,
   `collect_input_files` (ASM-003), `git_commit` (ASM-004), `write_manifest` (Spec §1), and
   `dump_result_json` (Spec §2).
-- [ ] TASK-01-02: In `studies.py::run_study`, after `write_run_meta(...)`, call
+- [x] TASK-01-02: In `studies.py::run_study`, after `write_run_meta(...)`, call
   `write_manifest(cfg.output_dir, command="study", master_file=cfg.master_file,
   config=cfg.model_dump(mode="json"))` and `dump_result_json(cfg.output_dir, "hosting_capacity",
   [asdict(s) for s in samples])` and `dump_result_json(cfg.output_dir, "snapshot",
   {"hc_sg_pct": hc_sg, "hc_of_pct": hc_of})`. Import `asdict` from `dataclasses` and the two new
   functions lazily inside `run_study` (consistent with the module's lazy-import style). Leave
   `run_meta.json` and all CSV writes exactly as they are (DEC-002, CON-003).
-- [ ] TASK-01-03: Add `dss_grid.reporter` re-exports for `write_manifest` and `dump_result_json`
+- [x] TASK-01-03: Add `dss_grid.reporter` re-exports for `write_manifest` and `dump_result_json`
   (extend `reporting/__init__.py` and the `reporter.py` façade) so downstream code and tests can
   import them from the façade (CON-004 — additive only).
-- [ ] TASK-01-04: Create `tests/test_provenance_manifest.py` per Test Specs. Register no new marker
+- [x] TASK-01-04: Create `tests/test_provenance_manifest.py` per Test Specs. Register no new marker
   (these are fast, non-solve tests).
-- [ ] TASK-01-05: Run full suite + ruff + mypy; confirm the golden test passes unmodified (CON-001).
+- [x] TASK-01-05: Run full suite + ruff + mypy; confirm the golden test passes unmodified (CON-001).
 
 **File Changes**
 - `src/dss_grid/results.py` (create): the five functions + `SCHEMA_VERSION`. `from __future__ import
@@ -374,32 +374,32 @@ Turn the dev-only partner-agreement assertion into a computed, reported delivera
 (metrics + partner-file hashes, not partner data) that CI regression-guards. Ship v1.4.0.
 
 **Tasks**
-- [ ] TASK-02-01: Create `src/dss_grid/validation.py`: `ValidationMetrics` dataclass, `compare_snapshot`,
+- [x] TASK-02-01: Create `src/dss_grid/validation.py`: `ValidationMetrics` dataclass, `compare_snapshot`,
   `validate`, `DEFAULT_TOLERANCES`, `write_fingerprint`, `check_fingerprint` (Spec §3).
-- [ ] TASK-02-02: `compare_snapshot` reads our written snapshot CSVs and the partner CSVs by the
+- [x] TASK-02-02: `compare_snapshot` reads our written snapshot CSVs and the partner CSVs by the
   established column names (`"Bus"`/`"OpenDSS Value (p.u.)"` in `peak_voltages.csv`,
   `peak_under_voltages.csv`, `peak_over_voltages.csv`; `"Name"`/`"Loading (p.u.)"` in
   `peak_transformer_overloads.csv`, `peak_line_overloads.csv`; `Summary_data.csv` losses) — the same
   files `tests/test_phase1_snapshot.py::test_snapshot_matches_partner` uses — and computes Spec §3.
-- [ ] TASK-02-03: `validate` runs `analyze_snapshot(master_file, ...)`, writes our snapshot CSVs to a
+- [x] TASK-02-03: `validate` runs `analyze_snapshot(master_file, ...)`, writes our snapshot CSVs to a
   temp/working subdir via `write_snapshot_csvs`, calls `compare_snapshot`, writes
   `output_dir/validation.json` (metrics + pass booleans + tolerances) and `output_dir/VALIDATION.md`
   (a short human table), and also writes a `manifest.json` via PHASE-01's `write_manifest`.
-- [ ] TASK-02-04: Add a `validate` CLI command:
+- [x] TASK-02-04: Add a `validate` CLI command:
   `dss-grid validate <master_file> <partner_dir> --output-dir runs/validate` — prints a rich table
   and the overall PASS/FAIL, exits non-zero (`raise typer.Exit(code=1)`) when the run fails
   tolerances.
-- [ ] TASK-02-05: Add `write_fingerprint(metrics, partner_dir, path)` — writes
+- [x] TASK-02-05: Add `write_fingerprint(metrics, partner_dir, path)` — writes
   `{"metrics": <rounded to 6 dp>, "partner_files": [{"name","sha256"}...], "tolerances": ...}`; and
   `check_fingerprint(current: ValidationMetrics, fingerprint_path) -> bool` comparing rounded
   metrics within `1e-6`.
-- [ ] TASK-02-06: Author `tests/fixtures/validation/udico_fingerprint.json` **only if** the partner
+- [x] TASK-02-06: Author `tests/fixtures/validation/udico_fingerprint.json` **only if** the partner
   `ref/` tree is present at authoring time (generate via a one-off `dss-grid validate` on
   `ref/.../475`); commit the fingerprint (it contains hashes + scalar metrics, never partner CSV
   rows). If `ref/` is absent, skip creating the file and note it in the test docstring so the
   fingerprint test self-skips (see Test Specs) — the executor is not blocked.
-- [ ] TASK-02-07: Create `tests/test_validation.py` per Test Specs.
-- [ ] TASK-02-08: Bump version to `1.4.0` (both files), add `CHANGELOG.md` `## [1.4.0]` section
+- [x] TASK-02-07: Create `tests/test_validation.py` per Test Specs.
+- [x] TASK-02-08: Bump version to `1.4.0` (both files), add `CHANGELOG.md` `## [1.4.0]` section
   (Added: provenance manifest + typed result JSON, `dss-grid validate` + fingerprint), commit, tag
   `v1.4.0`.
 
@@ -473,29 +473,29 @@ solar shape — that conserve energy and drive both grid impact and economics fr
 Default behavior (no profiles supplied) is byte-for-byte unchanged. Ship v1.5.0.
 
 **Tasks**
-- [ ] TASK-03-01: Create `src/dss_grid/profiles.py`: `ProfileCacheMissing` exception,
+- [x] TASK-03-01: Create `src/dss_grid/profiles.py`: `ProfileCacheMissing` exception,
   `load_profile_csv`, `industrial_load_shape_24` (ASM-006/Spec §4), `pvwatts_pv_profile` (ASM-005),
   `resample_8760_to_24` (Spec §4), `shape_daily_load` (Spec §4 energy conservation).
-- [ ] TASK-03-02: In `studies.py::run_tea_study`, add keyword params
+- [x] TASK-03-02: In `studies.py::run_tea_study`, add keyword params
   `load_profile_csv: Path | None = None`, `pv_profile_csv: Path | None = None`. When either is
   supplied, build `load_24`/`pv_24` from them via `profiles.*` (Spec §4) instead of the current
   flat/bell literals; when both are `None`, keep the existing literals exactly (back-compat —
   CON-001/CON-003). Record which profiles were used in the existing `write_run_meta` `extra` dict
   (`"load_profile","pv_profile"`).
-- [ ] TASK-03-03: In `solver.py::solve_timeseries`, add an optional
+- [x] TASK-03-03: In `solver.py::solve_timeseries`, add an optional
   `load_shape: list[float] | None = None`, `pv_shape: list[float] | None = None`; when supplied use
   them in place of `_synthetic_load_shape(n_steps)`/`_synthetic_pv_shape(n_steps)` (validate length
   == `n_steps`, else `ValueError`). Default `None` preserves current behavior.
-- [ ] TASK-03-04: Add public `synthetic_load_shape(n_steps)` / `synthetic_pv_shape(n_steps)`
+- [x] TASK-03-04: Add public `synthetic_load_shape(n_steps)` / `synthetic_pv_shape(n_steps)`
   wrappers in `solver.py` delegating to the existing private functions (so `profiles.py`/tests can
   import stable shapes without touching privates).
-- [ ] TASK-03-05: Add CLI options to the existing `tea` command: `--load-profile PATH`,
+- [x] TASK-03-05: Add CLI options to the existing `tea` command: `--load-profile PATH`,
   `--pv-profile PATH` (both default `None`), threaded into `run_tea_study`.
-- [ ] TASK-03-06: Commit a tiny hermetic fixture `tests/fixtures/profiles/pv_8760_sample.json`
+- [x] TASK-03-06: Commit a tiny hermetic fixture `tests/fixtures/profiles/pv_8760_sample.json`
   (a JSON list of 8760 floats in `[0,1]`, e.g. a repeated diurnal bell) and
   `tests/fixtures/profiles/load_8760_sample.csv` (column `kw`, 8760 rows) for tests.
-- [ ] TASK-03-07: Create `tests/test_profiles.py` per Test Specs; register no new marker.
-- [ ] TASK-03-08: Bump version `1.5.0` (both files), `CHANGELOG.md` `## [1.5.0]` (Added: profile
+- [x] TASK-03-07: Create `tests/test_profiles.py` per Test Specs; register no new marker.
+- [x] TASK-03-08: Bump version `1.5.0` (both files), `CHANGELOG.md` `## [1.5.0]` (Added: profile
   ingestion for TEA + QSTS, PVWatts offline cache, industrial load archetype), commit, tag `v1.5.0`.
 
 **File Changes**
@@ -558,42 +558,42 @@ per Spec §5, and expose a `dss-grid protection` report. Intentionally re-captur
 golden. Ship v1.6.0.
 
 **Tasks**
-- [ ] TASK-04-01: In `checks.py`, add keyword `flag_unknown: bool = False` to
+- [x] TASK-04-01: In `checks.py`, add keyword `flag_unknown: bool = False` to
   `check_fault_current_violations`; when `ratings is None and not flag_unknown` return `{}`. Preserve
   the legacy `-1.0` behavior only when `flag_unknown=True`. Update the existing
   `tests/test_phase2_protection.py::test_no_ratings_flags_unknown` to call with `flag_unknown=True`
   (its intent is the legacy path) — leave the other protection unit tests unchanged.
-- [ ] TASK-04-02: Create `src/dss_grid/protection.py`: `parse_interrupting_ratings`,
+- [x] TASK-04-02: Create `src/dss_grid/protection.py`: `parse_interrupting_ratings`,
   `fault_study_in_place`, `fault_current_contribution`, `check_protection_impact` (Spec §5).
-- [ ] TASK-04-03: In `solver.py`, add `fault_study_in_place(dss) -> dict[str, float]` that runs the
+- [x] TASK-04-03: In `solver.py`, add `fault_study_in_place(dss) -> dict[str, float]` that runs the
   fault study on the **already-loaded** circuit (`Set Mode=Faultstudy`; `Solve`; collect `Bus.Isc()`;
   restore `Set Mode=SnapShot`) **without** `Clear`/`Redirect`, so it reflects the current PV-scaled
   state. Keep the existing `fault_study(master_file, dss=None)` for callers that want a fresh solve.
-- [ ] TASK-04-04: In `hosting_capacity.py::sweep`, add params
+- [x] TASK-04-04: In `hosting_capacity.py::sweep`, add params
   `interrupting_ratings: dict[str, float] | None = None`, `protection_margin_pct: float | None = None`.
   Compute a per-scenario `faults_base` once at the minimum penetration via `fault_study_in_place`,
   and `faults_pen` per level via `fault_study_in_place` (replacing the current
   `fault_study(master_file, dss=dss)` call that rebuilds the circuit). Set
   `n_protection_violations = check_protection_impact(faults_base, faults_pen, ratings, margin_pct)`
   (Spec §5). With `ratings` empty/None ⇒ 0 (ASM-007).
-- [ ] TASK-04-05: Thread config: in `studies.py::run_study`, pass
+- [x] TASK-04-05: Thread config: in `studies.py::run_study`, pass
   `interrupting_ratings=<from cfg>` and `protection_margin_pct=<from cfg>` into `sweep`. Add
   `protection_margin_pct: float | None = None` to `HostingCapacityConfig` and `StudyConfig`
   (`interrupting_ratings` already exists on `HostingCapacityConfig`; add it to `StudyConfig` too).
-- [ ] TASK-04-06: Add a `protection` CLI command:
+- [x] TASK-04-06: Add a `protection` CLI command:
   `dss-grid protection <master_file> --sweep 0,50,100 --output-dir runs/protection` that runs the
   sweep with an in-place fault study, writes `protection.csv` (per bus: baseline kA, at-max-pen kA,
   delta kA, rating if known, flagged bool) via a new `write_protection_csv(run_dir, rows) -> Path`
   in `reporting/csv.py`, and prints a rich table.
-- [ ] TASK-04-07: **Re-capture the golden** (CON-001): run
+- [x] TASK-04-07: **Re-capture the golden** (CON-001): run
   `PYTHONPATH= uv run python -m pytest -q tests/test_golden_mini_feeder.py -x` to observe the new
   `hosting_capacity_sg`/`_of` values on the mini feeder (protection no longer spuriously binds),
   then update the two asserted literals in
   `tests/test_golden_mini_feeder.py::test_golden_hosting_capacity_sweep` and add a docstring line:
   "HC literals updated 2026-07-15: protection criterion fixed (was flagging every bus); mini feeder
   now binds on <criterion> at <level>%." Do not change the snapshot-scalar test.
-- [ ] TASK-04-08: Create `tests/test_protection_criterion.py` per Test Specs.
-- [ ] TASK-04-09: Bump version `1.6.0` (both files), `CHANGELOG.md` `## [1.6.0]` (Fixed: protection
+- [x] TASK-04-08: Create `tests/test_protection_criterion.py` per Test Specs.
+- [x] TASK-04-09: Bump version `1.6.0` (both files), `CHANGELOG.md` `## [1.6.0]` (Fixed: protection
   criterion no longer flags every bus / now PV-aware; Added: `dss-grid protection`, protection config
   threading), commit, tag `v1.6.0`.
 
@@ -668,29 +668,29 @@ Quantify HC uncertainty with Monte-Carlo siting (P10/P50/P90) over a content-add
 that skips identical re-solves, and expose `dss-grid stochastic`. Ship v1.7.0.
 
 **Tasks**
-- [ ] TASK-05-01: Create `src/dss_grid/solve_cache.py`: a `SolveCache` keyed on
+- [x] TASK-05-01: Create `src/dss_grid/solve_cache.py`: a `SolveCache` keyed on
   `sha256(model_input_hashes + sorted(params_json))` → cached `{min_pu, max_pu, losses_kw,
   n_*_violations, converged}` stored as JSON under a cache dir; `get`/`put`/`key` methods; a
   `disabled` flag (default off in tests via a fresh `tmp_path`).
-- [ ] TASK-05-02: Add `stochastic_hosting_capacity(master_file, penetration_pct, *, n_trials=50,
+- [x] TASK-05-02: Add `stochastic_hosting_capacity(master_file, penetration_pct, *, n_trials=50,
   seed=0, scenarios=None, cache=None, **sweep_bounds) -> StochasticHCResult` to
   `hosting_capacity.py` implementing ASM-008: per trial, synthesize PV totaling `penetration_pct`
   across a random load-bus subset, solve, record whether the trial is violation-free; return the
   distribution + P10/P50/P90 of the largest violation-free penetration across a provided
   `penetrations_pct` ladder.
-- [ ] TASK-05-03: Add `StochasticHCResult` dataclass: `penetrations_pct: list[float]`,
+- [x] TASK-05-03: Add `StochasticHCResult` dataclass: `penetrations_pct: list[float]`,
   `n_trials: int`, `seed: int`, `p10_pct: float`, `p50_pct: float`, `p90_pct: float`,
   `trial_hc_pct: list[float]`.
-- [ ] TASK-05-04: Add a `stochastic` CLI command:
+- [x] TASK-05-04: Add a `stochastic` CLI command:
   `dss-grid stochastic <master_file> --sweep 0,25,50,100 --n-trials 50 --seed 0 --output-dir
   runs/stochastic` → writes `stochastic_hca.csv` (one row per trial) + `stochastic.json`
   (`StochasticHCResult` via `dump_result_json`) + `manifest.json`, and prints P10/P50/P90.
-- [ ] TASK-05-05: Add a percentile-band figure `_fig_stochastic_hc(df)` to `reporting/figures.py`
+- [x] TASK-05-05: Add a percentile-band figure `_fig_stochastic_hc(df)` to `reporting/figures.py`
   and a `write_stochastic_csv(run_dir, result) -> Path` to `reporting/csv.py`.
-- [ ] TASK-05-06: Mark the new stochastic test module `slow` (many solves) via
+- [x] TASK-05-06: Mark the new stochastic test module `slow` (many solves) via
   `pytestmark = pytest.mark.slow`; keep a fast, low-`n_trials` determinism test un-marked.
-- [ ] TASK-05-07: Create `tests/test_stochastic_hc.py` and `tests/test_solve_cache.py` per Test Specs.
-- [ ] TASK-05-08: Bump version `1.7.0` (both files), `CHANGELOG.md` `## [1.7.0]` (Added: stochastic
+- [x] TASK-05-07: Create `tests/test_stochastic_hc.py` and `tests/test_solve_cache.py` per Test Specs.
+- [x] TASK-05-08: Bump version `1.7.0` (both files), `CHANGELOG.md` `## [1.7.0]` (Added: stochastic
   HC with P10/P50/P90, content-addressed solve cache, `dss-grid stochastic`), commit, tag `v1.7.0`.
 
 **File Changes**

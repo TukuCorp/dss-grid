@@ -1,7 +1,7 @@
 ---
 title: "Plan 3 — Study-Grade Report & Time-Series Rigor"
 date: "2026-06-16"
-status: "draft"
+status: "complete — run_meta/provenance, cited study-report template, sensitivity_sweep, solve_timeseries QSTS and controls comparison all shipped (commits f529fff..71a0659, reports/2026-06-18-plan3-final-report.md)."
 request: "Wrap the completed multi-criteria, locational hosting-capacity analytics in a defensible study-grade report document (methodology, data provenance, criteria thresholds with citations, per-criterion results, sensitivity, limitations, recommendations), and add time-series/QSTS analysis plus regulator/LTC/cap-bank voltage-control modeling for rigor."
 plan_type: "multi-phase"
 research_inputs:
@@ -53,9 +53,9 @@ Shape the report document to NREL's **actual TOC** ("Vietnam Industrial Park Ene
 Capture, per run, the inputs needed for a defensible report: model files, config, thresholds, scenarios, tool/engine versions.
 
 **Tasks**
-- [ ] TASK-01-01: Add `write_run_meta(run_dir, config, model_facts)` to [reporter.py](src/dss_grid/reporter.py) emitting `run_meta.json` (master file path + hash, load_mult scenarios, criteria thresholds, OpenDSS/opendssdirect + dss-grid versions, timestamp).
-- [ ] TASK-01-02: Have `solve`/`hca`/`hca-map` CLI commands write `run_meta.json` into their `output_dir`.
-- [ ] TASK-01-03: Tests: `run_meta.json` round-trips and contains all required keys.
+- [x] TASK-01-01: Add `write_run_meta(run_dir, config, model_facts)` to [reporter.py](src/dss_grid/reporter.py) emitting `run_meta.json` (master file path + hash, load_mult scenarios, criteria thresholds, OpenDSS/opendssdirect + dss-grid versions, timestamp).
+- [x] TASK-01-02: Have `solve`/`hca`/`hca-map` CLI commands write `run_meta.json` into their `output_dir`.
+- [x] TASK-01-03: Tests: `run_meta.json` round-trips and contains all required keys.
 
 **Files / Surfaces**
 - `src/dss_grid/reporter.py`, `src/dss_grid/cli.py`.
@@ -74,11 +74,11 @@ Capture, per run, the inputs needed for a defensible report: model files, config
 Produce a document with the full standards-shaped section skeleton and per-criterion results.
 
 **Tasks**
-- [ ] TASK-02-01: Add a Jinja2 template `src/dss_grid/templates/report.md.j2` with sections: Executive Summary, Methodology, Data Provenance, Assumptions, Criteria & Thresholds (each cited), Per-Criterion Results (×6), Hosting Capacity (feeder + locational), Validation (pandapower), Limitations, Recommendations.
-- [ ] TASK-02-02: Add a `CRITERIA_CITATIONS` constant mapping each criterion → source (EPRI DRIVE / ICA Rule 21 / IEEE 1547-2018) drawn from `research/2026-06-16_full-grid-report-scope.md`.
-- [ ] TASK-02-03: Rewrite `write_markdown_report` ([reporter.py:449](src/dss_grid/reporter.py)) to render the template from `_read_run_csvs` + `run_meta.json`, preserving the optional-LLM narrative via the existing `agent` provider hook (`narrate_run`, [agent.py:387](src/dss_grid/agent.py)).
-- [ ] TASK-02-04: Mirror the new sections into `write_html_report` ([reporter.py:349](src/dss_grid/reporter.py)); reuse all `_fig_*` builders + Plan 2's `_fig_hc_map`.
-- [ ] TASK-02-05: Tests: rendered report contains every required section and at least one citation per criterion.
+- [x] TASK-02-01: Add a Jinja2 template `src/dss_grid/templates/report.md.j2` with sections: Executive Summary, Methodology, Data Provenance, Assumptions, Criteria & Thresholds (each cited), Per-Criterion Results (×6), Hosting Capacity (feeder + locational), Validation (pandapower), Limitations, Recommendations.
+- [x] TASK-02-02: Add a `CRITERIA_CITATIONS` constant mapping each criterion → source (EPRI DRIVE / ICA Rule 21 / IEEE 1547-2018) drawn from `research/2026-06-16_full-grid-report-scope.md`.
+- [x] TASK-02-03: Rewrite `write_markdown_report` ([reporter.py:449](src/dss_grid/reporter.py)) to render the template from `_read_run_csvs` + `run_meta.json`, preserving the optional-LLM narrative via the existing `agent` provider hook (`narrate_run`, [agent.py:387](src/dss_grid/agent.py)).
+- [x] TASK-02-04: Mirror the new sections into `write_html_report` ([reporter.py:349](src/dss_grid/reporter.py)); reuse all `_fig_*` builders + Plan 2's `_fig_hc_map`.
+- [x] TASK-02-05: Tests: rendered report contains every required section and at least one citation per criterion.
 
 **Files / Surfaces**
 - `src/dss_grid/templates/report.md.j2` (new), `src/dss_grid/reporter.py`.
@@ -98,9 +98,9 @@ Produce a document with the full standards-shaped section skeleton and per-crite
 Show how HC moves with the key assumptions/thresholds.
 
 **Tasks**
-- [ ] TASK-03-01: Add `sensitivity_sweep(master_file, params)` re-running HC across varied `min_load_mult`, voltage bounds, and flicker threshold (reusing Plan 1 `sweep`).
-- [ ] TASK-03-02: Add `_fig_sensitivity(df)` (tornado/line) to [reporter.py](src/dss_grid/reporter.py); render into the report's Sensitivity section.
-- [ ] TASK-03-03: Tests: sensitivity table has one row per varied parameter with a resulting HC.
+- [x] TASK-03-01: Add `sensitivity_sweep(master_file, params)` re-running HC across varied `min_load_mult`, voltage bounds, and flicker threshold (reusing Plan 1 `sweep`).
+- [x] TASK-03-02: Add `_fig_sensitivity(df)` (tornado/line) to [reporter.py](src/dss_grid/reporter.py); render into the report's Sensitivity section.
+- [x] TASK-03-03: Tests: sensitivity table has one row per varied parameter with a resulting HC.
 
 **Files / Surfaces**
 - `src/dss_grid/hosting_capacity.py`, `src/dss_grid/reporter.py`.
@@ -119,10 +119,10 @@ Show how HC moves with the key assumptions/thresholds.
 Implement the time-series solve the partner code had and the stub promises.
 
 **Tasks**
-- [ ] TASK-04-01: Implement `solve_timeseries(master_file, n_steps)` ([solver.py:192](src/dss_grid/solver.py)) using OpenDSS `Set Mode=Daily`/`number=1` stepping; collect per-step `SolveResult` + criteria.
-- [ ] TASK-04-02: Add a graceful no-profile fallback (synthetic 24-step PV/load shapes) when load-profile data is absent; reference `ref/.../run_opendss_analysys.py` for the profile-read pattern but keep it optional.
-- [ ] TASK-04-03: Add `dss-grid timeseries <master_file>` CLI + a time-series CSV (per-step min/max voltage, losses, violations) and a `_fig_timeseries`.
-- [ ] TASK-04-04: Tests on the mini fixture: N steps produce N results; criteria evaluated per step.
+- [x] TASK-04-01: Implement `solve_timeseries(master_file, n_steps)` ([solver.py:192](src/dss_grid/solver.py)) using OpenDSS `Set Mode=Daily`/`number=1` stepping; collect per-step `SolveResult` + criteria.
+- [x] TASK-04-02: Add a graceful no-profile fallback (synthetic 24-step PV/load shapes) when load-profile data is absent; reference `ref/.../run_opendss_analysys.py` for the profile-read pattern but keep it optional.
+- [x] TASK-04-03: Add `dss-grid timeseries <master_file>` CLI + a time-series CSV (per-step min/max voltage, losses, violations) and a `_fig_timeseries`.
+- [x] TASK-04-04: Tests on the mini fixture: N steps produce N results; criteria evaluated per step.
 
 **Files / Surfaces**
 - `src/dss_grid/solver.py`, `src/dss_grid/reporter.py`, `src/dss_grid/cli.py`.
@@ -142,10 +142,10 @@ Implement the time-series solve the partner code had and the stub promises.
 Model voltage-control devices and report their effect on HC.
 
 **Tasks**
-- [ ] TASK-05-01: Detect `RegControl`/`CapControl` elements; add `controls_present(dss)` to [checks.py](src/dss_grid/checks.py) or solver.
-- [ ] TASK-05-02: Add an HC comparison: with controls active vs controls fixed/off, reusing Plan 1's evaluator; report the HC delta (controls typically raise HC — research brief: "voltage regulation functions could increase DER hosting capacity").
-- [ ] TASK-05-03: Add a report sub-section + table for the controls comparison.
-- [ ] TASK-05-04: Tests on a fixture with a regulator: HC-with-controls ≥ HC-without.
+- [x] TASK-05-01: Detect `RegControl`/`CapControl` elements; add `controls_present(dss)` to [checks.py](src/dss_grid/checks.py) or solver.
+- [x] TASK-05-02: Add an HC comparison: with controls active vs controls fixed/off, reusing Plan 1's evaluator; report the HC delta (controls typically raise HC — research brief: "voltage regulation functions could increase DER hosting capacity").
+- [x] TASK-05-03: Add a report sub-section + table for the controls comparison.
+- [x] TASK-05-04: Tests on a fixture with a regulator: HC-with-controls ≥ HC-without.
 
 **Files / Surfaces**
 - `src/dss_grid/checks.py` or `solver.py`, `src/dss_grid/hosting_capacity.py`, `src/dss_grid/reporter.py`.

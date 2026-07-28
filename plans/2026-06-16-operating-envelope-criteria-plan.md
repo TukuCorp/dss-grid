@@ -1,7 +1,7 @@
 ---
 title: "Plan 1 — Operating-Envelope & Criteria Completeness"
 date: "2026-06-16"
-status: "draft"
+status: "complete — Scenario/load_mult, check_reverse_power_flow, fault study, check_voltage_fluctuation and binding-criterion HC (SG/OF) all shipped (commits 7d1820a..752167b, reports/2026-06-17-plan1-complete.html)."
 request: "Elevate dss-grid from a single-snapshot HCA to a full study-grade report: add the minimum-load operating-envelope scenario and the missing limiting criteria (reverse-power-flow/ICA-OF, protection/fault-current, voltage-fluctuation/flicker) so hosting capacity is reported as the binding criterion across the operating envelope."
 plan_type: "multi-phase"
 research_inputs:
@@ -52,11 +52,11 @@ This plan realizes the criteria/scenario scope in NREL's "Vietnam Industrial Par
 Introduce a scenario dimension so every solve can run at peak and minimum load, and add the reverse-power-flow criterion that defines ICA-OF.
 
 **Tasks**
-- [ ] TASK-01-01: Add `class Scenario` + `class ScenarioConfig` to [config.py](src/dss_grid/config.py) with `name` and `load_mult` (defaults: `peak=1.0`, `min_load=0.3`); add `scenarios: list[Scenario]` to `SnapshotConfig`/`HostingCapacityConfig`.
-- [ ] TASK-01-02: In [solver.py](src/dss_grid/solver.py), add a `load_mult` parameter threaded into `solve_snapshot`/`analyze_snapshot` that issues `Set LoadMult=<x>` via `_command` before `Solve`; default 1.0 preserves current behavior.
-- [ ] TASK-01-03: Add `check_reverse_power_flow(dss)` to [checks.py](src/dss_grid/checks.py): read signed real power at the feeder head (substation transformer / circuit `TotalPower`), return `{element: kW}` for any element with net export (sign reversal vs base).
-- [ ] TASK-01-04: Extend `HCSample` ([hosting_capacity.py:16](src/dss_grid/hosting_capacity.py)) with `scenario: str`, `reverse_flow: bool`; have `sweep` loop over scenarios × penetrations; add `hosting_capacity_sg()` (no reverse-flow) and `hosting_capacity_of()` (with reverse-flow).
-- [ ] TASK-01-05: Tests in `tests/` for the load-mult solve and `check_reverse_power_flow` (fake `dss` returning a known export case).
+- [x] TASK-01-01: Add `class Scenario` + `class ScenarioConfig` to [config.py](src/dss_grid/config.py) with `name` and `load_mult` (defaults: `peak=1.0`, `min_load=0.3`); add `scenarios: list[Scenario]` to `SnapshotConfig`/`HostingCapacityConfig`.
+- [x] TASK-01-02: In [solver.py](src/dss_grid/solver.py), add a `load_mult` parameter threaded into `solve_snapshot`/`analyze_snapshot` that issues `Set LoadMult=<x>` via `_command` before `Solve`; default 1.0 preserves current behavior.
+- [x] TASK-01-03: Add `check_reverse_power_flow(dss)` to [checks.py](src/dss_grid/checks.py): read signed real power at the feeder head (substation transformer / circuit `TotalPower`), return `{element: kW}` for any element with net export (sign reversal vs base).
+- [x] TASK-01-04: Extend `HCSample` ([hosting_capacity.py:16](src/dss_grid/hosting_capacity.py)) with `scenario: str`, `reverse_flow: bool`; have `sweep` loop over scenarios × penetrations; add `hosting_capacity_sg()` (no reverse-flow) and `hosting_capacity_of()` (with reverse-flow).
+- [x] TASK-01-05: Tests in `tests/` for the load-mult solve and `check_reverse_power_flow` (fake `dss` returning a known export case).
 
 **Files / Surfaces**
 - `src/dss_grid/config.py` — new scenario models.
@@ -80,11 +80,11 @@ Introduce a scenario dimension so every solve can run at peak and minimum load, 
 Add a fault-study pass and a protection criterion comparing DER-influenced fault currents against device interrupting capability.
 
 **Tasks**
-- [ ] TASK-02-01: Add `fault_study(dss)` helper to [solver.py](src/dss_grid/solver.py): `Set Mode=Faultstudy` + `Solve`, collect per-bus `Isc` (`dss.Bus.Isc()`), restore snapshot mode after.
-- [ ] TASK-02-02: Add `check_fault_current_violations(dss, ratings=None)` to [checks.py](src/dss_grid/checks.py): compute base vs with-DER bus fault current; flag buses where with-DER fault current exceeds a provided interrupting rating, OR flag "rating unknown" when `ratings` is absent.
-- [ ] TASK-02-03: Add an optional `interrupting_ratings` mapping to config (bus/device → kA); document that UDICO data may not supply it.
-- [ ] TASK-02-04: Wire the protection criterion into `sweep`/`HCSample` (`n_protection_violations`).
-- [ ] TASK-02-05: Tests with a fake `dss` exposing `Bus.Isc()` for a known over-duty case and an unknown-rating case.
+- [x] TASK-02-01: Add `fault_study(dss)` helper to [solver.py](src/dss_grid/solver.py): `Set Mode=Faultstudy` + `Solve`, collect per-bus `Isc` (`dss.Bus.Isc()`), restore snapshot mode after.
+- [x] TASK-02-02: Add `check_fault_current_violations(dss, ratings=None)` to [checks.py](src/dss_grid/checks.py): compute base vs with-DER bus fault current; flag buses where with-DER fault current exceeds a provided interrupting rating, OR flag "rating unknown" when `ratings` is absent.
+- [x] TASK-02-03: Add an optional `interrupting_ratings` mapping to config (bus/device → kA); document that UDICO data may not supply it.
+- [x] TASK-02-04: Wire the protection criterion into `sweep`/`HCSample` (`n_protection_violations`).
+- [x] TASK-02-05: Tests with a fake `dss` exposing `Bus.Isc()` for a known over-duty case and an unknown-rating case.
 
 **Files / Surfaces**
 - `src/dss_grid/solver.py` — `fault_study` mode wrapper.
@@ -107,10 +107,10 @@ Add a fault-study pass and a protection criterion comparing DER-influenced fault
 Add the power-quality leg of the voltage criterion: the voltage step when DER connects/disconnects.
 
 **Tasks**
-- [ ] TASK-03-01: Add `check_voltage_fluctuation(dss, der_on_pu, der_off_pu, max_step=0.03)` to [checks.py](src/dss_grid/checks.py): take two per-bus pu-voltage dicts (DER on / DER off), return buses whose |delta| exceeds the configurable step.
-- [ ] TASK-03-02: In `sweep`, for each penetration produce the paired solve (DER on vs DER off at the same load) reusing `bus_pu_voltages` ([solver.py:82](src/dss_grid/solver.py)); record `n_flicker_violations` on `HCSample`.
-- [ ] TASK-03-03: Add `voltage_step_pct` to `VoltageBounds` in [config.py](src/dss_grid/config.py) (default 0.03).
-- [ ] TASK-03-04: Tests: two synthetic voltage dicts with a 4% step → one violation at 3% threshold.
+- [x] TASK-03-01: Add `check_voltage_fluctuation(dss, der_on_pu, der_off_pu, max_step=0.03)` to [checks.py](src/dss_grid/checks.py): take two per-bus pu-voltage dicts (DER on / DER off), return buses whose |delta| exceeds the configurable step.
+- [x] TASK-03-02: In `sweep`, for each penetration produce the paired solve (DER on vs DER off at the same load) reusing `bus_pu_voltages` ([solver.py:82](src/dss_grid/solver.py)); record `n_flicker_violations` on `HCSample`.
+- [x] TASK-03-03: Add `voltage_step_pct` to `VoltageBounds` in [config.py](src/dss_grid/config.py) (default 0.03).
+- [x] TASK-03-04: Tests: two synthetic voltage dicts with a 4% step → one violation at 3% threshold.
 
 **Files / Surfaces**
 - `src/dss_grid/checks.py` — `check_voltage_fluctuation`.
@@ -132,10 +132,10 @@ Add the power-quality leg of the voltage criterion: the voltage step when DER co
 Report HC as the worst case across all six criteria and both scenarios, and surface the binding criterion through the CLI and run CSVs.
 
 **Tasks**
-- [ ] TASK-04-01: Update `hosting_capacity()` family ([hosting_capacity.py:140](src/dss_grid/hosting_capacity.py)) to evaluate all criteria across all scenarios; add a `binding_criterion(samples)` returning which criterion first bound HC.
-- [ ] TASK-04-02: Extend `write_hca_csv` ([reporter.py:137](src/dss_grid/reporter.py)) with the new columns (scenario, reverse_flow, n_protection, n_flicker, binding_criterion).
-- [ ] TASK-04-03: Update the `hca` CLI table ([cli.py:118](src/dss_grid/cli.py)) to show ICA-SG HC, ICA-OF HC, and the binding criterion; keep existing columns.
-- [ ] TASK-04-04: Re-run 475 and 477; record new HC numbers and the binding criterion in `activeContext.md` and the phase HTML report.
+- [x] TASK-04-01: Update `hosting_capacity()` family ([hosting_capacity.py:140](src/dss_grid/hosting_capacity.py)) to evaluate all criteria across all scenarios; add a `binding_criterion(samples)` returning which criterion first bound HC.
+- [x] TASK-04-02: Extend `write_hca_csv` ([reporter.py:137](src/dss_grid/reporter.py)) with the new columns (scenario, reverse_flow, n_protection, n_flicker, binding_criterion).
+- [x] TASK-04-03: Update the `hca` CLI table ([cli.py:118](src/dss_grid/cli.py)) to show ICA-SG HC, ICA-OF HC, and the binding criterion; keep existing columns.
+- [x] TASK-04-04: Re-run 475 and 477; record new HC numbers and the binding criterion in `activeContext.md` and the phase HTML report.
 
 **Files / Surfaces**
 - `src/dss_grid/hosting_capacity.py`, `src/dss_grid/reporter.py`, `src/dss_grid/cli.py`.

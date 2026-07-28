@@ -1,7 +1,7 @@
 ---
 title: "Task 3 TEA via REopt API + Far-Case Private Wire"
 date: "2026-07-05"
-status: "draft"
+status: "complete — reopt_client.py, tea.py (scenarios, recompute, breakeven sweep, tornado), tea_defaults.yaml, far-case Thevenin private wire, TEA report/deck/agent integration all shipped (commits 41b8f3b, 2837f46); only TASK-05-07's runs/tea-final/ artifact is unverifiable (runs/ is gitignored)."
 request: "task3-tea-reopt-integration (from /brainstorm: take this repo to the next level)"
 plan_type: "multi-phase"
 research_inputs:
@@ -54,12 +54,12 @@ Build NREL Task 3 — the capacity-expansion / techno-economic analysis — as a
 Everything the scenarios need but no economics yet: a tested REopt API client with caching and fixture replay, the `TEAConfig` model, a cited Vietnam defaults file, and the 24-step→8760 profile synthesizer.
 
 **Tasks**
-- [ ] TASK-01-01: Research pass → `src/dss_grid/data/tea_defaults.yaml`: EVN 22 kV industrial 3-period TOU tariff (VND, with decision/vintage cited), pinned VND/USD rate (source + date), PV/BESS capex & O&M (regional cited), discount rate (~10%), tariff escalation, VN CIT schedule (20% standard; renewables holiday/reduction years), PV degradation, BESS replacement year, 22 kV overhead line $/km, substation-bay interconnection cost. Every entry carries a `source:` URL/citation comment.
-- [ ] TASK-01-02: Add `TEAConfig` to `src/dss_grid/config.py` mirroring `PrivateWireConfig`: financial params defaulting from `tea_defaults.yaml`, `analysis_years: int = 25`, tariff schedule, FX rate, sweep ranges, scenario selection; loader helper that merges YAML defaults with overrides.
-- [ ] TASK-01-03: Write `src/dss_grid/reopt_client.py`: build request → SHA-hash → check disk cache (`<output_dir>/reopt_cache/<hash>.json`) → else POST to REopt v3 stable (`NREL_API_KEY` env var), poll `run_uuid` until optimal/error, store response in cache. Concurrent submit+poll for batches with a rich progress display (mirror the `solver.py` multi-feeder orchestration spirit). Fixture-replay mode: when no key is set, cache hits are served and cache misses raise a clear error naming the missing fixture.
-- [ ] TASK-01-04: Add `build_8760_profiles()` (in `tea.py` or a small helper section of it): tile the existing 24-step load/PV shapes into 8760 with weekday/weekend structure and monthly PV scaling for the site lat/lon; unit-tested for length, energy conservation vs the 24-step base, and non-negativity.
-- [ ] TASK-01-05: Add `tea = ["httpx"]` extra to `pyproject.toml` (plus anything the client needs); keep core install REopt-free.
-- [ ] TASK-01-06: Tests: client cache round-trip (fake transport, no network), hash stability, fixture-replay error path, TEAConfig defaults/override merge, 8760 builder. Record the first real fixtures later in PHASE-02 when scenarios exist.
+- [x] TASK-01-01: Research pass → `src/dss_grid/data/tea_defaults.yaml`: EVN 22 kV industrial 3-period TOU tariff (VND, with decision/vintage cited), pinned VND/USD rate (source + date), PV/BESS capex & O&M (regional cited), discount rate (~10%), tariff escalation, VN CIT schedule (20% standard; renewables holiday/reduction years), PV degradation, BESS replacement year, 22 kV overhead line $/km, substation-bay interconnection cost. Every entry carries a `source:` URL/citation comment.
+- [x] TASK-01-02: Add `TEAConfig` to `src/dss_grid/config.py` mirroring `PrivateWireConfig`: financial params defaulting from `tea_defaults.yaml`, `analysis_years: int = 25`, tariff schedule, FX rate, sweep ranges, scenario selection; loader helper that merges YAML defaults with overrides.
+- [x] TASK-01-03: Write `src/dss_grid/reopt_client.py`: build request → SHA-hash → check disk cache (`<output_dir>/reopt_cache/<hash>.json`) → else POST to REopt v3 stable (`NREL_API_KEY` env var), poll `run_uuid` until optimal/error, store response in cache. Concurrent submit+poll for batches with a rich progress display (mirror the `solver.py` multi-feeder orchestration spirit). Fixture-replay mode: when no key is set, cache hits are served and cache misses raise a clear error naming the missing fixture.
+- [x] TASK-01-04: Add `build_8760_profiles()` (in `tea.py` or a small helper section of it): tile the existing 24-step load/PV shapes into 8760 with weekday/weekend structure and monthly PV scaling for the site lat/lon; unit-tested for length, energy conservation vs the 24-step base, and non-negativity.
+- [x] TASK-01-05: Add `tea = ["httpx"]` extra to `pyproject.toml` (plus anything the client needs); keep core install REopt-free.
+- [x] TASK-01-06: Tests: client cache round-trip (fake transport, no network), hash stability, fixture-replay error path, TEAConfig defaults/override merge, 8760 builder. Record the first real fixtures later in PHASE-02 when scenarios exist.
 
 **Files / Surfaces**
 - `src/dss_grid/reopt_client.py` — new.
@@ -85,13 +85,13 @@ Everything the scenarios need but no economics yet: a tested REopt API client wi
 First real economics: the EVN grid-only baseline and the park-level rooftop PV+BESS scenario run end-to-end through REopt, guarded by an independent cashflow recompute, exposed via `dss-grid tea`.
 
 **Tasks**
-- [ ] TASK-02-01: `tea.py` scenario builders: `build_baseline_scenario(cfg, profiles)` (no techs, tariff only) and `build_rooftop_scenario(cfg, profiles, hca_caps)` — REopt JSON with full TOU tariff, `PV.max_kw` = feeder HCA cap, BESS enabled, `can_export`=off, levelized CIT rate, USD conversion at the pinned rate.
-- [ ] TASK-02-02: `--from-run` ingestion: parse an HCA run dir (`runs/<name>/` CSVs + `run_meta.json`) to extract the feeder-level cap (and later, private-wire results); explicit config values override parsed ones only if set.
-- [ ] TASK-02-03: `TEAResult` dataclass + `extract_metrics()`: NPV, LCOE, IRR, simple payback, year-1 bill savings & fraction (vs baseline), optimal sizes, dispatch summary. IRR/payback computed from the recompute cashflow (REopt does not return IRR for direct ownership).
-- [ ] TASK-02-04: Internal cashflow recompute (`recompute_cashflow()` in `tea.py`): year-by-year cashflow from REopt's returned dispatch + our TOU tariff + exact VN CIT schedule (holiday → 50% → full); assert NPV/LCOE within ±2% of REopt's reported values (warn) / ±5% (fail). This is the authoritative reported number per DEC-027.
-- [ ] TASK-02-05: `tea` command in `cli.py`: `dss-grid tea MASTER_FILE --scenario baseline|rooftop|private-wire|far|all --from-run DIR --output-dir runs/tea [--sweep-distance]` — writes `tea_results.csv`, `tea_cashflow.csv`, `run_meta.json` in the established pattern.
-- [ ] TASK-02-06: Record real REopt fixtures for baseline + rooftop on the mini feeder (scrubbed); commit under `tests/fixtures/reopt/`.
-- [ ] TASK-02-07: Tests: scenario-builder assembly (caps, no-export, TOU mapping, tax rate — pure JSON assertions, no API), fixture-replay E2E for both scenarios, recompute vs hand-computed toy cashflow (spreadsheet-verified constants in the test), tolerance-guard trip test, CLI smoke via `CliRunner`.
+- [x] TASK-02-01: `tea.py` scenario builders: `build_baseline_scenario(cfg, profiles)` (no techs, tariff only) and `build_rooftop_scenario(cfg, profiles, hca_caps)` — REopt JSON with full TOU tariff, `PV.max_kw` = feeder HCA cap, BESS enabled, `can_export`=off, levelized CIT rate, USD conversion at the pinned rate.
+- [x] TASK-02-02: `--from-run` ingestion: parse an HCA run dir (`runs/<name>/` CSVs + `run_meta.json`) to extract the feeder-level cap (and later, private-wire results); explicit config values override parsed ones only if set.
+- [x] TASK-02-03: `TEAResult` dataclass + `extract_metrics()`: NPV, LCOE, IRR, simple payback, year-1 bill savings & fraction (vs baseline), optimal sizes, dispatch summary. IRR/payback computed from the recompute cashflow (REopt does not return IRR for direct ownership).
+- [x] TASK-02-04: Internal cashflow recompute (`recompute_cashflow()` in `tea.py`): year-by-year cashflow from REopt's returned dispatch + our TOU tariff + exact VN CIT schedule (holiday → 50% → full); assert NPV/LCOE within ±2% of REopt's reported values (warn) / ±5% (fail). This is the authoritative reported number per DEC-027.
+- [x] TASK-02-05: `tea` command in `cli.py`: `dss-grid tea MASTER_FILE --scenario baseline|rooftop|private-wire|far|all --from-run DIR --output-dir runs/tea [--sweep-distance]` — writes `tea_results.csv`, `tea_cashflow.csv`, `run_meta.json` in the established pattern.
+- [x] TASK-02-06: Record real REopt fixtures for baseline + rooftop on the mini feeder (scrubbed); commit under `tests/fixtures/reopt/`.
+- [x] TASK-02-07: Tests: scenario-builder assembly (caps, no-export, TOU mapping, tax rate — pure JSON assertions, no API), fixture-replay E2E for both scenarios, recompute vs hand-computed toy cashflow (spreadsheet-verified constants in the test), tolerance-guard trip test, CLI smoke via `CliRunner`.
 
 **Files / Surfaces**
 - `src/dss_grid/tea.py` — new (scenarios, metrics, recompute).
@@ -116,10 +116,10 @@ First real economics: the EVN grid-only baseline and the park-level rooftop PV+B
 NREL's §1.6 headline: near-case private-wire economics with wire capex, and the NPV-vs-distance curve whose zero-crossing is the breakeven length.
 
 **Tasks**
-- [ ] TASK-03-01: Wire capex model in `tea.py`: `wire_capex_usd(length_km, cfg)` = $/km × length (+ fixed termination cost), values from `tea_defaults.yaml`, injected into REopt as a project capital-cost adder; documented and config-overridable.
-- [ ] TASK-03-02: `build_private_wire_scenario(cfg, profiles, pw_run)`: PV size from the private-wire run, BESS floor = bisection result (`Storage.min_kw/min_kwh`), no-export, wire capex adder; `--from-run` accepts a Plan 4 run dir.
-- [ ] TASK-03-03: `breakeven_distance_sweep()`: ~8–12 distance points (configurable range in TEAConfig), one REopt call each (cached, submitted concurrently), producing `tea_sweep.csv` (distance, wire capex, NPV, LCOE); zero-crossing interpolated and recorded in run meta as `breakeven_km`.
-- [ ] TASK-03-04: Fixtures + tests: assembly tests for the wire adder and BESS floor, fixture-replay E2E for one near-case run and a 3-point mini sweep, unit test for the crossing interpolation (including no-crossing edge cases: always-positive / always-negative NPV).
+- [x] TASK-03-01: Wire capex model in `tea.py`: `wire_capex_usd(length_km, cfg)` = $/km × length (+ fixed termination cost), values from `tea_defaults.yaml`, injected into REopt as a project capital-cost adder; documented and config-overridable.
+- [x] TASK-03-02: `build_private_wire_scenario(cfg, profiles, pw_run)`: PV size from the private-wire run, BESS floor = bisection result (`Storage.min_kw/min_kwh`), no-export, wire capex adder; `--from-run` accepts a Plan 4 run dir.
+- [x] TASK-03-03: `breakeven_distance_sweep()`: ~8–12 distance points (configurable range in TEAConfig), one REopt call each (cached, submitted concurrently), producing `tea_sweep.csv` (distance, wire capex, NPV, LCOE); zero-crossing interpolated and recorded in run meta as `breakeven_km`.
+- [x] TASK-03-04: Fixtures + tests: assembly tests for the wire adder and BESS floor, fixture-replay E2E for one near-case run and a 3-point mini sweep, unit test for the crossing interpolation (including no-crossing edge cases: always-positive / always-negative NPV).
 
 **Files / Surfaces**
 - `src/dss_grid/tea.py` — wire model, scenario, sweep.
@@ -141,10 +141,10 @@ NREL's §1.6 headline: near-case private-wire economics with wire capex, and the
 Replace the `NotImplementedError` at `private_wire.py:129` with a lumped 110 kV Thevenin-equivalent far case, run the standard grid-impact checks, and add it to the TEA matrix.
 
 **Tasks**
-- [ ] TASK-04-01: Extend `PrivateWireConfig` with far-case fields: `substation_sc_mva: float`, `substation_xr_ratio: float` (defaults per Grill Me Q-002), and implement `_build_far_private_wire()`: new 22 kV bus fed by a Vsource/equivalent with those parameters, private wire from that bay to the remote PV+BESS, POC coupling per the original Plan 4 intent.
-- [ ] TASK-04-02: Wire `scenario='far'` through `build_private_wire()`, the `private-wire` CLI command, and `size_bess_for_constraints()`/`check_backfeed` so far-case runs produce the same CSV shapes as near-case runs.
-- [ ] TASK-04-03: `build_far_scenario()` in `tea.py`: near-case economics + substation-bay interconnection cost adder; include far case in the distance sweep (its curve uses the far cost structure).
-- [ ] TASK-04-04: Tests: far-case builder on the mini feeder (elements created, solvable, checks run), far-vs-near voltage-stiffness sanity (stiffer source → smaller voltage deviation at the remote bus), TEA far-scenario assembly + fixture-replay E2E.
+- [x] TASK-04-01: Extend `PrivateWireConfig` with far-case fields: `substation_sc_mva: float`, `substation_xr_ratio: float` (defaults per Grill Me Q-002), and implement `_build_far_private_wire()`: new 22 kV bus fed by a Vsource/equivalent with those parameters, private wire from that bay to the remote PV+BESS, POC coupling per the original Plan 4 intent.
+- [x] TASK-04-02: Wire `scenario='far'` through `build_private_wire()`, the `private-wire` CLI command, and `size_bess_for_constraints()`/`check_backfeed` so far-case runs produce the same CSV shapes as near-case runs.
+- [x] TASK-04-03: `build_far_scenario()` in `tea.py`: near-case economics + substation-bay interconnection cost adder; include far case in the distance sweep (its curve uses the far cost structure).
+- [x] TASK-04-04: Tests: far-case builder on the mini feeder (elements created, solvable, checks run), far-vs-near voltage-stiffness sanity (stiffer source → smaller voltage deviation at the remote bus), TEA far-scenario assembly + fixture-replay E2E.
 
 **Files / Surfaces**
 - `src/dss_grid/private_wire.py` — implement far case, remove the stub.
@@ -168,12 +168,12 @@ Replace the `NotImplementedError` at `private_wire.py:129` with a lumped 110 kV 
 Make the TEA study-grade and visible: tornado sensitivity, STUDY_REPORT/HTML/PNG integration, deck slides, agent narration, and the `activeContext.md` refresh.
 
 **Tasks**
-- [ ] TASK-05-01: `tornado_sensitivity()` in `tea.py`: one-at-a-time ± ranges (from TEAConfig) over tariff escalation, PV capex, BESS capex, discount rate, FX rate; one cached REopt call per variation; writes `tea_tornado.csv`.
-- [ ] TASK-05-02: Reporter figures: `_fig_tea_metrics()` (scenario comparison bars), `_fig_breakeven_distance()` (NPV vs km with zero-crossing annotation), `_fig_tea_tornado()`, `_fig_tea_dispatch_day()` (one representative day from REopt dispatch); wire into `write_html_report()`, `write_chart_pngs()`, and the CSV readers in `_read_run_csvs()`.
-- [ ] TASK-05-03: STUDY_REPORT TEA section in `write_study_report()`: metrics table (USD with VND-equivalents for tariff-derived figures), assumptions table sourced from `tea_defaults.yaml` citations, breakeven statement, explicit fidelity note (single-site REopt approximation vs CADET network optimization; pre-existing template stubs replaced with real content).
-- [ ] TASK-05-04: `agent.py`: extend the deterministic narration plan (and LLM path) to summarize TEA results when TEA CSVs are present in the run dir.
-- [ ] TASK-05-05: Regenerate the deck under `present/` including the new TEA PNGs (breakeven curve + tornado + metrics comparison slides).
-- [ ] TASK-05-06: Rewrite `activeContext.md`: Plans 1–4 complete (per git log), this plan active, review/results section per the project's task-management convention.
+- [x] TASK-05-01: `tornado_sensitivity()` in `tea.py`: one-at-a-time ± ranges (from TEAConfig) over tariff escalation, PV capex, BESS capex, discount rate, FX rate; one cached REopt call per variation; writes `tea_tornado.csv`.
+- [x] TASK-05-02: Reporter figures: `_fig_tea_metrics()` (scenario comparison bars), `_fig_breakeven_distance()` (NPV vs km with zero-crossing annotation), `_fig_tea_tornado()`, `_fig_tea_dispatch_day()` (one representative day from REopt dispatch); wire into `write_html_report()`, `write_chart_pngs()`, and the CSV readers in `_read_run_csvs()`.
+- [x] TASK-05-03: STUDY_REPORT TEA section in `write_study_report()`: metrics table (USD with VND-equivalents for tariff-derived figures), assumptions table sourced from `tea_defaults.yaml` citations, breakeven statement, explicit fidelity note (single-site REopt approximation vs CADET network optimization; pre-existing template stubs replaced with real content).
+- [x] TASK-05-04: `agent.py`: extend the deterministic narration plan (and LLM path) to summarize TEA results when TEA CSVs are present in the run dir.
+- [x] TASK-05-05: Regenerate the deck under `present/` including the new TEA PNGs (breakeven curve + tornado + metrics comparison slides).
+- [x] TASK-05-06: Rewrite `activeContext.md`: Plans 1–4 complete (per git log), this plan active, review/results section per the project's task-management convention.
 - [ ] TASK-05-07: Full-matrix run on the real 475 feeder (`--scenario all --sweep-distance` from `runs/plan3-final`/`plan4-final` inputs) → `runs/tea-final/`; verify report renders end-to-end.
 
 **Files / Surfaces**

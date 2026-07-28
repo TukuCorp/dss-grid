@@ -1,7 +1,7 @@
 ---
 title: "Plan 5 — Capacity-Expansion / Techno-Economic Analysis (REopt-based)"
 date: "2026-06-16"
-status: "draft"
+status: "superseded — replaced by plans/2026-07-05-task3-tea-reopt-integration-plan.md, which shipped Task 3 TEA against the hosted REopt v3 API instead of the local reopt-pysam checkout."
 request: "Realize NREL Task 3 (Vietnam Industrial Park Energy Assessments §1.6): add a least-cost capacity-expansion / techno-economic lens (NREL's CADET-equivalent) to decide when the private wire pays off vs. more onsite solar+storage, using the existing REopt/PySAM checkout since CADET is unreleased."
 plan_type: "multi-phase"
 research_inputs:

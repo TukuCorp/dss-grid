@@ -1,7 +1,7 @@
 ---
 title: "dss-grid v1.6→v1.11 — Land Protection, Stochastic HC, Run Registry, Agent/MCP Parity, Physics Fidelity, Distribution"
 date: "2026-07-17"
-status: "draft"
+status: "complete — all six phases shipped as v1.6.0–v1.11.0 (tags present; commits 199026a, 938ef96, 861ca4f, e21be3b, a98e726, 5514e00; reports/2026-07-18-final-full-plan-completion.html). Only TASK-06-07 (PVWatts cache) is unmet — its ASM-008 precondition, a PVWATTS_API_KEY, was unavailable."
 request: "Create a multi-phase implementation plan from research/2026-07-17-dss-grid-next-moves-brainstorm.md (finish in-flight PHASE-04 protection criterion, PHASE-05 stochastic HC + solve cache, .gitattributes/provenance hash fix, renumbered 2026-07-11 backlog execution, run registry, report integration, hygiene)"
 plan_type: "multi-phase"
 research_inputs:
@@ -299,7 +299,7 @@ fault study and applies Specification §1 with ratings threaded from config; exp
 of the stub); make manifest hashes platform-independent; clear hygiene debt.
 
 **Tasks**
-- [ ] TASK-01-01: Verify the uncommitted baseline (ASM-001):
+- [x] TASK-01-01: Verify the uncommitted baseline (ASM-001):
   `git diff --stat` shows `src/dss_grid/checks.py`, `src/dss_grid/solver.py`,
   `tests/test_phase2_protection.py`; `src/dss_grid/protection.py` exists untracked. If missing,
   recreate: `checks.check_fault_current_violations` gains keyword-only `flag_unknown: bool =
@@ -310,7 +310,7 @@ of the stub); make manifest hashes platform-independent; clear hygiene debt.
   provides `parse_interrupting_ratings`, `fault_current_contribution`, `check_protection_impact`
   per the signatures below; the test calls `check_fault_current_violations(fc, ratings=None,
   flag_unknown=True)`.
-- [ ] TASK-01-02: In `hosting_capacity.py::sweep`, append trailing keywords
+- [x] TASK-01-02: In `hosting_capacity.py::sweep`, append trailing keywords
   `interrupting_ratings: dict[str, float] | None = None`,
   `protection_margin_pct: float | None = None`. Replace the two lines
   `fault_currents = fault_study(master_file, dss=dss)` /
@@ -321,29 +321,29 @@ of the stub); make manifest hashes platform-independent; clear hygiene debt.
   check_protection_impact(faults_base, faults_pen, interrupting_ratings,
   margin_pct=protection_margin_pct)`. Import `fault_study_in_place` and `check_protection_impact`
   in the existing lazy-import line. Remove the now-unused `fault_study` import from `sweep` only.
-- [ ] TASK-01-03: Config threading: add `protection_margin_pct: float | None = None` to
+- [x] TASK-01-03: Config threading: add `protection_margin_pct: float | None = None` to
   `HostingCapacityConfig` AND `StudyConfig`; add
   `interrupting_ratings: dict[str, float] = Field(default_factory=dict)` to `StudyConfig`
   (`HostingCapacityConfig` already has it at `config.py:58`). In `studies.py::run_study`, pass
   both into every `sweep(...)` call. Empty dict ⇒ pass `None` for ratings.
-- [ ] TASK-01-04: Add `write_protection_csv(run_dir: Path, rows: list[dict[str, Any]]) -> Path`
+- [x] TASK-01-04: Add `write_protection_csv(run_dir: Path, rows: list[dict[str, Any]]) -> Path`
   to `reporting/csv.py` writing `protection.csv` with the §2 columns; re-export it from
   `reporting/__init__.py` and the `reporter.py` façade (CON-004, additive).
-- [ ] TASK-01-05: Add a `protection` CLI command:
+- [x] TASK-01-05: Add a `protection` CLI command:
   `dss-grid protection MASTER_FILE --sweep 0,50,100 --margin-pct FLOAT --output-dir
   runs/protection`. It loads ratings via `protection.parse_interrupting_ratings(master_file)`
   (sidecar `interrupting_ratings.yaml` beside the master, `{}` when absent), runs `sweep` with
   the in-place fault machinery, builds §2 rows from baseline/max-penetration fault studies,
   writes `protection.csv` + `manifest.json` (via `results.write_manifest`,
   `command="protection"`), and prints a rich table. Lazy imports inside the function.
-- [ ] TASK-01-06: Re-capture the golden (CON-001): run
+- [x] TASK-01-06: Re-capture the golden (CON-001): run
   `PYTHONPATH= uv run python -m pytest -q tests/test_golden_mini_feeder.py -x`, observe the new
   `hosting_capacity_sg/of` values, update ONLY the two literals at
   `tests/test_golden_mini_feeder.py:56-57`, and append to the test docstring: "HC literals
   updated 2026-07-17: protection criterion fixed (stub flagged every bus when ratings unknown);
   mini feeder now binds on <observed criterion> at <observed level>%."
-- [ ] TASK-01-07: Create `tests/test_protection_criterion.py` per Test Specs.
-- [ ] TASK-01-08: Create `.gitattributes` at repo root:
+- [x] TASK-01-07: Create `tests/test_protection_criterion.py` per Test Specs.
+- [x] TASK-01-08: Create `.gitattributes` at repo root:
   ```
   *.dss text eol=lf
   *.py  text eol=lf
@@ -356,14 +356,14 @@ of the stub); make manifest hashes platform-independent; clear hygiene debt.
   ```
   then `git add --renormalize .` and commit the renormalization separately from code changes
   (message: "chore: normalize line endings via .gitattributes (stable manifest hashes)").
-- [ ] TASK-01-09: Hygiene: delete the nine root droppings and extend `.gitignore` per ASM-009;
+- [x] TASK-01-09: Hygiene: delete the nine root droppings and extend `.gitignore` per ASM-009;
   update `activeContext.md` to describe the current state (v1.6.0, this plan's phase list, the
   protection landing); README: remove the `ditto` bullet from the open-source stack list, update
   the command count 16 → 17, add one Quick-start line for `dss-grid protection`.
-- [ ] TASK-01-10: Add `tests/test_cli_surface.py` with a drift guard: assert
+- [x] TASK-01-10: Add `tests/test_cli_surface.py` with a drift guard: assert
   `len(app.registered_commands)` equals the count documented in README (parse the README line
   `The CLI exposes N subcommands` for `N`). Update N in every later phase that adds a command.
-- [ ] TASK-01-11: Release v1.6.0 per ASM-002 (CHANGELOG: Fixed — protection criterion no longer
+- [x] TASK-01-11: Release v1.6.0 per ASM-002 (CHANGELOG: Fixed — protection criterion no longer
   flags every bus, fault study now PV-aware/in-place, manifest hashes platform-stable; Added —
   `dss-grid protection`, config threading, `.gitattributes`; Removed — root droppings, README
   ditto claim). Run full gates first (Exit Criteria).
@@ -447,29 +447,29 @@ Quantify HC uncertainty with Monte-Carlo PV siting (P10/P50/P90 per Specificatio
 persistent solve cache (§4), exposed as `dss-grid stochastic`.
 
 **Tasks**
-- [ ] TASK-02-01: Create `src/dss_grid/solve_cache.py`: class `SolveCache(cache_dir: Path, *,
+- [x] TASK-02-01: Create `src/dss_grid/solve_cache.py`: class `SolveCache(cache_dir: Path, *,
   disabled: bool = False)` with `key(input_hashes: list[str], params: dict[str, Any]) -> str`
   (§4), `get(key: str) -> dict[str, Any] | None`, `put(key: str, value: dict[str, Any]) -> None`;
   one JSON file per key under `cache_dir`; `disabled=True` makes `get` return `None` and `put` a
   no-op. No OpenDSS imports.
-- [ ] TASK-02-02: In `hosting_capacity.py`, add `StochasticHCResult` dataclass
+- [x] TASK-02-02: In `hosting_capacity.py`, add `StochasticHCResult` dataclass
   (`penetrations_pct: list[float]`, `n_trials: int`, `seed: int`, `p10_pct: float`,
   `p50_pct: float`, `p90_pct: float`, `trial_hc_pct: list[float]`) and
   `stochastic_hosting_capacity(...)` per ASM-005/§3, accepting an optional `cache: SolveCache |
   None` keyed on (model input hashes via `results.collect_input_files`+`sha256_file`, penetration,
   sorted bus subset, bounds).
-- [ ] TASK-02-03: Add `write_stochastic_csv(run_dir: Path, result: StochasticHCResult) -> Path`
+- [x] TASK-02-03: Add `write_stochastic_csv(run_dir: Path, result: StochasticHCResult) -> Path`
   (`stochastic_hca.csv`: columns `Trial`, `HC (%)`) to `reporting/csv.py` and a percentile-band
   figure builder `_fig_stochastic_hc(df)` to `reporting/figures.py` (horizontal P10/P50/P90
   markers over a trial histogram); re-export the CSV writer via the façade.
-- [ ] TASK-02-04: Add a `stochastic` CLI command: `dss-grid stochastic MASTER_FILE --sweep
+- [x] TASK-02-04: Add a `stochastic` CLI command: `dss-grid stochastic MASTER_FILE --sweep
   0,25,50,100 --n-trials 50 --seed 0 --cache-dir runs/.solve-cache --output-dir runs/stochastic`
   → writes `stochastic_hca.csv`, `stochastic.json` (via `results.dump_result_json(run_dir,
   "stochastic", asdict(result))`), `manifest.json`, prints P10/P50/P90 in a rich table.
-- [ ] TASK-02-05: Create `tests/test_solve_cache.py` and `tests/test_stochastic_hc.py`; mark the
+- [x] TASK-02-05: Create `tests/test_solve_cache.py` and `tests/test_stochastic_hc.py`; mark the
   heavy test module-level `pytestmark = pytest.mark.slow` except one fast low-trial determinism
   test.
-- [ ] TASK-02-06: README: command count 17 → 18 (update the `tests/test_cli_surface.py` constant),
+- [x] TASK-02-06: README: command count 17 → 18 (update the `tests/test_cli_surface.py` constant),
   short "Uncertainty" subsection. Release v1.7.0 per ASM-002.
 
 **File Changes**
@@ -526,7 +526,7 @@ version, results). Fold the v1.4–v1.7 artifacts (validation, protection, stoch
 client-facing study report.
 
 **Tasks**
-- [ ] TASK-03-01: Create `src/dss_grid/runs_registry.py` (ASM-006): `RunRecord` dataclass
+- [x] TASK-03-01: Create `src/dss_grid/runs_registry.py` (ASM-006): `RunRecord` dataclass
   (`path: Path`, `command: str | None`, `created_utc: str | None`, `git_commit: str | None`,
   `dss_grid_version: str | None`, `input_hashes: dict[str, str]` mapping file basename→sha256,
   `hc_sg_pct: float | None`, `hc_of_pct: float | None`, `validation_passed: bool | None`,
@@ -541,11 +541,11 @@ client-facing study report.
   `same_inputs_different_results: bool` (True when `input_changes`, `config_changes`, and
   `version_change` are all empty/None but any `result_deltas` pair differs — the regression
   signal).
-- [ ] TASK-03-02: Add a Typer sub-app: `runs_app = typer.Typer(help="Inspect recorded runs")`,
+- [x] TASK-03-02: Add a Typer sub-app: `runs_app = typer.Typer(help="Inspect recorded runs")`,
   `app.add_typer(runs_app, name="runs")`, with `runs list ROOT` (default `runs/`; rich table of
   RunRecords sorted by `created_utc` descending) and `runs diff DIR_A DIR_B` (prints the RunDiff
   sections; exits with code 2 — distinct from error 1 — when `same_inputs_different_results`).
-- [ ] TASK-03-03: Report integration in `reporting/study.py`: extend the study report builder so
+- [x] TASK-03-03: Report integration in `reporting/study.py`: extend the study report builder so
   that, for the given `run_dir`, each of these sections is appended **only when its source file
   exists**: (a) "Replication validation" — from `validation.json`: overall PASS/FAIL, voltage
   RMSE (p.u.), max abs error (p.u.), violation Jaccard, loss relative error, each vs its
@@ -554,9 +554,9 @@ client-facing study report.
   `stochastic.json`: P10/P50/P90 sentence + the `_fig_stochastic_hc` figure when the `[report]`
   extra is importable. Read current section-assembly conventions from `reporting/study.py` before
   editing and mirror them; do not alter any existing section's text or order.
-- [ ] TASK-03-04: Create `tests/test_runs_registry.py` and extend the existing study-report test
+- [x] TASK-03-04: Create `tests/test_runs_registry.py` and extend the existing study-report test
   module (or create `tests/test_report_integration.py`) per Test Specs.
-- [ ] TASK-03-05: README: document `runs list`/`runs diff` (counted as one `runs` group; update
+- [x] TASK-03-05: README: document `runs list`/`runs diff` (counted as one `runs` group; update
   the drift-guard test to account for `app.registered_groups` accordingly). Release v1.8.0 per
   ASM-002.
 
@@ -611,21 +611,21 @@ backlog plus `validate_replication`, `protection_report`, `stochastic_hc`), retu
 registry as an MCP stdio server (`dss-grid mcp`).
 
 **Tasks**
-- [ ] TASK-04-01: Upgrade `_tool_sweep_hosting_capacity` to return
+- [x] TASK-04-01: Upgrade `_tool_sweep_hosting_capacity` to return
   `{"hosting_capacity_pct": sg, "hosting_capacity_sg_pct": sg, "hosting_capacity_of_pct": of,
   "samples": [...], "output_dir": ...}` via `hosting_capacity_sg/of` (legacy key kept, pointing
   at SG).
-- [ ] TASK-04-02: Add 10 new lazy-importing tool wrappers (signatures below), each returning only
+- [x] TASK-04-02: Add 10 new lazy-importing tool wrappers (signatures below), each returning only
   JSON-serializable data; register all 14 in `build_default_registry()` with one-sentence
   descriptions and JSON schemas whose `required` lists exactly the parameters without defaults.
   Exact registered names: `discover_feeders`, `solve_snapshot`, `sweep_hosting_capacity`,
   `locational_hc_map`, `controls_comparison`, `sensitivity_sweep`, `run_timeseries`,
   `crosscheck_powerflow`, `private_wire_study`, `tea_study`, `write_report`,
   `validate_replication`, `protection_report`, `stochastic_hc`.
-- [ ] TASK-04-03: Update `Agent._write_comparison` to add `HC (SG)` / `HC (OF)` columns and
+- [x] TASK-04-03: Update `Agent._write_comparison` to add `HC (SG)` / `HC (OF)` columns and
   `_compare_prose` to rank by `hosting_capacity_sg_pct`; extend `SYSTEM_PROMPT` to mention the
   new tool families. Update `tests/test_phase5_agent.py` fakes with the two new sweep keys.
-- [ ] TASK-04-04: Add extra `mcp = ["mcp>=1.2"]` to `pyproject.toml` (+ mypy override `"mcp.*"`).
+- [x] TASK-04-04: Add extra `mcp = ["mcp>=1.2"]` to `pyproject.toml` (+ mypy override `"mcp.*"`).
   Create `src/dss_grid/mcp_server.py`: `build_server(registry=None)` builds
   `mcp.server.Server("dss-grid")` with a `list_tools` handler (one `mcp.types.Tool(name=...,
   description=..., inputSchema=t["input_schema"])` per registry entry) and a
@@ -633,13 +633,13 @@ registry as an MCP stdio server (`dss-grid mcp`).
   `[mcp.types.TextContent(type="text", text=json.dumps(registry.call(name, **(arguments or {})), default=str))]`,
   with exceptions caught and returned as `{"error": str(exc)}` text content;
   `serve_stdio(registry=None)` runs it over `mcp.server.stdio.stdio_server()` via `asyncio.run`.
-- [ ] TASK-04-05: Add the `mcp` CLI command (lazy import; on `ImportError` raise
+- [x] TASK-04-05: Add the `mcp` CLI command (lazy import; on `ImportError` raise
   `typer.BadParameter("Install the MCP extra: pip install 'dss-grid[mcp]'")`). README: "MCP
   server" subsection with client config `{"command": "dss-grid", "args": ["mcp"]}`; command
   count → 19-equivalent per the drift guard.
-- [ ] TASK-04-06: Add `--extra mcp` to the `test-locked` CI job's `uv sync` line in
+- [x] TASK-04-06: Add `--extra mcp` to the `test-locked` CI job's `uv sync` line in
   `.github/workflows/ci.yml` (pip matrix job unchanged; MCP tests skip there via importorskip).
-- [ ] TASK-04-07: Create `tests/test_agent_registry_parity.py` and `tests/test_mcp_server.py`
+- [x] TASK-04-07: Create `tests/test_agent_registry_parity.py` and `tests/test_mcp_server.py`
   per Test Specs. Release v1.9.0 per ASM-002.
 
 **File Changes**
@@ -705,29 +705,29 @@ losses criterion (§6) completing NREL's five binding criteria. (The 2026-07-11 
 item — diurnal TEA profiles — already shipped in v1.5.0 via `profiles.py` and is NOT redone here.)
 
 **Tasks**
-- [ ] TASK-05-01: Extend `sweep()` with `inverter_control: str = "none"` — after PV placement and
+- [x] TASK-05-01: Extend `sweep()` with `inverter_control: str = "none"` — after PV placement and
   before the first `Solve`, issue the §5 command block; `"none"` issues nothing; any other value
   raises `ValueError`.
-- [ ] TASK-05-02: Extend `sweep()` with `losses_max_increase_pct: float | None = None` (§6);
+- [x] TASK-05-02: Extend `sweep()` with `losses_max_increase_pct: float | None = None` (§6);
   add field `n_losses_violations: int = 0` to `HCSample` and include it in the
   `total_violations` property sum; append a `"Losses violations"` column in
   `reporting/csv.py::write_hca_csv` via `getattr(s, "n_losses_violations", 0)` (append-only —
   CON-003 protects existing columns, adding a new trailing column is allowed and must be
   tolerated by `read_run_inputs`, which reads by name).
-- [ ] TASK-05-03: Add `smart_inverter_comparison(master_file, penetrations_pct=None,
+- [x] TASK-05-03: Add `smart_inverter_comparison(master_file, penetrations_pct=None,
   mode="volt-var")` mirroring `controls_comparison`: two sweeps (`inverter_control="none"` vs
   `mode`), returning `{"hc_plain_sg", "hc_smart_sg", "hc_plain_of", "hc_smart_of", "delta_sg",
   "delta_of", "mode"}`.
-- [ ] TASK-05-04: Add CLI command `smart_inverter` (renders as `smart-inverter`): args
+- [x] TASK-05-04: Add CLI command `smart_inverter` (renders as `smart-inverter`): args
   `master_file: Path`, `--mode volt-var`, `--output-dir runs/smart-inverter`; writes
   `smart_inverter.csv` via new `write_smart_inverter_csv(result_dir: Path, result: dict[str,
   Any]) -> Path` in `reporting/csv.py` (one row per key) and prints a rich table.
-- [ ] TASK-05-05: Add `losses_max_increase_pct: float | None = None` to `HostingCapacityConfig`
+- [x] TASK-05-05: Add `losses_max_increase_pct: float | None = None` to `HostingCapacityConfig`
   and `StudyConfig`; thread from `run_study` into `sweep`.
-- [ ] TASK-05-06: Add 15th agent tool `smart_inverter_hc`
+- [x] TASK-05-06: Add 15th agent tool `smart_inverter_hc`
   (`_tool_smart_inverter_hc(master_file: str, mode: str = "volt-var") -> dict` returning the
   comparison dict); update the parity test's expected set to 15 names.
-- [ ] TASK-05-07: Create `tests/test_smart_inverter.py` and `tests/test_losses_criterion.py` per
+- [x] TASK-05-07: Create `tests/test_smart_inverter.py` and `tests/test_losses_criterion.py` per
   Test Specs; verify the golden passes UNMODIFIED (both new criteria default off). Release
   v1.10.0 per ASM-002; README command count update.
 
@@ -791,27 +791,27 @@ workflow, an mkdocs site built in CI, and the two conditional credibility artifa
 fingerprint, real-site PVWatts cache) when their local prerequisites exist.
 
 **Tasks**
-- [ ] TASK-06-01: Add extras `deck = ["python-pptx>=0.6.23"]` and `docs = ["mkdocs-material>=9.5"]`
+- [x] TASK-06-01: Add extras `deck = ["python-pptx>=0.6.23"]` and `docs = ["mkdocs-material>=9.5"]`
   to `pyproject.toml`; mypy override `"pptx.*"`.
-- [ ] TASK-06-02: Create `src/dss_grid/deck.py` with `build_study_deck(run_dir: Path, output:
+- [x] TASK-06-02: Create `src/dss_grid/deck.py` with `build_study_deck(run_dir: Path, output:
   Path | None = None, template: Path | None = None) -> Path`: render PNGs via the reporter's
   chart-PNG writer into `run_dir/charts` (on `ImportError` of the `[report]` extra, reuse any
   PNGs already present); build a 16:9 PPTX — slide 1 title (project name from `run_meta.json`
   else dir name, plus ISO date), then one slide per PNG sorted by filename (title = stem with
   underscores→spaces, image full-width). `output=None` ⇒ `run_dir/"study_deck.pptx"`; `template`
   opens an existing .pptx as base. Zero PNGs ⇒ title-only deck + printed warning, not an error.
-- [ ] TASK-06-03: Add `--deck/--no-deck` (default `--no-deck`) to the `study` command; on
+- [x] TASK-06-03: Add `--deck/--no-deck` (default `--no-deck`) to the `study` command; on
   `ImportError` raise `typer.BadParameter("Install the deck extra: pip install 'dss-grid[deck]'")`.
-- [ ] TASK-06-04: Create `.github/workflows/release.yml`: `on: push: tags: ["v*"]`; job:
+- [x] TASK-06-04: Create `.github/workflows/release.yml`: `on: push: tags: ["v*"]`; job:
   checkout → setup-python 3.12 → `python -m pip install build` → `python -m build` →
   `softprops/action-gh-release@v2` with `files: dist/*`. No PyPI publish; README "Releases"
   subsection documents manual `uv build` + `uv publish`.
-- [ ] TASK-06-05: Create `mkdocs.yml` (site_name `dss-grid`, theme material; nav: Home, CLI
+- [x] TASK-06-05: Create `mkdocs.yml` (site_name `dss-grid`, theme material; nav: Home, CLI
   Reference, Study Config) + `docs/index.md` (README intro + Quick start), `docs/cli.md` (every
   command with a one-line description), `docs/study-config.md` (every `StudyConfig` field: name,
   type, default, meaning — transcribed from `config.py`). Add a `docs` CI job:
   `pip install mkdocs-material && mkdocs build --strict`.
-- [ ] TASK-06-06 (conditional, ASM-008): if `ref/UDICO Hosting Capacity Analysis/` exists — run
+- [x] TASK-06-06 (conditional, ASM-008): if `ref/UDICO Hosting Capacity Analysis/` exists — run
   `dss-grid validate` against the feeder-477 partner snapshot dir and commit
   `tests/fixtures/validation/udico_fingerprint_477.json` via `validation.write_fingerprint`;
   extend `tests/test_validation.py` with a 477 regression test that self-skips when either the
@@ -822,7 +822,7 @@ fingerprint, real-site PVWatts cache) when their local prerequisites exist.
   diagram first; `TEAConfig` defaults `latitude=10.72, longitude=106.95` at `config.py:120-121`),
   and reference it from `examples/study.yaml` so the documented default study runs on the real
   solar resource.
-- [ ] TASK-06-08: Create `tests/test_deck.py` per Test Specs; release v1.11.0 per ASM-002; update
+- [x] TASK-06-08: Create `tests/test_deck.py` per Test Specs; release v1.11.0 per ASM-002; update
   `activeContext.md` to the completed state.
 
 **File Changes**

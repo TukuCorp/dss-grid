@@ -1,7 +1,7 @@
 ---
 title: "dss-grid v1.12→v1.17 — Criteria Integrity, Validation Guard, Provenance Consolidation, Locational HC Performance"
 date: "2026-07-25"
-status: "draft"
+status: "complete — all six phases shipped as v1.12.0–v1.17.0 (tags present; commits 51bbdd1, 1821db4, 3d9d1f5, abc5a12, 1f1bbd0, b5a002f; reports/2026-07-25-final-criteria-integrity-provenance-consolidation.html)."
 request: "Turn research/2026-07-25-dss-grid-criteria-integrity-brainstorm.md into a multi-phase implementation plan; save to plans/ at the project root."
 plan_type: "multi-phase"
 research_inputs:
@@ -391,21 +391,21 @@ failing validation say *why* it failed. This phase must land before any future w
 otherwise be copied verbatim.
 
 **Tasks**
-- [ ] TASK-01-01: In `src/dss_grid/validation.py`, add two module-level constants immediately below
+- [x] TASK-01-01: In `src/dss_grid/validation.py`, add two module-level constants immediately below
       `DEFAULT_TOLERANCES`: `MIN_SHARED_BUSES: int = 1` and
       `COUNT_FIELDS: tuple[str, ...] = ("n_buses", "n_shared_loading_elements")`. Add a comment
       stating that `COUNT_FIELDS` names the `ValidationMetrics` fields that are sample *counts*,
       not error metrics, and therefore have no entry in `DEFAULT_TOLERANCES`.
-- [ ] TASK-01-02: Add a field `n_shared_loading_elements: int = 0` to `ValidationMetrics`, declared
+- [x] TASK-01-02: Add a field `n_shared_loading_elements: int = 0` to `ValidationMetrics`, declared
       **last** so the existing positional constructions in `tests/test_validation.py` keep working.
       Do not reorder or rename any existing field.
-- [ ] TASK-01-03: Change the private helper `_loading_max_abs_err` to return
+- [x] TASK-01-03: Change the private helper `_loading_max_abs_err` to return
       `tuple[float, int]` — `(max_abs_error, n_shared)` — instead of a bare float. Update both call
       sites in `compare_snapshot` and sum the two `n_shared` values into
       `n_shared_loading_elements`. Leave the error arithmetic itself unchanged.
-- [ ] TASK-01-04: Add `self.n_buses >= MIN_SHARED_BUSES` as the **first** condition of
+- [x] TASK-01-04: Add `self.n_buses >= MIN_SHARED_BUSES` as the **first** condition of
       `ValidationMetrics.passes()`. Leave every existing tolerance comparison unchanged.
-- [ ] TASK-01-05: Add a module-level function `failure_reasons(metrics, tolerances=None)` returning
+- [x] TASK-01-05: Add a module-level function `failure_reasons(metrics, tolerances=None)` returning
       one human-readable sentence per failed check, in a stable order: the shared-bus check first,
       then the six tolerance checks in `DEFAULT_TOLERANCES` declaration order. Return `[]` when
       everything passes. The shared-bus message MUST begin with the exact substring
@@ -413,27 +413,27 @@ otherwise be copied verbatim.
       full text: `0 buses in common between computed and partner snapshots — check bus naming
       conventions match between the partner export and this model.` For a non-zero but
       below-threshold count, substitute the actual count.
-- [ ] TASK-01-06: In `_write_validation_md`, skip every field in `COUNT_FIELDS` in the metric table
+- [x] TASK-01-06: In `_write_validation_md`, skip every field in `COUNT_FIELDS` in the metric table
       loop (currently it skips only `"n_buses"`, so the new field would raise `KeyError` against
       `tolerances`). Change the trailing summary line to
       `Compared over {n_buses} shared buses and {n_shared_loading_elements} shared loading
       elements.` When `passed` is false, append a `### Why this failed` heading followed by one
       markdown bullet per entry from `failure_reasons`.
-- [ ] TASK-01-07: In `write_fingerprint`, change the metrics comprehension filter from
+- [x] TASK-01-07: In `write_fingerprint`, change the metrics comprehension filter from
       `if k != "n_buses"` to `if k not in COUNT_FIELDS`, and add
       `"n_shared_loading_elements": metrics.n_shared_loading_elements` beside the existing
       top-level `"n_buses"` key. Do not change the rounding (`round(v, 6)`) or the
       `partner_files` block. The committed fingerprints under `tests/fixtures/validation/` are
       **not** regenerated in this phase — `check_fingerprint` iterates the *stored* keys, so older
       fingerprints continue to validate unchanged.
-- [ ] TASK-01-08: In `src/dss_grid/cli.py`, in the `validate` command, import `COUNT_FIELDS` and
+- [x] TASK-01-08: In `src/dss_grid/cli.py`, in the `validate` command, import `COUNT_FIELDS` and
       `failure_reasons` from `dss_grid.validation` (lazily, inside the function body, matching the
       surrounding style). Change the table loop's guard from `if key == "n_buses": continue` to
       `if key in COUNT_FIELDS: continue`. Before `raise typer.Exit(code=1)`, print each entry from
       `failure_reasons` on its own line in red. Leave the exit code and the PASS/FAIL line
       unchanged.
-- [ ] TASK-01-09: Create `tests/test_validation_integrity.py` implementing the Test Specs below.
-- [ ] TASK-01-10: Bump `version` in `pyproject.toml` and `__version__` in
+- [x] TASK-01-09: Create `tests/test_validation_integrity.py` implementing the Test Specs below.
+- [x] TASK-01-10: Bump `version` in `pyproject.toml` and `__version__` in
       `src/dss_grid/__init__.py` to `1.12.0`. Add a `## [1.12.0]` section to `CHANGELOG.md` under
       a `### Fixed` heading describing the vacuous-pass defect and its reproduction.
 
@@ -515,7 +515,7 @@ unable to name it, the run registry recomputing HC without it, and the study rep
 table omitting both protection and losses.
 
 **Tasks**
-- [ ] TASK-02-01: Create `src/dss_grid/criteria.py`. It MUST NOT import `opendssdirect`,
+- [x] TASK-02-01: Create `src/dss_grid/criteria.py`. It MUST NOT import `opendssdirect`,
       `pandas`, or any module that does, so it stays importable without the engine — mirror the
       module docstring style of `src/dss_grid/solve_cache.py`, which makes the same guarantee.
       Define the frozen dataclass `Criterion` and the `CRITERIA` tuple in the declaration order
@@ -538,57 +538,57 @@ table omitting both protection and losses.
       their interrupting rating."` — and `losses` — `"Network losses exceed the scenario baseline
       by more than the configured percentage."`), and citations from the existing
       `CRITERIA_CITATIONS` dict in the same file.
-- [ ] TASK-02-02: Implement the counting and selection helpers in `criteria.py` exactly as
+- [x] TASK-02-02: Implement the counting and selection helpers in `criteria.py` exactly as
       specified in `## Specification` §S2. Include NaN handling: a value `v` for which
       `v != v` (the float NaN identity test — avoids importing numpy or pandas) counts as `0`.
-- [ ] TASK-02-03: In `src/dss_grid/hosting_capacity.py`, rewrite `HCSample.total_violations` to
+- [x] TASK-02-03: In `src/dss_grid/hosting_capacity.py`, rewrite `HCSample.total_violations` to
       return `criteria.total_sg_violations(self)`. The numeric result must be identical to today
       for every existing sample (today's hand-written sum already includes all seven SG criteria).
-- [ ] TASK-02-04: In the same file, rewrite `hosting_capacity_sg` to use
+- [x] TASK-02-04: In the same file, rewrite `hosting_capacity_sg` to use
       `criteria.total_sg_violations(s) == 0`. **This is the behavior fix**: samples with
       `n_losses_violations > 0` now stop binding SG. Leave `hosting_capacity_of` and
       `hosting_capacity` structurally as they are, but route both through
       `criteria.total_sg_violations` so all three share one definition.
-- [ ] TASK-02-05: In the same file, rewrite `binding_criterion` to build
+- [x] TASK-02-05: In the same file, rewrite `binding_criterion` to build
       `[(s.penetration_pct, {k.key: criteria.count_from(s, k) for k in criteria.CRITERIA})
       for s in samples if s.converged]` and delegate to
       `criteria.binding_criterion_from_counts`. **Delete the dead `criteria` dict** (the local
       variable populated at the top of the function and never read) and the now-redundant
       `criteria_flags` / `first_violation_pct` blocks. Keep the function's name, signature, and
       return type.
-- [ ] TASK-02-06: In the same file, in `sweep`, iterate `sorted(penetrations_pct)` rather than the
+- [x] TASK-02-06: In the same file, in `sweep`, iterate `sorted(penetrations_pct)` rather than the
       caller's order, and compute `min_pen` from that sorted list. This removes the order-dependence
       of the protection and losses baselines. Add a one-line comment recording why. The returned
       `list[HCSample]` is now always in ascending-penetration order within each scenario; note this
       in the docstring.
-- [ ] TASK-02-07: In `src/dss_grid/runs_registry.py`, replace the local `total_violations` closure
+- [x] TASK-02-07: In `src/dss_grid/runs_registry.py`, replace the local `total_violations` closure
       inside `_hc_from_result_samples` with `criteria.total_sg_violations(s)`. Import
       `dss_grid.criteria` at module top level — this is safe and preserves the module's
       no-OpenDSS-import guarantee, because `criteria.py` imports nothing heavy. Keep the
       `hc_sg`/`hc_of` return shape.
-- [ ] TASK-02-08: In `src/dss_grid/reporting/study.py`, replace the hardcoded `criteria_results`
+- [x] TASK-02-08: In `src/dss_grid/reporting/study.py`, replace the hardcoded `criteria_results`
       list with a comprehension over `criteria.CRITERIA` producing, for each criterion, a dict with
       keys `name` (from `Criterion.label`), `description`, `violations_peak`, `violations_min_load`,
       and `binding`. Use `_count_col(hca_rows, criterion.csv_column, scenario)` for count criteria
       and the existing `_count_rev(hca_rows, scenario)` for the `reverse_flow` criterion.
       This adds Protection and Losses rows to the report's section 6, which currently omits both.
-- [ ] TASK-02-09: In the same file, replace `_binding_from_rows`'s hardcoded `criteria_map` with a
+- [x] TASK-02-09: In the same file, replace `_binding_from_rows`'s hardcoded `criteria_map` with a
       delegation to `criteria.binding_criterion_from_counts`, building the counts per row via
       `criteria.count_from`. Keep the function name and signature — `reporter.py`'s `__all__`
       re-exports `_binding_from_rows` and tests import it from there.
-- [ ] TASK-02-10: In the same file, redefine `CRITERIA_CITATIONS` as
+- [x] TASK-02-10: In the same file, redefine `CRITERIA_CITATIONS` as
       `{c.key: c.citation for c in criteria.CRITERIA}` instead of a hardcoded dict literal. Keep the
       module-level name and the `dict[str, str]` type — `reporter.py`'s `__all__` re-exports it.
-- [ ] TASK-02-11: Do **not** modify `write_hca_csv` in `src/dss_grid/reporting/csv.py` (see
+- [x] TASK-02-11: Do **not** modify `write_hca_csv` in `src/dss_grid/reporting/csv.py` (see
       CON-003 — the `"Losses violations"` column must stay last). Instead add a drift-guard test
       asserting that every `Criterion.csv_column` appears in the written CSV header.
-- [ ] TASK-02-12: Create `tests/test_criteria_registry.py` implementing the Test Specs below.
-- [ ] TASK-02-13: Extend `tests/test_losses_criterion.py` with a test asserting that a losses
+- [x] TASK-02-12: Create `tests/test_criteria_registry.py` implementing the Test Specs below.
+- [x] TASK-02-13: Extend `tests/test_losses_criterion.py` with a test asserting that a losses
       violation actually lowers `hosting_capacity_sg` — the current strongest assertion is
       `s.total_violations >= s.n_losses_violations`, which cannot catch this class of defect.
-- [ ] TASK-02-14: Execute the ASM-001 verification (`grep -rn "losses_max_increase_pct" examples/
+- [x] TASK-02-14: Execute the ASM-001 verification (`grep -rn "losses_max_increase_pct" examples/
       tests/fixtures/`) and record the result in the CHANGELOG entry.
-- [ ] TASK-02-15: Bump to `1.13.0` in `pyproject.toml` and `src/dss_grid/__init__.py`; add a
+- [x] TASK-02-15: Bump to `1.13.0` in `pyproject.toml` and `src/dss_grid/__init__.py`; add a
       `## [1.13.0]` CHANGELOG section with `### Added` (the registry) and `### Fixed` (losses
       binding SG, `binding_criterion` naming losses, registry HC recompute, report criteria table)
       headings. Explicitly record under `### Changed` that ICA-SG now binds on losses, and that the
@@ -697,7 +697,7 @@ the client-facing TEA table, and delete the dead protection function whose docst
 its behavior.
 
 **Tasks**
-- [ ] TASK-03-01: In `src/dss_grid/reporting/study.py`, add a private helper
+- [x] TASK-03-01: In `src/dss_grid/reporting/study.py`, add a private helper
       `_criterion_status_strings(run_dir: Path) -> tuple[str, str]` returning
       `(interrupting_ratings_status, losses_criterion_status)`. It reads `run_dir/"manifest.json"`
       when present and takes `manifest.get("config", {})`; ratings are looked up as
@@ -708,39 +708,39 @@ its behavior.
       ratings, and for losses: `not configured — losses criterion inactive` when the threshold is
       `None` or absent, otherwise `active — flags a sample whose losses exceed the scenario
       baseline by more than {threshold}%`.
-- [ ] TASK-03-02: In `write_study_report`, replace the hardcoded
+- [x] TASK-03-02: In `write_study_report`, replace the hardcoded
       `interrupting_ratings_status="not available — 'rating unknown' flagged"` argument with the
       value from `_criterion_status_strings(run_dir)`, and pass the second value as a new template
       variable `losses_criterion_status`.
-- [ ] TASK-03-03: In `src/dss_grid/templates/report.md.j2`, in the "Assumptions" list (currently
+- [x] TASK-03-03: In `src/dss_grid/templates/report.md.j2`, in the "Assumptions" list (currently
       around line 51), keep the `Interrupting ratings: {{ interrupting_ratings_status }}` line and
       add `- Losses criterion: {{ losses_criterion_status }}` immediately after it.
-- [ ] TASK-03-04: In the same template, in the "Criteria & Thresholds" table, change the
+- [x] TASK-03-04: In the same template, in the "Criteria & Thresholds" table, change the
       `Power losses` row's threshold cell from `Reported (informational)` to
       `{{ losses_criterion_status }}`, and change the `Protection / fault current` row's threshold
       cell from `Exceeds interrupting rating` to
       `Exceeds interrupting rating ({{ interrupting_ratings_status }})`.
-- [ ] TASK-03-05: In the same template, in the "Limitations" list (currently around line 182),
+- [x] TASK-03-05: In the same template, in the "Limitations" list (currently around line 182),
       replace the bullet `- Protection criterion flags "rating unknown" when interrupting ratings
       are absent.` with `- The protection criterion is inactive unless interrupting ratings are
       supplied (via a sidecar `interrupting_ratings.yaml` beside the master file, or the study
       config's `interrupting_ratings` mapping); with no ratings, no bus is flagged.`
-- [ ] TASK-03-06: In `src/dss_grid/tea.py`, rewrite `simple_payback` per `## Specification` §S1,
+- [x] TASK-03-06: In `src/dss_grid/tea.py`, rewrite `simple_payback` per `## Specification` §S1,
       handling all four edge cases in the order listed. Keep the signature
       `simple_payback(cashflows: Sequence[float]) -> float | None`.
-- [ ] TASK-03-07: Delete `check_fault_current_violations` from `src/dss_grid/checks.py` after
+- [x] TASK-03-07: Delete `check_fault_current_violations` from `src/dss_grid/checks.py` after
       completing the ASM-006 verification grep. Delete `tests/test_phase2_protection.py`. Update
       `src/dss_grid/protection.py`'s module docstring, which currently references the deleted
       function by name — replace the reference with a plain statement that the criterion is
       inactive when no ratings are supplied.
-- [ ] TASK-03-08: Create `tests/test_tea_payback.py` and add report-wording assertions to
+- [x] TASK-03-08: Create `tests/test_tea_payback.py` and add report-wording assertions to
       `tests/test_report_integration.py`, per the Test Specs below.
-- [ ] TASK-03-09: In `README.md`, in the "Reproducible runs" section, change
+- [x] TASK-03-09: In `README.md`, in the "Reproducible runs" section, change
       `full test suite (~3 min; runs real OpenDSS solves)` to
       `full test suite (~80 s; runs real OpenDSS solves)`. In `activeContext.md`, update the
       "Review / results" bullet that states the suite is green to also record the measured test
       count and coverage figure from the current run.
-- [ ] TASK-03-10: Bump to `1.14.0`; add a `## [1.14.0]` CHANGELOG section. Under `### Fixed`,
+- [x] TASK-03-10: Bump to `1.14.0`; add a `## [1.14.0]` CHANGELOG section. Under `### Fixed`,
       state the payback formula change explicitly with a worked example
       (`simple_payback([-100, 60, 60])`: was `1.333`, now `1.667`) so a reader comparing a
       pre-v1.14.0 report to a post-v1.14.0 one understands why the number moved.
@@ -824,12 +824,12 @@ working-tree dirtiness, stop the run-registry regression alarm firing on ordinar
 the solve cache so it cannot serve pre-change verdicts.
 
 **Tasks**
-- [ ] TASK-04-01: Create `src/dss_grid/run_context.py` with a single public function
+- [x] TASK-04-01: Create `src/dss_grid/run_context.py` with a single public function
       `write_run_provenance` (signature below) that calls `results.write_manifest` and
       `reporting.meta.write_run_meta` and returns both paths. Import both lazily inside the
       function body. This is the only place either writer is called from CLI or study code after
       this phase.
-- [ ] TASK-04-02: In `src/dss_grid/results.py`, extend `collect_input_files` with an
+- [x] TASK-04-02: In `src/dss_grid/results.py`, extend `collect_input_files` with an
       `extra_inputs: Sequence[Path] | None = None` keyword. Add `Redirect`/`Compile` resolution:
       parse each collected `.dss` file line by line, case-insensitively matching a line whose first
       token is `redirect` or `compile`, take the remainder as a path (stripping surrounding double
@@ -839,45 +839,45 @@ the solve cache so it cannot serve pre-change verdicts.
       reference optional files). Additionally include `<master_dir>/interrupting_ratings.yaml`
       when it exists, and every path in `extra_inputs` that exists. Return the list sorted by
       resolved path string, de-duplicated, with the master file first.
-- [ ] TASK-04-03: In the same file, add `git_dirty(cwd: Path | None = None) -> bool` running
+- [x] TASK-04-03: In the same file, add `git_dirty(cwd: Path | None = None) -> bool` running
       `git status --porcelain` with the same `capture_output`/`timeout=10`/exception handling as
       `git_commit`, returning `True` when stdout is non-empty and `False` on any failure. Add
       `"git_dirty": git_dirty()` to the manifest dict written by `write_manifest`, immediately
       after `"git_commit"`. Bump `SCHEMA_VERSION` from `"1.0"` to `"1.1"`.
-- [ ] TASK-04-04: In `src/dss_grid/runs_registry.py`, change
+- [x] TASK-04-04: In `src/dss_grid/runs_registry.py`, change
       `RunDiff.same_inputs_different_results` to also return `False` when `commit_change is not
       None`, so the alarm fires only when the code is provably identical. Add a companion property
       `code_changed -> bool` returning `self.version_change is not None or self.commit_change is
       not None`. Update the property docstring to say the signal now requires an identical commit.
-- [ ] TASK-04-05: In `src/dss_grid/cli.py`, in the `runs_diff` command, keep exit code `2` keyed on
+- [x] TASK-04-05: In `src/dss_grid/cli.py`, in the `runs_diff` command, keep exit code `2` keyed on
       `same_inputs_different_results`, and add a distinct printed line when `code_changed` is true
       and a result delta exists: `Results differ, but the code changed (version/commit) — not
       flagged as a regression.` Do not change the exit code for that case (it stays `0`).
-- [ ] TASK-04-06: In `src/dss_grid/solve_cache.py`, add a module constant
+- [x] TASK-04-06: In `src/dss_grid/solve_cache.py`, add a module constant
       `CACHE_SCHEMA: str = "2"` with a docstring stating the bump rule: increment whenever the
       semantics of what is cached change, so stale entries can never be served. Prefix the hashed
       payload in `SolveCache.key` with `f"{CACHE_SCHEMA}|"`.
-- [ ] TASK-04-07: Replace every `write_run_meta(...)` + optional `write_manifest(...)` pair in
+- [x] TASK-04-07: Replace every `write_run_meta(...)` + optional `write_manifest(...)` pair in
       `src/dss_grid/cli.py` with a single `write_run_provenance(...)` call, for every
       `@app.command()` function whose signature declares an `output_dir` parameter (per ASM-005).
       Map the existing `extra=` dicts to the new `extra=` parameter and the existing manifest
       `config=` dicts to the new `config=` parameter; where a command previously wrote only
       `run_meta.json`, synthesise a `config` dict from the command's own resolved arguments (for
       example, `hca` passes `{"sweep": penetrations, "scenarios": scenarios}`).
-- [ ] TASK-04-08: Do the same in `src/dss_grid/studies.py` for `run_tea_study`,
+- [x] TASK-04-08: Do the same in `src/dss_grid/studies.py` for `run_tea_study`,
       `run_private_wire_study`, and `run_study`. In `run_study`, pass
       `extra_inputs=[cfg.master_file.parent / "interrupting_ratings.yaml"]` is unnecessary (TASK-04-02
       picks the sidecar up automatically); instead pass the study YAML path when the caller knows
       it — add an optional `config_path: Path | None = None` parameter to `run_study`, forwarded
       from the `study` CLI command, and thread it into `extra_inputs`.
-- [ ] TASK-04-09: Create `tests/test_run_provenance.py` implementing the Test Specs below,
+- [x] TASK-04-09: Create `tests/test_run_provenance.py` implementing the Test Specs below,
       including the introspection test that enforces ASM-005's rule.
-- [ ] TASK-04-10: In `README.md`, correct the run-registry section. Replace *"Every run directory
+- [x] TASK-04-10: In `README.md`, correct the run-registry section. Replace *"Every run directory
       produced since v1.4.0 carries a `manifest.json`"* with *"Every run directory produced by a
       command that takes an `--output-dir` carries a `manifest.json` (universally since v1.15.0;
       before that, only `study`, `validate`, `protection`, and `stochastic` wrote one)."* Correct
       the `runs list` sentence that attributes a missing manifest to "pre-v1.4.0 runs".
-- [ ] TASK-04-11: Bump to `1.15.0`; add a `## [1.15.0]` CHANGELOG section noting the
+- [x] TASK-04-11: Bump to `1.15.0`; add a `## [1.15.0]` CHANGELOG section noting the
       `SCHEMA_VERSION` bump to `1.1`, the `CACHE_SCHEMA` bump to `2` (and that it invalidates
       existing `runs/.solve-cache` entries by design), and the corrected README claim.
 
@@ -981,45 +981,45 @@ report an infeasible base case as `"baseline_infeasible"` rather than mislabelli
 base case's own violation name — which currently reads as "PV causes undervoltage here."
 
 **Tasks**
-- [ ] TASK-05-01: In `src/dss_grid/hosting_capacity.py`, extract the base-case block currently
+- [x] TASK-05-01: In `src/dss_grid/hosting_capacity.py`, extract the base-case block currently
       inlined at the top of `_evaluate_bus_pv_detail` (the `Clear`/`Redirect`/`Solve` and the six
       early-return checks that run **before** any PV is placed) into a new private function
       `_evaluate_base_case` (signature below). Its behavior must be byte-identical to the extracted
       block, including the check order: convergence, overvoltage, undervoltage, transformer
       overload, line overload, reverse flow.
-- [ ] TASK-05-02: Add a keyword-only parameter `base_verdict: str | None = None` to
+- [x] TASK-05-02: Add a keyword-only parameter `base_verdict: str | None = None` to
       `_evaluate_bus_pv_detail`. When it is `None`, call `_evaluate_base_case` per scenario exactly
       as today (preserving current behavior for any caller that does not pass it). When it is
       supplied and is not `"none"`, return the literal string `"baseline_infeasible"` immediately
       without solving. When it is `"none"`, skip the base-case block and go straight to the
       with-PV evaluation.
-- [ ] TASK-05-03: Thread the same `base_verdict` keyword through `_evaluate_bus_pv` and
+- [x] TASK-05-03: Thread the same `base_verdict` keyword through `_evaluate_bus_pv` and
       `_coarse_scan` to `_evaluate_bus_pv_detail`.
-- [ ] TASK-05-04: In `exact_hosting_capacity`, compute the base verdict **once** before the coarse
+- [x] TASK-05-04: In `exact_hosting_capacity`, compute the base verdict **once** before the coarse
       scan via `_evaluate_base_case`. If it is not `"none"`, return `lo` immediately (no coarse
       scan, no bisection). Otherwise pass `base_verdict="none"` into the coarse scan and every
       bisection evaluation.
-- [ ] TASK-05-05: In `_locational_hc_one`, compute the base verdict once and pass it to
+- [x] TASK-05-05: In `_locational_hc_one`, compute the base verdict once and pass it to
       `exact_hosting_capacity` via a new keyword-only parameter
       `base_verdict: str | None = None` on that function. When the base verdict is not `"none"`,
       set `binding_criterion="baseline_infeasible"` on the returned `LocationalHCResult` without
       calling `_evaluate_bus_pv_detail` again.
-- [ ] TASK-05-06: Remove the unused `dss` parameter from `_coarse_scan` (it is accepted and never
+- [x] TASK-05-06: Remove the unused `dss` parameter from `_coarse_scan` (it is accepted and never
       read; the function calls `_load_dss()` internally). Update its single call site in
       `exact_hosting_capacity`. Leave `exact_hosting_capacity`'s own `dss` parameter in place for
       signature compatibility, but add a docstring line stating plainly that `opendssdirect` is a
       process-global singleton, that `_load_dss()` returns that module rather than a new engine,
       and that isolation across buses comes from `ProcessPoolExecutor` in
       `locational_hosting_capacity`.
-- [ ] TASK-05-07: In `src/dss_grid/reporting/study.py`, ensure the locational-HC table renders the
+- [x] TASK-05-07: In `src/dss_grid/reporting/study.py`, ensure the locational-HC table renders the
       `baseline_infeasible` binding value without special-casing (it is a plain string in the
       `Binding_criterion` CSV column). Add one sentence to the locational section's prose when any
       row carries that value: `One or more buses report 'baseline_infeasible': the feeder already
       violates a criterion with no PV present, so no hosting capacity can be attributed to PV at
       those buses.`
-- [ ] TASK-05-08: Create `tests/test_locational_baseline.py` implementing the Test Specs below,
+- [x] TASK-05-08: Create `tests/test_locational_baseline.py` implementing the Test Specs below,
       including a solve-count instrumentation test that proves the redundant work is gone.
-- [ ] TASK-05-09: Bump to `1.16.0`; add a `## [1.16.0]` CHANGELOG section under `### Changed`
+- [x] TASK-05-09: Bump to `1.16.0`; add a `## [1.16.0]` CHANGELOG section under `### Changed`
       recording the new `baseline_infeasible` binding-criterion value (a value consumers of
       `locational_hca.csv` may not have seen before) and under `### Performance` the measured
       before/after runtime of `dss-grid hca-map` on the bundled mini feeder.
@@ -1102,31 +1102,31 @@ cannot publish an untested commit, and the MCP server — the surface other peop
 — confines paths and does not block its own event loop.
 
 **Tasks**
-- [ ] TASK-06-01: In `.github/workflows/ci.yml`, change the `test` job's `runs-on` to a matrix
+- [x] TASK-06-01: In `.github/workflows/ci.yml`, change the `test` job's `runs-on` to a matrix
       including both `ubuntu-latest` and `windows-latest`, keeping the existing `python-version`
       matrix of `["3.11", "3.12"]`. Add `fail-fast: false` so a Windows-only failure still reports
       the Linux result.
-- [ ] TASK-06-02: In the same job, change the pytest step to
+- [x] TASK-06-02: In the same job, change the pytest step to
       `pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=80`. The floor is `80`
       because that is the measured `TOTAL` at v1.11.0, rounded down to the nearest multiple of 5.
       Do **not** raise the floor above whatever the suite measures at the time this phase runs; if
       the preceding phases moved coverage upward, re-measure and round down again.
-- [ ] TASK-06-03: Add `--extra tea` to the `test-locked` job's `uv sync` line so the
+- [x] TASK-06-03: Add `--extra tea` to the `test-locked` job's `uv sync` line so the
       `[tea]`-gated code paths are installed in at least one CI job.
-- [ ] TASK-06-04: Create `.github/dependabot.yml` with two `package-ecosystem` entries —
+- [x] TASK-06-04: Create `.github/dependabot.yml` with two `package-ecosystem` entries —
       `pip` (directory `/`, weekly schedule) and `github-actions` (directory `/`, weekly schedule).
-- [ ] TASK-06-05: Add a `security` job to `.github/workflows/ci.yml` running
+- [x] TASK-06-05: Add a `security` job to `.github/workflows/ci.yml` running
       `uvx pip-audit --strict --progress-spinner=off` after a `uv sync --frozen --extra dev`.
       Set `continue-on-error: true` on the audit step so a newly-published advisory in a transitive
       dependency does not block unrelated pull requests; the job's purpose is visibility.
-- [ ] TASK-06-06: In `.github/workflows/release.yml`, add a `test` job (checkout, Python 3.12,
+- [x] TASK-06-06: In `.github/workflows/release.yml`, add a `test` job (checkout, Python 3.12,
       `pip install -e ".[dev,report]"`, `ruff check src tests`, `mypy`, `pytest -q`) and add
       `needs: test` to the existing `release` job so a tag cannot publish artifacts from a commit
       that does not pass CI.
-- [ ] TASK-06-07: In `src/dss_grid/cli.py`, add a `--root` option to the `mcp` command
+- [x] TASK-06-07: In `src/dss_grid/cli.py`, add a `--root` option to the `mcp` command
       (`root: Path | None = typer.Option(None, "--root", help="Confine every tool's file access to
       this directory tree")`) and forward it to `serve_stdio`.
-- [ ] TASK-06-08: In `src/dss_grid/mcp_server.py`, add `root: Path | None = None` parameters to
+- [x] TASK-06-08: In `src/dss_grid/mcp_server.py`, add `root: Path | None = None` parameters to
       `build_server` and `serve_stdio`. When `root` is not `None`, resolve it and, in
       `handle_call_tool`, reject any argument value that is a string parsing to a path escaping
       that tree — check with `Path(value).resolve().is_relative_to(root.resolve())` for every
@@ -1136,25 +1136,25 @@ cannot publish an untested commit, and the MCP server — the surface other peop
       "..."}))]`. Document in the `dss-grid mcp` help text and in the README's MCP section that
       solving a supplied model executes the OpenDSS script it contains, so models from untrusted
       sources should be treated as untrusted input.
-- [ ] TASK-06-09: In the same file, wrap the synchronous `reg.call(...)` in
+- [x] TASK-06-09: In the same file, wrap the synchronous `reg.call(...)` in
       `await asyncio.to_thread(reg.call, name, **(arguments or {}))` so a long tool such as
       `locational_hc_map` does not block the event loop. Keep the existing broad `except Exception`
       error-surfacing behavior.
-- [ ] TASK-06-10: Add `"ARG"` to `[tool.ruff.lint] select` in `pyproject.toml`, then run
+- [x] TASK-06-10: Add `"ARG"` to `[tool.ruff.lint] select` in `pyproject.toml`, then run
       `PYTHONPATH= uv run ruff check src tests` and resolve every new finding by either deleting
       the unused parameter or adding an inline `# noqa: ARG001` (or `ARG002` for methods) with a
       trailing comment naming the reason — the dependency-injection seams such as
       `dss: Any | None = None` are the expected legitimate suppressions. Add
       `[tool.ruff.lint.per-file-ignores]` with `"tests/*" = ["ARG001"]` so pytest fixtures
       requested for their side effects do not need per-line suppressions.
-- [ ] TASK-06-11: Update `plans/2026-07-20-next-level-credibility-distribution-plan.md`: change its
+- [x] TASK-06-11: Update `plans/2026-07-20-next-level-credibility-distribution-plan.md`: change its
       title, `## Objective`, and `## Phase Summary` version references from v1.12.0–v1.17.0 to
       v1.18.0–v1.23.0, and add a line under its front-matter `status:` field reading
       `superseded-sequencing: this plan's phases follow
       plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md; its PHASE-03 (CI
       coverage gate + dependency scanning) is fully absorbed by that plan's PHASE-06 and should be
       dropped.` Also `git add` both previously-untracked 2026-07-20 files so they are versioned.
-- [ ] TASK-06-12: Bump to `1.17.0`; add a `## [1.17.0]` CHANGELOG section. Update
+- [x] TASK-06-12: Bump to `1.17.0`; add a `## [1.17.0]` CHANGELOG section. Update
       `activeContext.md`'s "Current state" section to describe v1.12.0–v1.17.0 and add a
       "Scope decisions" bullet recording the `CACHE_SCHEMA` bump rule and the ASM-003 status-string
       wording.

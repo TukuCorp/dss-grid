@@ -593,20 +593,20 @@ Turn "well-tested" and "dependency-safe" from assumed properties into measured, 
 without adding any new runtime dependency to the shipped package.
 
 **Tasks**
-- [ ] TASK-03-01: Run `PYTHONPATH= uv run python -m pytest -q --cov=dss_grid
+- [x] TASK-03-01: Run `PYTHONPATH= uv run python -m pytest -q --cov=dss_grid
   --cov-report=term-missing` locally (or in a scratch CI run) and record the reported `TOTAL`
   coverage percentage, per Specification §3 step 1.
-- [ ] TASK-03-02: Round that percentage down to the nearest multiple of 5 (Specification §3 step
+- [x] TASK-03-02: Round that percentage down to the nearest multiple of 5 (Specification §3 step
   2) — this is the value used in TASK-03-03.
-- [ ] TASK-03-03: In `.github/workflows/ci.yml`, modify the `test` job's `pytest` step to
+- [x] TASK-03-03: In `.github/workflows/ci.yml`, modify the `test` job's `pytest` step to
   `pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=<value from TASK-03-02>`.
   Leave the `test-locked` job's pytest step unmodified (coverage is measured once, on the pip
   matrix job, not duplicated across both jobs).
-- [ ] TASK-03-04: Create `.github/dependabot.yml` with two update configs: `pip` ecosystem
+- [x] TASK-03-04: Create `.github/dependabot.yml` with two update configs: `pip` ecosystem
   targeting `/` (covers `pyproject.toml`/`uv.lock`) on a weekly schedule, and `github-actions`
   ecosystem targeting `/` on a weekly schedule (covers `.github/workflows/*.yml` action version
   pins).
-- [ ] TASK-03-05: Add a new `security` job to `.github/workflows/ci.yml` that runs `uvx pip-audit`
+- [x] TASK-03-05: Add a new `security` job to `.github/workflows/ci.yml` that runs `uvx pip-audit`
   against the locked environment, with `continue-on-error: true` for this initial release (per
   ASM-007-adjacent reasoning: an existing, previously-unnoticed transitive CVE should not
   immediately block merges on this PR — a human triages the first report and can flip this to
