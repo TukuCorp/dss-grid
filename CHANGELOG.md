@@ -5,6 +5,53 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.1] - 2026-08-01
+
+### Fixed
+- **MCP server no longer crashes the OpenDSS engine.** `main` @ `6fe202a` (v1.17.0), GitHub Actions
+  run `30154125137`: `test-locked` died with `Fatal Python error: Segmentation fault` (exit 139)
+  inside an MCP tool call dispatched via `asyncio.to_thread` after the engine had already been
+  touched on the main thread in the same process — `opendssdirect` is a process-global singleton
+  (per `solver.py`'s own docstring) and cannot tolerate concurrent/cross-thread entry.
+  `mcp_server.handle_call_tool` now dispatches every tool call to a single, persistent
+  `concurrent.futures.ProcessPoolExecutor(max_workers=1)` child process (created once in
+  `build_server`, shut down in `serve_stdio`) instead of a thread-pool thread. The child-side
+  worker `_call_tool_in_child` is a module-level function (required for the `spawn` start method
+  on Windows/Python 3.12 macOS), lazily builds and caches the tool registry once per child, and
+  catches every exception so a non-picklable `DSSException` can never crash the parent. New
+  regression tests in `tests/test_mcp_server.py`: a tool call issued after main-thread engine use
+  (the exact segfaulting order), four concurrent tool calls agreeing with serially-computed
+  results, an unknown-tool error not poisoning the pool for the next call, and a nonexistent
+  master file surfacing as a JSON error instead of a crash.
+- **Coverage gate now measures what it gates.** All four `test` matrix jobs failed
+  `--cov-fail-under=80` at 75.59% because that job installed only `[dev,report]`, so
+  `pytest.importorskip`-gated test files (`test_mcp_server.py`, `test_deck.py`, tea-extra tests)
+  silently vanished from both the pass count and the coverage denominator — the 80% floor set in
+  v1.17.0 was calibrated in an environment (`test-locked`, every extra installed) different from
+  the one enforcing it (`test`, two extras). `.github/workflows/ci.yml` and
+  `.github/workflows/release.yml`'s `test` jobs now install every extra:
+  `pip install -e ".[dev,report,mcp,deck,tea]"`. `--cov-fail-under` stays at **80** — measured
+  **locally** (not in a live CI run: this branch could not be pushed to trigger CI in this
+  session, so the plan's own documented fallback was used — full suite, every extra installed,
+  `pytest -q --cov=dss_grid --cov-report=term-missing`) at exactly 80% (3,805 statements, 760
+  missed), which per ASM-004 keeps the floor at 80 rather than lowering it. **Pending:** a human
+  must push this branch and confirm all seven CI jobs pass on the actual run before the gate value
+  is CI-verified rather than locally-measured.
+- `activeContext.md`'s "Full suite green" claim is corrected to name the failing run
+  (`30154125137`) instead of asserting green without evidence — the exact failure OBS-001 warns
+  against repeating.
+
+### Notes
+- **Environment observation (not a code fix):** local full-suite runs on this Windows host were
+  intermittently very slow (up to ~4-5 min instead of the usual ~3 min) and once showed
+  `tests/test_phase8_charts.py`'s chart-PNG tests failing with `RuntimeError: Couldn't close or
+  kill browser subprocess` (`choreographer`/kaleido's headless-Chrome teardown). This reproduced
+  as a resource-contention artifact from a large pile of orphaned `python`/`chrome` processes
+  accumulated across a long multi-hour session, not a code regression — after killing every stray
+  process, the full suite (342 tests, 4 new from this phase) passed cleanly at both the plain and
+  `--cov` invocations. Not a PHASE-01 scope item; noted here only so a future reader who hits the
+  same message on this host does not mistake it for a regression in this change.
+
 ## [1.17.0] - 2026-07-25
 
 ### Added

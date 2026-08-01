@@ -15,6 +15,16 @@ import pytest
 pytest.importorskip("mcp")
 
 
+@pytest.fixture(autouse=True)
+def _shutdown_mcp_executors():
+    """Every test's build_server() spawns a dedicated child process; shut it
+    down at test end so the suite does not accumulate leaked processes."""
+    yield
+    from dss_grid.mcp_server import shutdown_all_executors
+
+    shutdown_all_executors()
+
+
 def test_server_lists_registry_tools() -> None:
     from mcp import types
 
@@ -154,3 +164,135 @@ def test_non_path_arguments_never_confinement_checked() -> None:
     from dss_grid.mcp_server import _path_arg_keys
 
     assert _path_arg_keys({"poc": "bus1", "n_trials": 5}) == []
+
+
+# --------------------------------------------------------------------------- #
+# PHASE-01 (2026-07-25 engine-safety plan) -- process-isolated dispatch
+# --------------------------------------------------------------------------- #
+_MINI = Path("tests/fixtures/mini/Master.dss")
+_FEEDER_4160 = Path("examples/feeder-4160/Master.dss")
+
+
+def test_tool_call_after_main_thread_engine_use(tmp_path: Path) -> None:
+    """The exact ordering that segfaulted test-locked under asyncio.to_thread."""
+    from mcp import types
+
+    from dss_grid.mcp_server import build_server
+    from dss_grid.solver import analyze_snapshot
+
+    # Use the engine on the main thread first.
+    analyze_snapshot(_MINI)
+
+    server = build_server()
+    handler = server.request_handlers[types.CallToolRequest]
+    request = types.CallToolRequest(
+        method="tools/call",
+        params=types.CallToolRequestParams(
+            name="solve_snapshot",
+            arguments={"master_file": str(_MINI), "output_dir": str(tmp_path)},
+        ),
+    )
+    result = asyncio.run(handler(request))
+    payload = json.loads(result.root.content[0].text)
+    assert payload["converged"] is True
+
+
+def test_concurrent_tool_calls_match_serial_results(tmp_path: Path) -> None:
+    from mcp import types
+
+    from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
+    from dss_grid.mcp_server import build_server
+
+    penetrations = [0.0, 100.0, 200.0]
+    serial = {}
+    for master in (_MINI, _FEEDER_4160):
+        samples = sweep(master, penetrations)
+        serial[str(master)] = {
+            "hosting_capacity_sg_pct": hosting_capacity_sg(samples),
+            "hosting_capacity_of_pct": hosting_capacity_of(samples),
+        }
+
+    server = build_server()
+    handler = server.request_handlers[types.CallToolRequest]
+
+    async def _call(master: Path, idx: int):
+        out_dir = tmp_path / f"out{idx}"
+        request = types.CallToolRequest(
+            method="tools/call",
+            params=types.CallToolRequestParams(
+                name="sweep_hosting_capacity",
+                arguments={
+                    "master_file": str(master),
+                    "output_dir": str(out_dir),
+                    "penetrations": penetrations,
+                },
+            ),
+        )
+        result = await handler(request)
+        return master, json.loads(result.root.content[0].text)
+
+    async def _run_all():
+        return await asyncio.gather(
+            _call(_MINI, 0), _call(_FEEDER_4160, 1), _call(_MINI, 2), _call(_FEEDER_4160, 3)
+        )
+
+    results = asyncio.run(_run_all())
+    for master, payload in results:
+        assert "error" not in payload
+        expected = serial[str(master)]
+        assert payload["hosting_capacity_sg_pct"] == expected["hosting_capacity_sg_pct"]
+        assert payload["hosting_capacity_of_pct"] == expected["hosting_capacity_of_pct"]
+
+
+def test_unknown_tool_does_not_poison_pool() -> None:
+    from mcp import types
+
+    from dss_grid.mcp_server import build_server
+
+    server = build_server()
+    handler = server.request_handlers[types.CallToolRequest]
+
+    bad_request = types.CallToolRequest(
+        method="tools/call",
+        params=types.CallToolRequestParams(name="nope", arguments={}),
+    )
+    result = asyncio.run(handler(bad_request))
+    payload = json.loads(result.root.content[0].text)
+    assert "error" in payload
+
+    good_request = types.CallToolRequest(
+        method="tools/call",
+        params=types.CallToolRequestParams(name="discover_feeders", arguments={"root": "."}),
+    )
+    result2 = asyncio.run(handler(good_request))
+    payload2 = json.loads(result2.root.content[0].text)
+    assert isinstance(payload2, list)
+
+
+def test_nonexistent_master_file_surfaces_as_error() -> None:
+    from mcp import types
+
+    from dss_grid.mcp_server import build_server
+
+    server = build_server()
+    handler = server.request_handlers[types.CallToolRequest]
+
+    request = types.CallToolRequest(
+        method="tools/call",
+        params=types.CallToolRequestParams(
+            name="solve_snapshot",
+            arguments={"master_file": "no/such.dss", "output_dir": "no/such/out"},
+        ),
+    )
+    result = asyncio.run(handler(request))
+    payload = json.loads(result.root.content[0].text)
+    assert "error" in payload
+
+    # The server remains usable after an error.
+    request2 = types.CallToolRequest(
+        method="tools/call",
+        params=types.CallToolRequestParams(name="discover_feeders", arguments={"root": "."}),
+    )
+    result2 = asyncio.run(handler(request2))
+    payload2 = json.loads(result2.root.content[0].text)
+    assert isinstance(payload2, list)

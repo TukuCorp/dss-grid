@@ -19,7 +19,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev,report]"
+          python -m pip install -e ".[dev,report,mcp,deck,tea]"
 
       - name: Lint (ruff)
         run: ruff check src tests

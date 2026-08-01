@@ -4,6 +4,24 @@
 
 ## Current state
 
+**CORRECTION (2026-08-01):** the previous "Full suite green" claim below (Review / results) was
+**not verified against CI** and was false. GitHub Actions run `30154125137` on `main` @ `6fe202a`
+(v1.17.0) failed 5 of 7 jobs: `test-locked` segfaulted (`Fatal Python error: Segmentation fault`,
+exit 139) inside an MCP tool call issued via `asyncio.to_thread` after the OpenDSS engine had
+already been touched in-process — `opendssdirect` is a process-global singleton and cannot
+tolerate concurrent/cross-thread entry, per `solver.py`'s own docstring. All four `test` matrix
+jobs failed `--cov-fail-under=80` at 75.59% because that job installs only `[dev,report]`, so
+`pytest.importorskip`-gated files (`test_mcp_server.py`, `test_deck.py`, etc.) silently vanished
+from both the pass count and the coverage denominator. `v1.17.1`
+(`plans/2026-07-25-engine-safety-fidelity-remediation-plan.md` PHASE-01) fixes both: MCP tool
+dispatch now runs in a dedicated `ProcessPoolExecutor(max_workers=1)` child process instead of an
+event-loop thread, and the `test` job installs every extra
+(`[dev,report,mcp,deck,tea]`). **This branch could not be pushed to trigger a live CI run** (no
+push authorization in this session) — the `--cov-fail-under` value below was measured locally with
+every extra installed, per the plan's own documented fallback (ASM-004), not read from a passing
+CI run. A human must push this branch and confirm all seven CI jobs pass before trusting "green"
+again; do not repeat the mistake of asserting green without naming the run that proves it.
+
 **v1.17.0 released.** All six phases of
 `plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md` are **complete** — see
 "Criteria integrity & provenance consolidation (v1.12.0–v1.17.0)" below. Everything through

@@ -24,7 +24,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev,report]"
+          python -m pip install -e ".[dev,report,mcp,deck,tea]"
 
       - name: Lint (ruff)
         run: ruff check src tests
@@ -35,9 +35,14 @@ jobs:
       - name: Test (pytest)
         # The partner ref/ tree is git-ignored, so its regression tests skip in
         # CI; the bundled mini-feeder + unit tests provide engine coverage.
-        # Coverage floor (80%, rounded down to the nearest 5 from the
-        # measured baseline) catches future regressions in test coverage;
-        # raise it only after a fresh measurement shows headroom.
+        # Every optional extra is installed so pytest.importorskip-gated test
+        # files (mcp, deck, tea) actually run instead of silently vanishing
+        # from both the pass count and the coverage denominator (v1.17.0's
+        # gate was calibrated at 80% without these files running -- see
+        # CHANGELOG v1.17.1). Coverage floor measured locally with every
+        # extra installed (see CHANGELOG v1.17.1 for the measurement and the
+        # rounding-down-to-nearest-5 rule); raise it only after a fresh
+        # measurement shows headroom.
         run: pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=80
 
   test-locked:
