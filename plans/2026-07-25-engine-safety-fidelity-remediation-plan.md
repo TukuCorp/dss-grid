@@ -1,7 +1,7 @@
 ---
 title: "dss-grid v1.17.1–v1.21.0 — Engine Safety, Falsifiable Fixtures, Physics Repairs, Config Integrity"
 date: "2026-07-25"
-status: "draft"
+status: "in-progress - PHASE-01 (v1.17.1) shipped in commit 45a6ae4 (MCP process isolation, CI extras, coverage fallback; TASK-01-07 blocked on push auth, pending live-CI confirm). PHASE-02 fixture feeders (weak/constrained/lossy) drafted in tree; PHASE-03-05 not started."
 request: "Create a multi-phase execution plan from research/2026-07-25-dss-grid-engine-safety-fidelity-brainstorm.md — the v1.17.1 red-CI hotfix, then the adversarial fixture set, physics repairs, config integrity, and the engine session refactor."
 plan_type: "multi-phase"
 research_inputs:

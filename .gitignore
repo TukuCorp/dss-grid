@@ -66,6 +66,11 @@ site/
 # Throwaway exploration scripts
 .probe.py
 .xc.py
+_tune.py
+tune_out.txt
+
+# pytest-cov coverage data
+.coverage
 
 # Orchestrated-run droppings (one-off agent command scripts, deck backups)
 *.pptx.bak
