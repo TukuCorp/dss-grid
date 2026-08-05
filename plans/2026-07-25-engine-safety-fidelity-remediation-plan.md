@@ -457,13 +457,13 @@ binds on at least one of them, and add a parameterized test that fails if any cr
 unreachable. Change no production code.
 
 **Tasks**
-- [ ] TASK-02-01: Create `tests/fixtures/weak/Master.dss` — a 22 kV feeder with a realistic source
+- [x] TASK-02-01: Create `tests/fixtures/weak/Master.dss` — a 22 kV feeder with a realistic source
       impedance and a long line, designed so rising PV drives **overvoltage** and **flicker**, and
       a high `load_mult` scenario drives **undervoltage**.
-- [ ] TASK-02-02: Create `tests/fixtures/constrained/Master.dss` — same topology as `weak` but with
+- [x] TASK-02-02: Create `tests/fixtures/constrained/Master.dss` — same topology as `weak` but with
       `normamps` sized to the feeder's own export current so **line_overload** binds before the
       transformer does.
-- [ ] TASK-02-03: Create `tests/fixtures/lossy/Master.dss` — a high-resistance feeder where export
+- [x] TASK-02-03: Create `tests/fixtures/lossy/Master.dss` — a high-resistance feeder where export
       drives network losses well above the zero-PV baseline, so the **losses** criterion binds at
       `losses_max_increase_pct=10.0`.
 - [ ] TASK-02-04: Create `tests/fixtures/weak/interrupting_ratings.yaml` — the sidecar that
