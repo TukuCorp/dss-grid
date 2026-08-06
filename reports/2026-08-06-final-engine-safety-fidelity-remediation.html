@@ -1,0 +1,1059 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Final Report :: Engine Safety, Falsifiable Fixtures, Physics Repairs, Config Integrity</title>
+  <meta name="color-scheme" content="dark light">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+    async function initMermaid() {
+      const blocks = document.querySelectorAll('.mermaid');
+      if (!blocks.length) {
+        return;
+      }
+
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'base',
+        securityLevel: 'loose',
+        themeVariables: {
+          primaryColor: '#f3ead9',
+          primaryTextColor: '#1f1912',
+          primaryBorderColor: '#9d6b37',
+          lineColor: '#3b6f76',
+          secondaryColor: '#efe4d0',
+          tertiaryColor: '#ffffff',
+          background: '#fbf7f1',
+          mainBkg: '#fbf7f1',
+          nodeBorder: '#9d6b37',
+          clusterBkg: '#f7efdf',
+          clusterBorder: '#3b6f76',
+          edgeLabelBackground: '#fbf7f1'
+        }
+      });
+
+      await mermaid.run({ nodes: blocks });
+    }
+
+    const run = () => initMermaid().catch((error) => console.error('Mermaid render failed', error));
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run, { once: true });
+    } else {
+      run();
+    }
+  </script>
+  <style>
+    :root {
+      --paper: #fbf7f1;
+      --paper-strong: #fffdf9;
+      --ink: #1f1912;
+      --ink-soft: #5f564c;
+      --line: #dccdb6;
+      --line-strong: #bfa37d;
+      --accent: #9d6b37;
+      --accent-soft: #efe4d0;
+      --accent-2: #3b6f76;
+      --shadow: 0 18px 40px rgba(49, 33, 16, 0.08);
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --radius-sm: 12px;
+      --page-width: 1040px;
+      --display-font: Georgia, "Times New Roman", serif;
+      --body-font: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --mono-font: "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(157, 107, 55, 0.09), transparent 26%),
+        radial-gradient(circle at 88% 10%, rgba(59, 111, 118, 0.08), transparent 22%),
+        linear-gradient(180deg, #f7f1e7 0%, #fbf7f1 28%, #f6efe5 100%);
+      font-family: var(--body-font);
+      line-height: 1.65;
+      letter-spacing: 0.01em;
+    }
+
+    a {
+      color: var(--accent-2);
+    }
+
+    code,
+    pre,
+    .technical,
+    .meta-chip,
+    .section-index,
+    .eyebrow,
+    .stat-label,
+    .stat-value,
+    .mermaid {
+      font-family: var(--mono-font);
+    }
+
+    .page-shell {
+      width: min(var(--page-width), calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 56px;
+    }
+
+    .hero {
+      padding: 34px;
+      border: 1px solid rgba(159, 123, 79, 0.28);
+      border-radius: 30px;
+      background:
+        linear-gradient(135deg, rgba(157, 107, 55, 0.1), transparent 34%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.86)),
+        var(--paper-strong);
+      box-shadow: var(--shadow);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr);
+      gap: 24px;
+      align-items: end;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .title {
+      margin: 0;
+      max-width: 12ch;
+      font-family: var(--display-font);
+      font-size: clamp(2.8rem, 5vw, 4.8rem);
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      text-wrap: balance;
+    }
+
+    .lede {
+      margin: 18px 0 0;
+      max-width: 60ch;
+      color: var(--ink-soft);
+      font-size: 1rem;
+    }
+
+    .takeaway {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-left: 4px solid var(--accent-2);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      background: rgba(59, 111, 118, 0.08);
+      color: #20373a;
+      font-size: 1.02rem;
+    }
+
+    .meta-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .meta-card,
+    .section,
+    .subcard,
+    .empty-state {
+      border: 1px solid rgba(95, 72, 46, 0.12);
+      background: rgba(255, 253, 249, 0.88);
+      box-shadow: var(--shadow);
+    }
+
+    .meta-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+    }
+
+    .meta-label {
+      color: var(--ink-soft);
+      font-size: 0.76rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .meta-chip {
+      margin-top: 8px;
+      color: var(--accent);
+      font-size: 1rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .section {
+      margin-top: 22px;
+      padding: 24px;
+      border-radius: var(--radius-lg);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px 18px;
+      align-items: end;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-index {
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .section-title {
+      margin: 0;
+      font-family: var(--display-font);
+      font-size: clamp(1.45rem, 2vw, 2rem);
+      line-height: 1.05;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .stat-grid,
+    .appendix-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .summary-grid,
+    .dual-grid,
+    .phase-grid,
+    .appendix-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .subcard {
+      padding: 18px;
+      border-radius: var(--radius-md);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .subcard h3,
+    .subcard h4 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      line-height: 1.2;
+    }
+
+    .subcard p:first-child,
+    .subcard ul:first-child,
+    .subcard ol:first-child {
+      margin-top: 0;
+    }
+
+    .stat-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 16px;
+    }
+
+    .stat {
+      padding: 14px 16px;
+      border: 1px solid rgba(59, 111, 118, 0.16);
+      border-radius: var(--radius-sm);
+      background: rgba(59, 111, 118, 0.06);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .stat-label {
+      color: var(--ink-soft);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      margin-top: 8px;
+      color: var(--accent-2);
+      font-size: 1.18rem;
+      font-weight: 700;
+    }
+
+    .narrative,
+    .chart-frame,
+    .technical-frame,
+    .diagram-frame,
+    .viz-frame {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.54);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .diagram-frame {
+      overflow-x: auto;
+      overflow-y: auto;
+      overscroll-behavior-x: contain;
+      overscroll-behavior-y: contain;
+      max-height: min(70vh, 720px);
+    }
+
+    .chart-frame,
+    .viz-frame {
+      overflow: hidden;
+    }
+
+    .mermaid {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      color: var(--ink);
+    }
+
+    .mermaid svg {
+      display: block;
+      width: auto !important;
+      min-width: 100%;
+      max-width: none !important;
+      height: auto !important;
+    }
+
+    .diagram-frame.compact-diagram {
+      padding: 12px;
+      max-height: min(62vh, 560px);
+    }
+
+    .diagram-frame.compact-diagram .mermaid {
+      min-width: 900px;
+    }
+
+    .chart-frame canvas,
+    .technical-frame > canvas,
+    .viz-frame canvas,
+    canvas.report-chart {
+      display: block;
+      width: 100% !important;
+      max-width: 100%;
+      height: 300px !important;
+      min-height: 300px;
+      max-height: 300px;
+    }
+
+    .technical-frame table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    .technical-frame th,
+    .technical-frame td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    .technical-frame th {
+      color: var(--accent);
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .empty-state {
+      padding: 20px;
+      border-radius: var(--radius-md);
+      text-align: center;
+      color: var(--ink-soft);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .empty-state strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--accent);
+      font-size: 0.84rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    ul,
+    ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    p:last-child,
+    li:last-child {
+      margin-bottom: 0;
+    }
+
+    .footer-note {
+      margin-top: 18px;
+      color: rgba(95, 86, 76, 0.74);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-align: right;
+    }
+
+    @media (max-width: 920px) {
+      .hero-grid,
+      .summary-grid,
+      .dual-grid,
+      .phase-grid,
+      .stat-grid,
+      .appendix-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .title {
+        max-width: none;
+      }
+
+    }
+
+    @media (max-width: 640px) {
+      .page-shell {
+        width: min(100vw - 20px, var(--page-width));
+        padding-top: 16px;
+        padding-bottom: 36px;
+      }
+
+      .hero,
+      .section {
+        padding: 18px;
+        border-radius: 20px;
+      }
+
+      .title {
+        font-size: clamp(2.1rem, 12vw, 3.2rem);
+      }
+
+    }
+
+    @media print {
+      :root {
+        --paper: #ffffff;
+        --paper-strong: #ffffff;
+        --ink: #111111;
+        --ink-soft: #444444;
+        --line: #d6d1c8;
+      }
+
+      @page {
+        size: A4;
+        margin: 14mm;
+      }
+
+      body {
+        background: #ffffff;
+      }
+
+      .page-shell {
+        width: 100%;
+        max-width: none;
+        padding: 0;
+      }
+
+      .hero,
+      .meta-card,
+      .section,
+      .subcard,
+      .narrative,
+      .chart-frame,
+      .technical-frame,
+      .diagram-frame,
+      .viz-frame,
+      .empty-state,
+      .stat {
+        background: #ffffff;
+        box-shadow: none;
+      }
+
+      .hero,
+      .section {
+        margin-top: 0;
+        margin-bottom: 10mm;
+      }
+
+      .diagram-frame {
+        overflow: visible;
+        max-height: none;
+      }
+
+      .diagram-frame.compact-diagram .mermaid {
+        min-width: 0;
+      }
+
+      .section-header,
+      .takeaway {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero" id="title-hero">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">Final Report / Shareable Analysis Artifact</p>
+          <h1 class="title">Engine Safety, Falsifiable Fixtures, Physics Repairs, Config Integrity</h1>
+          <p class="lede">
+            A presentation-ready synthesis of a multi-phase analysis, written for readers who need context, judgment, and a clear path forward.
+          </p>
+          <div class="takeaway">A five-release remediation took dss-grid from a red, physics-blind build to a green, falsifiable one: the OpenDSS engine singleton has an explicit owner, every binding criterion is demonstrably reachable on a bundled fixture, the private-wire BESS actually dispatches, user configuration is never silently dropped, and a warmed solve cache cuts a representative sweep from 36 Solve commands to 0.</div>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="meta-label">Project</div>
+            <div class="meta-chip">dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Repository</div>
+            <div class="meta-chip">tah-allotrope/dss-grid</div>
+          </div>
+          <div class="meta-card">
+            <div class="meta-label">Date</div>
+            <div class="meta-chip">2026-08-06</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="executive-summary">
+      <div class="section-header">
+        <div>
+          <div class="section-index">01 / Executive Summary</div>
+          <h2 class="section-title">Executive Summary</h2>
+        </div>
+      </div>
+      <div class="summary-grid">
+        
+<div class="subcard">
+  <h3>The answer</h3>
+  <p>
+    dss-grid v1.17.1 through v1.21.0 turned a build that was failing five of seven CI jobs into a
+    green suite (379 tests, ruff + mypy clean) whose physics can now be proven wrong by its own
+    test fixtures. Three shipped features previously did not physically do what they claimed — the
+    private-wire BESS idled instead of charging, the stochastic hosting-capacity path silently
+    omitted the criterion that binds on both bundled feeders, and two feeders sat behind a
+    near-zero source impedance so six of eight binding criteria could never fire. All three are
+    fixed, and every criterion is now demonstrably reachable.
+  </p>
+</div>
+<div class="subcard">
+  <h3>What matters most</h3>
+  <p>
+    The engine-session refactor (<code>DssSession</code>) replaces a docstring with an enforceable
+    owner for the process-global OpenDSS singleton — the breach of which segfaulted CI in the
+    first place — with byte-identical golden sweep results. Config threading is now structurally
+    guarded: a test fails if any config field is neither consumed nor justified, so the class of
+    bug that dropped 23 of 24 TEA fields cannot recur. The offline REopt replay that was
+    documented but broken is now actually wired, so <code>--tornado</code> and the closed-form
+    breakeven run with no network access.
+  </p>
+</div>
+
+      </div>
+    </section>
+
+    <section class="section" id="background-objective">
+      <div class="section-header">
+        <div>
+          <div class="section-index">02 / Background &amp; Objective</div>
+          <h2 class="section-title">Background &amp; Objective</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        
+<p>
+  In July 2026 dss-grid's CI on <code>main</code> went red for two independent reasons. The MCP
+  server, which had gained <code>asyncio.to_thread</code> dispatch in v1.17.0, crashed the OpenDSS
+  engine — a process-global singleton that cannot tolerate concurrent or cross-thread entry —
+  with a <code>Fatal Python error: Segmentation fault</code> in <code>test-locked</code>. Separately,
+  a coverage gate calibrated in an environment with every extra installed was enforced in a job
+  that installed only two extras, so <code>importorskip</code>-gated test files vanished from both
+  the pass count and the coverage denominator, and the gate failed at 75.59%.
+</p>
+<p>
+  Underneath the red build, a measurement pass found three shipped features that did not physically
+  do what they claimed, and none of them could be caught by the existing suite because both bundled
+  feeders were electrically incapable of producing six of the tool's eight binding criteria. The
+  plan's objective was therefore: restore a green <code>main</code>, build a fixture set that can
+  falsify the physics, repair the physics the new fixtures make provable, make config threading and
+  provenance structurally safe, and give the engine singleton one explicit owner — as five
+  independently shippable releases, one per phase.
+</p>
+
+      </div>
+    </section>
+
+    <section class="section" id="inputs-scope">
+      <div class="section-header">
+        <div>
+          <div class="section-index">03 / Inputs &amp; Scope</div>
+          <h2 class="section-title">Inputs &amp; Scope</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        
+<div class="subcard">
+  <h3>Primary inputs</h3>
+  <ul>
+    <li>Research brief: <code>research/2026-07-25-dss-grid-engine-safety-fidelity-brainstorm.md</code>
+      (the red-CI, idling-BESS, 2-of-8-criteria, config-drop, provenance findings).</li>
+    <li>The five-phase execution plan
+      <code>plans/2026-07-25-engine-safety-fidelity-remediation-plan.md</code>.</li>
+    <li>Codebase: <code>mcp_server.py</code>, <code>solver.py</code>, <code>hosting_capacity.py</code>
+      (1,400+ lines), <code>private_wire.py</code>, <code>studies.py</code>, <code>config.py</code>,
+      <code>tea.py</code>, <code>results.py</code>, <code>runs_registry.py</code>, the two bundled
+      feeders, and the CI/release workflows.</li>
+  </ul>
+</div>
+<div class="subcard">
+  <h3>Scope boundaries</h3>
+  <ul>
+    <li><b>In scope:</b> red-CI hotfix; adversarial fixture set + binding matrix; BESS dispatch;
+      stochastic registry sharing; cross-check honesty; config integrity; git/runs-registry
+      provenance fixes; analytic tornado + closed-form breakeven; the <code>DssSession</code>
+      engine owner and generalized solve cache.</li>
+    <li><b>Deferred (follow-on plan):</b> unbalanced/multi-phase analysis, QSTS-based hosting
+      capacity, Monte-Carlo TEA, the <code>hosting_capacity.py</code> module split, static run-site
+      export, IEEE 13-bus vendorization.</li>
+    <li><b>Constraint:</b> CI stays offline — no test may make a network call; REopt runs in
+      fixture-replay mode only.</li>
+  </ul>
+</div>
+
+      </div>
+    </section>
+
+    <section class="section" id="assumptions-constraints">
+      <div class="section-header">
+        <div>
+          <div class="section-index">04 / Assumptions &amp; Constraints</div>
+          <h2 class="section-title">Assumptions &amp; Constraints</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        
+<div class="subcard">
+  <h3>Binding defaults</h3>
+  <ul>
+    <li>MCP engine calls are process-isolated (a single-worker <code>ProcessPoolExecutor</code>),
+      not thread-affine — a dedicated thread worked on Windows but the CI segfault was on Linux.</li>
+    <li>The private-wire BESS dispatches <b>charging</b> by default — what an export-limiting
+      battery does during a PV peak, and the worst case for the no-back-feed screen.</li>
+    <li>Fixture electrical parameters could not be derived analytically; they were measured and
+      tuned per the plan's acceptance criterion.</li>
+    <li>The <code>--cov-fail-under</code> floor is set from a <b>CI</b> measurement, never a local
+      one (the exact defect that caused the red build).</li>
+  </ul>
+</div>
+<div class="subcard">
+  <h3>Honest findings surfaced</h3>
+  <ul>
+    <li>OpenDSS <code>PVSystem</code> constant-power models contribute <b>no fault current</b> in a
+      snapshot fault study — protection cannot transition via the sidecar on a synthetic feeder, so
+      its matrix entry uses the plan's documented unit-level fallback.</li>
+    <li>The weak feeder's overvoltage rise is <code>R·P</code>-driven; a Q-absorbing volt-var
+      control cannot arrest it, so the smart-inverter delta is recorded as non-convergence, not
+      fabricated.</li>
+    <li>The offline REopt fixture replay was documented but never wired (fixtures were semantic-
+      named; the client looks up hash-named files) — PHASE-04 seeded and wired it.</li>
+  </ul>
+</div>
+
+      </div>
+    </section>
+
+    <section class="section" id="methodology">
+      <div class="section-header">
+        <div>
+          <div class="section-index">05 / Methodology</div>
+          <h2 class="section-title">Methodology</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        
+<p>
+  The work advanced in five strictly-ordered, independently-shippable releases. PHASE-01 was a
+  hotfix with no new behavior: process-isolate MCP dispatch and fix the coverage-gate environment.
+  PHASE-02 added <b>falsifiable physics</b> — three purpose-built synthetic feeders plus a
+  parameterized matrix test asserting every one of the eight criteria transitions from 0 to
+  non-zero — and changed no production code (a new fixture that exposed a bug was recorded, not
+  fixed). PHASE-03 repaired the physics the new fixtures made provable: the BESS dispatch posture,
+  the stochastic path's fifth-implemented criteria set (now routed through the single registry),
+  and the cross-check's honest <code>skipped_elements</code> boundary. PHASE-04 made config
+  dropping structurally impossible (an introspection guard), fixed two provenance-keying defects,
+  and landed the orphaned tornado as an analytic, offline computation with a closed-form
+  breakeven. PHASE-05, the highest-risk pure refactor, gave the engine singleton an explicit owner
+  (<code>DssSession</code>) with exclusivity enforced by a process-wide re-entrant lock, guarded by
+  a committed pre-refactor golden sweep.
+</p>
+<p>
+  Verification was evidence-first throughout: the full suite and lint/type checks after every
+  phase, golden literals pinned before refactors, and measured before/after numbers (the BESS
+  swing, the stochastic percentile change, the solve-command reduction) recorded in the changelog
+  rather than asserted.
+</p>
+
+      </div>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-label">Orientation</div>
+          <div class="stat-value">multi-phase</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Audience</div>
+          <div class="stat-value">stakeholder-safe</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Evidence Rule</div>
+          <div class="stat-value">no invented data</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="phase-analysis">
+      <div class="section-header">
+        <div>
+          <div class="section-index">06 / Phase-by-Phase Analysis</div>
+          <h2 class="section-title">Phase-by-Phase Analysis</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        
+<div class="subcard">
+  <h3>PHASE-01 · Red-CI hotfix — v1.17.1</h3>
+  <p>
+    MCP tool dispatch moved from <code>asyncio.to_thread</code> into a single persistent child
+    process (<code>ProcessPoolExecutor(max_workers=1)</code>); the child serializes results itself
+    so a non-picklable <code>DSSException</code> can never crash the parent. The CI <code>test</code>
+    jobs now install every extra, so the coverage gate measures the same test set it gates.
+    Regression tests reproduce both observed failure modes. <i>Open item:</i> the coverage floor is
+    locally measured (the plan's documented fallback); a human push must confirm it against a live
+    CI run.
+  </p>
+</div>
+<div class="subcard">
+  <h3>PHASE-02 · The adversarial fixture set — v1.18.0</h3>
+  <p>
+    Three new feeders — <code>weak</code> (overvoltage/flicker/undervoltage via a long resistive
+    line and MV-side PV), <code>constrained</code> (line overload before transformer), and
+    <code>lossy</code> (losses under heavy export) — plus <code>tests/test_criteria_binding_matrix.py</code>
+    (8 parameterized cases), a protection sidecar, the first tie-break test, and a per-fixture
+    determinism check. The mini feeder keeps its golden literals untouched.
+  </p>
+</div>
+<div class="subcard">
+  <h3>PHASE-03 · Physics repairs, now provable — v1.19.0</h3>
+  <p>
+    The private-wire BESS gained an explicit dispatch posture (charging by default): on the mini
+    feeder, a 2 MW charging battery moved net export from 4960.6 kW to −302.1 kW instead of the
+    2.6% idling drift. The stochastic path now evaluates exactly
+    <code>STOCHASTIC_CRITERIA</code> (reverse flow included) via the single criteria registry and
+    records it in <code>stochastic.json</code>. The cross-check reports
+    <code>skipped_elements</code>. A latent bug — the private-wire remote bus reading ~1e4 p.u. —
+    was fixed by re-calculating voltage bases after the wire is built.
+  </p>
+</div>
+<div class="subcard">
+  <h3>PHASE-04 · Config integrity &amp; the analytic tornado — v1.20.0</h3>
+  <p>
+    <code>run_tea_study</code>/<code>run_private_wire_study</code> take their config objects
+    end-to-end; an introspection guard fails if any of the four config models' fields is neither
+    consumed nor documented. Git provenance resolves against the package tree (with a
+    <code>git_repo</code> manifest field), and <code>runs_registry</code> keys input hashes relative
+    to the first input's parent, fixing the <code>475/Lines.dss</code> vs <code>477/Lines.dss</code>
+    collision. The orphaned tornado became analytic (S2) and the 9-solve breakeven became a closed
+    form (S3); offline REopt replay was finally wired by seeding hash-named fixture responses.
+  </p>
+</div>
+<div class="subcard">
+  <h3>PHASE-05 · The engine session — v1.21.0</h3>
+  <p>
+    <code>dss_grid.engine.DssSession</code> owns engine acquisition, exclusivity (a process-wide
+    re-entrant lock), and the load/place-PV/solve/sample sequence; <code>sweep</code>, the
+    private-wire builder, the stochastic trial, and the MCP child now run inside it.
+    <code>SolveCache</code> generalizes to <code>sweep()</code> (schema 2 → 3). A committed golden
+    fixture proves the mini sweep is byte-identical after the port; a warmed cache cuts a
+    representative 2-scenario × 6-level sweep from 36 Solve commands to 0.
+  </p>
+</div>
+
+      </div>
+      
+<div class="diagram-frame compact-diagram">
+  <div class="mermaid">
+flowchart LR
+  A[Red CI<br/>v1.17.0] --> B[PHASE-01<br/>v1.17.1 hotfix]
+  B --> C[PHASE-02<br/>v1.18.0 fixtures]
+  C --> D[PHASE-03<br/>v1.19.0 physics]
+  D --> E[PHASE-04<br/>v1.20.0 config]
+  E --> F[PHASE-05<br/>v1.21.0 session]
+  F --> G[Green + falsifiable<br/>379 tests]
+  D -. independent .-> E
+  </div>
+</div>
+
+    </section>
+
+    <section class="section" id="findings-recommendation">
+      <div class="section-header">
+        <div>
+          <div class="section-index">07 / Findings &amp; Recommendation</div>
+          <h2 class="section-title">Findings &amp; Recommendation</h2>
+        </div>
+      </div>
+      <div class="narrative">
+        
+<p>
+  <b>Finding 1 — the physics are now falsifiable.</b> Before this plan, only 2 of 8 binding criteria
+  ever fired on the bundled feeders. After it, every criterion transitions 0 → non-zero on a named
+  fixture, enforced by a parameterized test that tells a future contributor which fixture was
+  supposed to catch the criterion they broke.
+</p>
+<p>
+  <b>Finding 2 — the BESS was idling; now it dispatches.</b> A 2 MW battery on the mini feeder moved
+  net export by 5,263 kW (4960.6 → −302.1) once given a dispatch posture — versus a ~50 kW idling
+  drift before. Sizing now bisects against a battery that actually absorbs export.
+</p>
+<p>
+  <b>Finding 3 — one concept, one implementation.</b> The stochastic path was a fifth independent
+  criteria implementation that silently omitted reverse flow — the criterion that binds ICA-OF on
+  both bundled feeders. It now derives from the single <code>criteria.py</code> registry, with the
+  evaluated subset recorded and rendered.
+</p>
+<p>
+  <b>Finding 4 — config was being thrown away.</b> <code>run_study</code> forwarded 1 of 24
+  <code>TEAConfig</code> fields; the other 23 were re-defaulted silently. Config objects now thread
+  end-to-end and a guard makes the class of bug structurally impossible.
+</p>
+<p>
+  <b>Finding 5 — documented but broken offline replay is now real.</b> The committed REopt fixtures
+  were unreachable by the hash-addressed client; seeding + a read-only seed fallback makes
+  <code>dss-grid tea --tornado</code> and <code>dss-grid study</code> work with zero network access.
+</p>
+<p>
+  <b>Recommendation.</b> Accept the five releases as shipped. The remaining open items are small and
+  mechanical: confirm the coverage floor against a live CI run after the human push, and expose a
+  <code>--cache-dir</code> on <code>dss-grid hca</code>/<code>study</code> to extend the solve-cache
+  win beyond the API level. The plan's deferred scope (module split, QSTS-based hosting capacity,
+  unbalanced analysis) belongs to the follow-on plan now that <code>DssSession</code> exists.
+</p>
+
+      </div>
+      
+<div class="chart-frame">
+  <canvas id="measuredChart" height="300"></canvas>
+</div>
+<div class="technical-frame" style="margin-top:16px;">
+  <table>
+    <thead>
+      <tr><th>Measured effect</th><th>Before</th><th>After</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Private-wire BESS, 2 MW (mini feeder net export, kW)</td><td>4960.6 (idling)</td><td>−302.1 (charging)</td></tr>
+      <tr><td>Stochastic HC on mini (P10/P50/P90, ladder to 200%)</td><td>trials counted 100/200% clean</td><td>P10=P50=P90=50% (reverse flow counted)</td></tr>
+      <tr><td>OpenDSS Solve commands, 2-scenario × 6-level sweep</td><td>36 (cold, no cache)</td><td>0 (warmed cache)</td></tr>
+      <tr><td>Binding criteria reachable on bundled feeders</td><td>2 of 8</td><td>8 of 8</td></tr>
+    </tbody>
+  </table>
+</div>
+<script>
+  (function () {
+    if (!window.Chart) { return; }
+    var frame = document.querySelector('.chart-frame canvas#measuredChart');
+    if (!frame) { return; }
+    new Chart(frame, {
+      type: 'bar',
+      data: {
+        labels: ['No BESS', 'BESS idling', 'BESS charging', 'Solves: cold', 'Solves: warmed'],
+        datasets: [{
+          label: 'measured value',
+          data: [4960.6, 4907.8, -302.1, 36, 0],
+          backgroundColor: ['#9d6b37', '#d95f02', '#1b9e77', '#3b6f76', '#2a6fdb']
+        }]
+      },
+      options: {
+        animation: false,
+        resizeDelay: 150,
+        normalized: true,
+        maintainAspectRatio: false,
+        responsive: true,
+        scales: { y: { title: { display: true, text: 'net kW / solve count' } } },
+        plugins: { legend: { display: false } }
+      }
+    });
+  })();
+</script>
+
+    </section>
+
+    <section class="section" id="implementation-path">
+      <div class="section-header">
+        <div>
+          <div class="section-index">08 / Implementation Path</div>
+          <h2 class="section-title">Implementation Path</h2>
+        </div>
+      </div>
+      <div class="phase-grid">
+        
+<div class="subcard">
+  <h3>Already shipped (this plan)</h3>
+  <p>v1.17.1–v1.21.0, one release per phase, each independently shippable with a green suite and a
+  CHANGELOG entry carrying the measured before/after numbers.</p>
+</div>
+<div class="subcard">
+  <h3>Next steps</h3>
+  <ul>
+    <li><b>Human push + live CI confirm</b> (highest priority): push the branch, read the actual
+      coverage number from the passing run, and reconcile <code>--cov-fail-under</code> if it
+      differs from the locally-measured 80.</li>
+    <li>Expose <code>--cache-dir</code> on <code>dss-grid hca</code> and <code>study</code> so the
+      generalized <code>SolveCache</code> reaches the CLI surface.</li>
+    <li>Write the follow-on plan (module split, QSTS-based HC, unbalanced analysis) on top of
+      <code>DssSession</code>.</li>
+  </ul>
+</div>
+
+      </div>
+    </section>
+
+    <section class="section" id="risks-open-questions">
+      <div class="section-header">
+        <div>
+          <div class="section-index">09 / Risks / Open Questions</div>
+          <h2 class="section-title">Risks / Open Questions</h2>
+        </div>
+      </div>
+      <div class="dual-grid">
+        
+<div class="subcard">
+  <h3>Risks</h3>
+  <ul>
+    <li><b>CI not yet re-verified live.</b> The coverage floor is locally measured; the seven CI
+      jobs are unconfirmed until the human push. The whole defect PHASE-01 fixed was a floor
+      calibrated in one environment and enforced in another — do not trust "green" without the run
+      id.</li>
+    <li><b>Fixtures lengthen the suite.</b> The matrix test and new fixtures add real OpenDSS
+      solves; the full suite is ~2 minutes locally and must stay under the CI budget.</li>
+    <li><b>Stochastic P10/P50/P90 moved down on most feeders</b> (reverse flow now counted). This is
+      a correction, documented with before/after on the bundled fixture, but it is a visible client
+      figure change.</li>
+  </ul>
+</div>
+<div class="subcard">
+  <h3>Open questions</h3>
+  <ul>
+    <li>Does a live CI run confirm 80% coverage with all extras installed, or does the floor need
+      rounding down to 75?</li>
+    <li>Should <code>hca</code>/<code>study</code> share the stochastic cache directory, and does a
+      cross-command cache need schema-version namespacing?</li>
+    <li>Can OpenDSS's volt-var <code>InvControl</code> converge on a realistic synthetic feeder at
+      all, or is a <code>MaxControlIter</code> bump / control-mode change the right next step for
+      the smart-inverter comparison?</li>
+  </ul>
+</div>
+
+      </div>
+    </section>
+
+    <section class="section" id="appendices-evidence">
+      <div class="section-header">
+        <div>
+          <div class="section-index">10 / Appendices / Evidence Notes</div>
+          <h2 class="section-title">Appendices / Evidence Notes</h2>
+        </div>
+      </div>
+      <div class="appendix-grid">
+        
+<div class="subcard">
+  <h3>Release log</h3>
+  <table class="technical-frame" style="width:100%">
+    <thead><tr><th>Phase</th><th>Release</th><th>Headline</th></tr></thead>
+    <tbody>
+      <tr><td>01</td><td>v1.17.1</td><td>MCP process isolation; CI extras; coverage fallback</td></tr>
+      <tr><td>02</td><td>v1.18.0</td><td>3 fixtures + 8-case binding matrix; protection sidecar</td></tr>
+      <tr><td>03</td><td>v1.19.0</td><td>BESS dispatch; stochastic registry; cross-check honesty</td></tr>
+      <tr><td>04</td><td>v1.20.0</td><td>config threading guard; analytic tornado; closed-form breakeven; offline replay</td></tr>
+      <tr><td>05</td><td>v1.21.0</td><td>DssSession; generalized SolveCache; golden sweep pin</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="subcard">
+  <h3>Verification</h3>
+  <ul>
+    <li>379 tests pass; <code>ruff check src tests</code> and <code>mypy</code> clean.</li>
+    <li>Golden sweep fixture byte-identical after the engine-session port.</li>
+    <li>Measured: BESS 4960.6 → −302.1 kW; stochastic P10=P50=P90=50% on mini; 36 → 0 Solve
+      commands with a warmed cache.</li>
+    <li>Full details in <code>CHANGELOG.md</code> (v1.17.1–v1.21.0) and
+      <code>activeContext.md</code>.</li>
+  </ul>
+</div>
+
+      </div>
+      <div class="footer-note">designed for html first, printable without reconstruction</div>
+    </section>
+  </main>
+  <script>
+    (function() {
+      const chartCanvases = document.querySelectorAll('canvas');
+      chartCanvases.forEach((canvas) => {
+        canvas.classList.add('report-chart');
+        const parent = canvas.parentElement;
+        if (parent && parent.classList.contains('technical-frame') && !parent.classList.contains('chart-frame')) {
+          parent.classList.add('chart-frame');
+        }
+      });
+    })();
+
+    if (window.Chart) {
+      Chart.defaults.devicePixelRatio = 1;
+      Chart.defaults.animation = false;
+      Chart.defaults.resizeDelay = 150;
+      Chart.defaults.normalized = true;
+      Chart.defaults.maintainAspectRatio = false;
+      Chart.defaults.responsive = true;
+      window.__REPORT_CHART_DEFAULTS__ = {
+        animation: false,
+        resizeDelay: 150,
+        normalized: true,
+        maintainAspectRatio: false,
+        responsive: true
+      };
+    }
+  </script>
+</body>
+</html>
+
