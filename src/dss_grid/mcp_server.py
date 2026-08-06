@@ -93,7 +93,13 @@ def _call_tool_in_child(name: str, arguments: dict[str, Any]) -> str:
             from dss_grid.agent import build_default_registry
 
             _child_registry = build_default_registry()
-        result = _child_registry.call(name, **arguments)
+        # Process isolation (this child) is the cross-request boundary; a
+        # DssSession makes the in-process exclusivity explicit too, so every
+        # engine touch inside a tool call holds the engine lock.
+        from dss_grid.engine import DssSession
+
+        with DssSession():
+            result = _child_registry.call(name, **arguments)
         return json.dumps(result, default=str)
     except Exception as exc:  # must never raise across the process boundary
         return json.dumps({"error": f"{type(exc).__name__}: {exc}"})

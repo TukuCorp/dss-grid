@@ -164,6 +164,66 @@ def test_diff_runs_missing_manifest_raises(tmp_path) -> None:
         diff_runs(run_a, run_b)
 
 
+def test_diff_runs_distinguishes_same_named_inputs(tmp_path) -> None:
+    """a/Lines.dss vs b/Lines.dss must not collapse onto one basename key."""
+    run_a = tmp_path / "run_a"
+    _write_manifest(
+        run_a,
+        input_files=[
+            {"path": str(tmp_path / "a" / "Lines.dss"), "sha256": HASH_A},
+            {"path": str(tmp_path / "b" / "Lines.dss"), "sha256": HASH_B},
+        ],
+    )
+
+    run_b = tmp_path / "run_b"
+    _write_manifest(
+        run_b,
+        input_files=[
+            {"path": str(tmp_path / "a" / "Lines.dss"), "sha256": HASH_A},
+            {"path": str(tmp_path / "b" / "Lines.dss"), "sha256": HASH_B},
+        ],
+    )
+
+    diff = diff_runs(run_a, run_b)
+    # Two distinct keys, and changing only b/Lines.dss produces exactly one
+    # input change with no regression signal.
+    assert diff.input_changes == []
+
+    run_b2 = tmp_path / "run_b2"
+    _write_manifest(
+        run_b2,
+        input_files=[
+            {"path": str(tmp_path / "a" / "Lines.dss"), "sha256": HASH_A},
+            {"path": str(tmp_path / "b" / "Lines.dss"), "sha256": "c" * 64},
+        ],
+    )
+    diff2 = diff_runs(run_a, run_b2)
+    assert len(diff2.input_changes) == 1
+    assert diff2.same_inputs_different_results is False
+
+
+def test_scan_runs_keeps_relative_input_hash_keys(tmp_path) -> None:
+    """_scan_one keys on a path relative to the first input's parent, so
+    identically-named inputs in different trees are distinct entries."""
+    import os
+
+    run_dir = tmp_path / "run_relative"
+    _write_manifest(
+        run_dir,
+        input_files=[
+            {"path": str(tmp_path / "475" / "Lines.dss"), "sha256": HASH_A},
+            {"path": str(tmp_path / "477" / "Lines.dss"), "sha256": HASH_B},
+        ],
+    )
+    records = scan_runs(tmp_path)
+    record = next(r for r in records if r.path.name == "run_relative")
+    keys = set(record.input_hashes)
+    assert len(keys) == 2
+    # The sibling file is keyed with a relative path (not a bare basename), so
+    # it is disambiguated from the base file — the 475/477 collision shape.
+    assert any(os.sep in k for k in keys)
+
+
 def test_runs_list_cli_smoke(tmp_path) -> None:
     from typer.testing import CliRunner
 

@@ -400,71 +400,109 @@ def breakeven_distance_sweep(
     *,
     far: bool = False,
 ) -> list[dict[str, float | None]]:
+    """Closed-form private-wire breakeven distance (S3 of the engine-safety plan).
+
+    ``wire_capex_usd(d, cfg, far)`` is affine in distance, and a fixed
+    wire/bay cost does not change REopt's dispatch, so the scenario NPV ``V0``
+    from a **single** REopt response is distance-invariant. One solve (which
+    offline fixture replay can satisfy) plus one division replaces the former
+    9-solve loop:
+
+        d_breakeven = (V0 - wire_termination_usd - (bay if far else 0)) / wire_usd_per_km
+
+    The ``tea_sweep.csv`` schema is unchanged (``distance_km``, ``wire_capex_usd``,
+    ``npv_usd``, ``lcoe_usd_per_kwh``, ``breakeven_km``) so the report figure and
+    the agent narration keep working. ``breakeven_km`` is ``None`` when
+    ``wire_usd_per_km <= 0`` or when the crossing falls outside
+    ``cfg.sweep_distances_km`` (extrapolation beyond the studied range is not
+    reported as a result).
+    """
     builder = build_far_scenario if far else build_private_wire_scenario
-    payloads = [
-        builder(cfg, profiles, run_inputs, distance_km=distance)
-        for distance in cfg.sweep_distances_km
-    ]
-    responses = client.solve_many(payloads)
+    # One payload at the default (input-derived) distance; the Meta-only wire
+    # adder does not enter REopt's dispatch, so V0 is distance-invariant.
+    payload = builder(cfg, profiles, run_inputs)
+    response = client.solve_many([payload])[0]
+    result = extract_metrics(response, "far" if far else "private-wire")
+    v0 = result.npv_usd
+    rate = cfg.wire_usd_per_km
+    termination = cfg.wire_termination_usd
+    bay = cfg.substation_bay_usd if far else 0.0
+
+    breakeven: float | None = None
+    if rate > 0:
+        candidate = (v0 - termination - bay) / rate
+        lo, hi = min(cfg.sweep_distances_km), max(cfg.sweep_distances_km)
+        if lo <= candidate <= hi:
+            breakeven = candidate
+
     rows: list[dict[str, float | None]] = []
-    for distance, response in zip(cfg.sweep_distances_km, responses, strict=True):
-        result = extract_metrics(response, "far" if far else "private-wire")
+    for distance in cfg.sweep_distances_km:
         capex = wire_capex_usd(distance, cfg, far=far)
-        # A fixed wire/bay cost does not change dispatch; account for it exactly outside REopt.
         rows.append(
             {
                 "distance_km": distance,
                 "wire_capex_usd": capex,
-                "npv_usd": result.npv_usd - capex,
+                "npv_usd": v0 - capex,
                 "lcoe_usd_per_kwh": result.lcoe_usd_per_kwh,
-                "breakeven_km": None,
+                "breakeven_km": breakeven,
             }
         )
-    crossing = interpolate_breakeven(
-        [(float(row["distance_km"] or 0), float(row["npv_usd"] or 0)) for row in rows]
-    )
-    for row in rows:
-        row["breakeven_km"] = crossing
     return rows
 
 
-def tornado_sensitivity(
-    cfg: TEAConfig,
-    profiles: tuple[Sequence[float], Sequence[float]],
-    run_inputs: dict[str, float],
-    client: Any,
-) -> list[dict[str, float | str]]:
-    """Run one-at-a-time low/high cases for the five principal economic inputs."""
-    fields = (
-        "tariff_escalation",
-        "pv_capex_usd_per_kw",
-        "bess_capex_usd_per_kwh",
-        "discount_rate",
-        "fx_vnd_per_usd",
-    )
-    cases: list[tuple[str, str, float, dict[str, Any]]] = []
-    for field in fields:
-        base = float(getattr(cfg, field))
-        for label, multiplier in (
-            ("low", 1 - cfg.sensitivity_fraction),
-            ("high", 1 + cfg.sensitivity_fraction),
-        ):
-            varied = cfg.model_copy(update={field: base * multiplier})
-            cases.append(
-                (
-                    field,
-                    label,
-                    base * multiplier,
-                    build_private_wire_scenario(varied, profiles, run_inputs),
+# The five parameters the analytic tornado varies one-at-a-time (S2 of the
+# engine-safety plan). None enters REopt's dispatch optimization, so an
+# analytic form computed on the recomputed cashflow is faithful and works
+# offline (CON-001 / DEC-004).
+TORNADO_PARAMETERS: tuple[str, ...] = (
+    "tariff_escalation",
+    "pv_capex_usd_per_kw",
+    "bess_capex_usd_per_kwh",
+    "discount_rate",
+    "fx_vnd_per_usd",
+)
+
+
+def tornado_sensitivity(cfg: TEAConfig, base: TEAResult) -> list[dict[str, float | str]]:
+    """One-at-a-time low/high NPV sensitivity for the five principal inputs.
+
+    For each parameter ``p`` and case ``c in {low, high}``::
+
+        value(p, low)  = base(p) * (1 - f)
+        value(p, high) = base(p) * (1 + f)
+
+    with ``f = cfg.sensitivity_fraction``. NPV is the sum of the
+    ``discounted_cashflow_usd`` column of :func:`recompute_cashflow` under the
+    varied config, with the capital cost and year-1 bill savings held at
+    ``base``'s values so each row isolates one parameter. Makes **no** network
+    or REopt call. Returns exactly 10 rows (5 parameters x {low, high}) with
+    keys ``parameter``, ``case``, ``value``, ``npv_usd`` matching what
+    ``reporting/figures.py::_fig_tea_tornado`` reads.
+    """
+    fraction = cfg.sensitivity_fraction
+    rows: list[dict[str, float | str]] = []
+    for field in TORNADO_PARAMETERS:
+        base_value = float(getattr(cfg, field))
+        for label, multiplier in (("low", 1 - fraction), ("high", 1 + fraction)):
+            value = base_value * multiplier
+            varied = cfg.model_copy(update={field: value})
+            npv = sum(
+                row["discounted_cashflow_usd"]
+                for row in recompute_cashflow(
+                    varied,
+                    capital_cost_usd=base.capital_cost_usd,
+                    year1_bill_savings_usd=base.year1_bill_savings_usd,
+                    pv_kw=base.pv_kw,
+                    storage_kw=base.storage_kw,
+                    storage_kwh=base.storage_kwh,
                 )
             )
-    responses = client.solve_many([case[3] for case in cases])
-    return [
-        {
-            "parameter": field,
-            "case": label,
-            "value": value,
-            "npv_usd": extract_metrics(response, "sensitivity").npv_usd,
-        }
-        for (field, label, value, _), response in zip(cases, responses, strict=True)
-    ]
+            rows.append(
+                {
+                    "parameter": field,
+                    "case": label,
+                    "value": value,
+                    "npv_usd": float(npv),
+                }
+            )
+    return rows

@@ -128,14 +128,29 @@ def collect_input_files(
     return sorted(found, key=lambda p: str(p.resolve()))
 
 
+def _package_tree() -> Path:
+    """The installed dss-grid package's own directory.
+
+    ``git_commit``/``git_dirty`` resolve against this tree (not the process
+    CWD) so an installed user's manifest records the dss-grid checkout's HEAD
+    instead of whatever unrelated repository the command happened to run in.
+    """
+    return Path(__file__).resolve().parent
+
+
 def git_commit(cwd: Path | None = None) -> str:
-    """Return the current HEAD commit hex, or ``"unknown"`` on any failure."""
+    """Return the current HEAD commit hex, or ``"unknown"`` on any failure.
+
+    ``cwd=None`` resolves to the installed package's directory, not the
+    process CWD — the dss-grid manifest should describe the dss-grid code
+    that produced it.
+    """
     try:
         proc = subprocess.run(
             ["git", "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
-            cwd=str(cwd) if cwd is not None else None,
+            cwd=str(cwd) if cwd is not None else str(_package_tree()),
             timeout=10,
         )
         if proc.returncode == 0:
@@ -153,14 +168,15 @@ def git_dirty(cwd: Path | None = None) -> bool:
     Runs ``git status --porcelain``; ``True`` when its output is non-empty,
     ``False`` on any failure (matching :func:`git_commit`'s "unknown on
     failure" posture — a manifest should never crash a run because git is
-    unavailable).
+    unavailable). Resolves against the installed package tree like
+    :func:`git_commit`.
     """
     try:
         proc = subprocess.run(
             ["git", "status", "--porcelain"],
             capture_output=True,
             text=True,
-            cwd=str(cwd) if cwd is not None else None,
+            cwd=str(cwd) if cwd is not None else str(_package_tree()),
             timeout=10,
         )
         if proc.returncode == 0:
@@ -168,6 +184,27 @@ def git_dirty(cwd: Path | None = None) -> bool:
     except (OSError, subprocess.SubprocessError):
         pass
     return False
+
+
+def git_repo(cwd: Path | None = None) -> str | None:
+    """Return the git working-tree root containing the package tree, or ``None``.
+
+    Lets a reader interpret ``manifest.git_commit`` — the tree it came from —
+    instead of guessing. ``None`` for an installed wheel outside a git checkout.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            cwd=str(cwd) if cwd is not None else str(_package_tree()),
+            timeout=10,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
 
 
 def write_manifest(
@@ -203,6 +240,7 @@ def write_manifest(
         "dss_grid_version": dss_grid_version,
         "git_commit": git_commit(),
         "git_dirty": git_dirty(),
+        "git_repo": git_repo(),
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "command": command,
         "input_files": input_files,

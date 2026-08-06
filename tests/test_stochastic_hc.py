@@ -26,6 +26,29 @@ def test_stochastic_determinism() -> None:
     assert first.p50_pct == second.p50_pct
 
 
+def test_stochastic_records_criteria_evaluated() -> None:
+    from dss_grid.hosting_capacity import stochastic_hosting_capacity
+
+    result = stochastic_hosting_capacity(MINI, [0.0, 50.0], n_trials=3, seed=0)
+    assert result.criteria_evaluated == [
+        "overvoltage",
+        "undervoltage",
+        "xfmr_overload",
+        "line_overload",
+        "reverse_flow",
+    ]
+
+
+@pytest.mark.slow
+def test_stochastic_now_counts_reverse_flow() -> None:
+    from dss_grid.hosting_capacity import stochastic_hosting_capacity
+
+    # reverse flow binds at 100% on the mini feeder and is now part of the
+    # stochastic criteria set, so every trial's HC is capped below 100.
+    result = stochastic_hosting_capacity(MINI, [0.0, 100.0, 200.0], n_trials=5, seed=0)
+    assert all(hc <= 50.0 for hc in result.trial_hc_pct)
+
+
 @pytest.mark.slow
 def test_stochastic_percentiles_ordered() -> None:
     from dss_grid.hosting_capacity import stochastic_hosting_capacity

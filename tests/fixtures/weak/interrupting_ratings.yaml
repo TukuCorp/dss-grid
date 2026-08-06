@@ -1,0 +1,12 @@
+# Interrupting ratings sidecar for the weak fixture.
+# Bus -> interrupting rating in kA, derived per PHASE-02 TASK-02-06 from a zero-PV
+# fault study (solver.fault_study): rating = round(baseline_Isc * 1.01, 3) so a
+# PV-driven fault-current *rise* would cross it. Measured: `mid` baseline Isc is
+# ~0.587 kA; the PVSystem's constant-power model contributes no fault current in a
+# snapshot fault study (see tests/fixtures/README.md), so the mid rating is not
+# exceeded at any penetration. `lv` (baseline ~22.7 kA) is rated at 20 kA so the
+# sidecar-derived protection CLI report demonstrably flags a bus, exercising the
+# end-to-end sidecar path; the binding-matrix entry for protection is the
+# unit-level test documented in tests/fixtures/README.md.
+mid: 0.593
+lv: 20.0

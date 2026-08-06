@@ -122,6 +122,17 @@ dss-grid runs diff runs/study-a runs/study-b         # explain why two runs' res
 dss-grid mcp                                        # serve the full tool registry over MCP stdio
 ```
 
+### Private-wire BESS dispatch
+
+The private-wire (DPPA) study's remote BESS is dispatched by `--bess-dispatch
+<charging|idling|discharging>` (default **`charging`**): in a back-feed screen, an export-limiting
+battery *charges at rated power* during the PV peak — the worst case for the constraint being
+screened. Earlier versions left the battery idling (a `State=`-less `Storage`), so `--size-bess`
+bisected against a battery that was never absorbing export and reported a fraction of the true
+requirement. The resolved dispatch posture is recorded in the run's `manifest.json` `config`
+block. `idling` reproduces the legacy behavior exactly (no `State=` token); `PrivateWireConfig`
+(and therefore `examples/study.yaml`) exposes `bess_dispatch` as well.
+
 ### Reproducible runs
 
 The repo is [uv](https://docs.astral.sh/uv/)-managed with a committed `uv.lock`. To run
@@ -231,7 +242,12 @@ totaling each swept level split evenly across that subset, solves, and records t
 violation-free level. It reports the P10/P50/P90 of that per-trial distribution — a credibility
 step beyond a single-siting HC number — and writes `stochastic_hca.csv` (one row per trial) plus
 `stochastic.json`. Repeated runs with the same `--seed` are byte-identical
-(`random.Random(seed)`, never the global RNG). Solves are memoized in a content-addressed cache
+(`random.Random(seed)`, never the global RNG). Every trial is checked against exactly the
+criteria in `dss_grid.hosting_capacity.STOCHASTIC_CRITERIA` (overvoltage, undervoltage,
+transformer/line overload, and reverse flow) — recorded in `stochastic.json` as
+`criteria_evaluated` so a reader can see which criteria the P50 is measured against; protection,
+flicker, and losses are excluded because each needs an extra solve or a per-scenario baseline that
+would multiply per-trial cost. Solves are memoized in a content-addressed cache
 (`--cache-dir`, default `runs/.solve-cache`) keyed on the model's input hashes, the swept level,
 the chosen bus subset, and the voltage/thermal bounds, so repeated (model, level, subset) draws
 across trials or runs are never re-solved.

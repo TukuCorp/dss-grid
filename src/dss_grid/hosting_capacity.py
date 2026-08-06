@@ -8,11 +8,26 @@ The hosting capacity is the highest penetration at which every check passes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from dss_grid import criteria
+
+# The exact criteria the Monte-Carlo PV-siting path evaluates per trial. The
+# stochastic path must share the single criteria registry (``criteria.py``);
+# it deliberately does NOT evaluate protection, flicker, or losses: protection
+# needs an extra fault study, flicker needs a DER-off re-solve, and losses
+# needs a per-scenario zero-PV baseline — each multiplies per-trial solve cost
+# that a Monte-Carlo draw cannot afford. Recorded in ``stochastic.json`` so a
+# reader can see which criteria the P50 is measured against.
+STOCHASTIC_CRITERIA: tuple[str, ...] = (
+    "overvoltage",
+    "undervoltage",
+    "xfmr_overload",
+    "line_overload",
+    "reverse_flow",
+)
 
 
 @dataclass
@@ -50,6 +65,9 @@ class StochasticHCResult:
     p50_pct: float
     p90_pct: float
     trial_hc_pct: list[float]
+    criteria_evaluated: list[str] = field(
+        default_factory=lambda: list(STOCHASTIC_CRITERIA)
+    )
 
 
 def _existing_pv_names(dss: Any) -> list[str]:
@@ -139,6 +157,7 @@ def place_bess_at_bus(
     kwh: float,
     *,
     state: float = 0.5,
+    dispatch: str = "charging",
     suffix: str = "",
     charge_eff: float = 90.0,
     discharge_eff: float = 90.0,
@@ -147,17 +166,27 @@ def place_bess_at_bus(
 
     ``kw`` is the rated real-power capability (kW), ``kwh`` is the energy
     capacity, and ``state`` (0-100) is the initial state-of-charge percentage.
-    Uses ``suffix`` to make the Storage name unique when placing multiple units.
+    ``dispatch`` is the snapshot dispatch posture: ``"charging"`` (default —
+    rated power absorption, what an export-limiting battery does during a PV
+    peak), ``"idling"`` (no ``State=`` token), or ``"discharging"``. Note the
+    existing ``state`` parameter is *state of charge*, not dispatch state — do
+    not overload it. Uses ``suffix`` to make the Storage name unique when
+    placing multiple units.
     """
+    from dss_grid.private_wire import _dispatch_state_token, _validate_bess_dispatch
     from dss_grid.solver import _command
 
+    _validate_bess_dispatch(dispatch)
     if kw <= 0 or kwh <= 0:
         return
     name = f"bess_bus_{bus}{suffix}".replace(".", "_").replace(" ", "_")
+    state_token = _dispatch_state_token(dispatch)
+    state_suffix = f" {state_token}" if state_token else ""
     _command(
         dss,
         f"New Storage.{name} bus1={bus} kWrated={kw:g} kWhrated={kwh:g} "
-        f"%stored={state:g} %EffCharge={charge_eff:g} %EffDischarge={discharge_eff:g}",
+        f"%stored={state:g} %EffCharge={charge_eff:g} %EffDischarge={discharge_eff:g}"
+        f"{state_suffix}",
     )
 
 
@@ -205,7 +234,7 @@ def sweep(
     lower_pu: float = 0.95,
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
-    dss: Any | None = None,
+    dss: Any | None = None,  # noqa: ARG001 - kept for backward compatibility; DssSession owns the engine
     scenarios: list | None = None,
     voltage_step_pct: float = 0.03,
     control_mode: str = "default",
@@ -213,8 +242,15 @@ def sweep(
     protection_margin_pct: float | None = None,
     inverter_control: str = "none",
     losses_max_increase_pct: float | None = None,
+    cache: Any | None = None,
 ) -> list[HCSample]:
     """Run a PV penetration sweep and return one :class:`HCSample` per level per scenario.
+
+    The engine is owned by a :class:`dss_grid.engine.DssSession` for the whole
+    sweep (``opendssdirect`` is a process-global singleton — see
+    :mod:`dss_grid.solver`), so exclusivity is enforced by the session rather
+    than by a docstring. ``dss`` is accepted for backward compatibility and
+    ignored: the session resolves the same process-global module itself.
 
     When ``scenarios`` is provided (list of dicts with ``name`` and ``load_mult``),
     the sweep runs each scenario for each penetration level. Otherwise only peak
@@ -240,18 +276,22 @@ def sweep(
     scenario's minimum-penetration baseline losses by more than this
     percentage.
 
+    ``cache`` (a :class:`dss_grid.solve_cache.SolveCache`, optional) memoizes
+    each level's full ``HCSample`` plus the faults baseline, keyed on the model
+    input hashes and every criterion-affecting parameter — a repeated sweep
+    over the same model with the same cache issues strictly fewer OpenDSS
+    ``Solve`` commands.
+
     ``penetrations_pct`` is swept in ascending order regardless of the order
     it is supplied in, so the protection and losses baselines (captured at
     the lowest level) are never accidentally skipped by a descending or
     shuffled caller-supplied ladder. The returned samples are therefore
     always in ascending-penetration order within each scenario.
     """
-    from dss_grid import checks
-    from dss_grid.protection import check_protection_impact
-    from dss_grid.solver import _command, _load_dss, bus_pu_voltages, fault_study_in_place
+    from dataclasses import asdict
 
-    if dss is None:
-        dss = _load_dss()
+    from dss_grid.engine import DssSession
+
     master_file = Path(master_file)
 
     if scenarios is None:
@@ -259,97 +299,71 @@ def sweep(
 
     penetrations_pct = sorted(penetrations_pct)
     samples: list[HCSample] = []
-    min_pen = min(penetrations_pct) if penetrations_pct else None
 
-    for sc in scenarios:
-        faults_base: dict[str, float] | None = None
-        losses_base: float | None = None
-        for p in penetrations_pct:
-            factor = p / 100.0
-            _command(dss, "Clear")
-            _command(dss, f'Redirect "{master_file}"')
-            if control_mode.lower() == "off":
-                _command(dss, "Set ControlMode=OFF")
-            if _existing_pv_names(dss):
-                _scale_existing_pv(dss, factor)
-            elif synthesize_pv_if_missing:
-                _synthesize_pv(dss, factor)
-            if inverter_control != "none":
-                _issue_inverter_control_commands(dss, inverter_control)
+    input_hashes: list[str] = []
+    if cache is not None:
+        from dss_grid.results import collect_input_files, sha256_file
+
+        input_hashes = [sha256_file(f) for f in collect_input_files(master_file)]
+
+    with DssSession() as session:
+        for sc in scenarios:
             load_mult = sc.get("load_mult", 1.0)
-            if load_mult != 1.0:
-                _command(dss, f"Set LoadMult={load_mult}")
-            _command(dss, "Solve")
+            scenario_name = str(sc["name"])
+            # Baselines are per-scenario, captured at the minimum level.
+            session._last_losses_kw = None  # type: ignore[attr-defined]
+            session._last_faults = None  # type: ignore[attr-defined]
+            for p in penetrations_pct:
+                factor = p / 100.0
+                params = {
+                    "penetration_pct": p,
+                    "scenario": scenario_name,
+                    "load_mult": load_mult,
+                    "upper_pu": upper_pu,
+                    "lower_pu": lower_pu,
+                    "transformer_max_pu": transformer_max_pu,
+                    "line_max_pu": line_max_pu,
+                    "voltage_step_pct": voltage_step_pct,
+                    "control_mode": control_mode,
+                    "inverter_control": inverter_control,
+                    "synthesize_pv_if_missing": synthesize_pv_if_missing,
+                    "interrupting_ratings": interrupting_ratings or {},
+                    "protection_margin_pct": protection_margin_pct,
+                    "losses_max_increase_pct": losses_max_increase_pct,
+                }
+                cache_key = cache.key(input_hashes, params) if cache is not None else None
+                cached = cache.get(cache_key) if cache is not None and cache_key else None
+                if cached is not None:
+                    sample = HCSample(**cached["sample"])
+                    session._last_losses_kw = cached["sample"]["losses_kw"]  # type: ignore[attr-defined]
+                    session._last_faults = cached["faults"]  # type: ignore[attr-defined]
+                    samples.append(sample)
+                    continue
 
-            converged = bool(dss.Solution.Converged())
-            under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-            xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-            line, _ = checks.check_line_overloads(dss, line_max_pu)
-            rev_flow = checks.check_reverse_power_flow(dss)
-            bus_v, _, _ = bus_pu_voltages(dss)
-            min_v = bus_v[0][0] if bus_v else 0.0
-            max_v = bus_v[-1][0] if bus_v else 0.0
-            losses_kw = dss.Circuit.Losses()[0] / 1000.0
-            pv_kw = 0.0
-            for name in _existing_pv_names(dss):
-                dss.PVsystems.Name(name)
-                pv_kw += dss.PVsystems.Pmpp()
-
-            if p == min_pen:
-                losses_base = losses_kw
-            n_losses_violations = 0
-            if losses_max_increase_pct is not None:
-                l0 = losses_base if losses_base is not None else losses_kw
-                if l0 > 0 and losses_kw > l0 * (1 + losses_max_increase_pct / 100):
-                    n_losses_violations = 1
-
-            der_on_v: dict[str, float] = {name: v for v, name in bus_v}
-
-            # Fault study runs in-place (PV scaling intact) before the flicker
-            # block below zeroes PV irradiance — otherwise protection would be
-            # blind to DER fault contribution. See ASM-004 in the frontier plan.
-            faults_pen = fault_study_in_place(dss)
-            if p == min_pen:
-                faults_base = faults_pen
-            n_prot_violations = check_protection_impact(
-                faults_base if faults_base is not None else faults_pen,
-                faults_pen,
-                interrupting_ratings,
-                margin_pct=protection_margin_pct,
-            )
-
-            for name in _existing_pv_names(dss):
-                _command(dss, f"Edit PVSystem.{name} irradiance=0")
-            _command(dss, "Solve")
-            der_off_bus_v, _, _ = bus_pu_voltages(dss)
-            der_off_v: dict[str, float] = {name: v for v, name in der_off_bus_v}
-            n_flicker = len(
-                checks.check_voltage_fluctuation(
-                    der_on_v,
-                    der_off_v,
-                    max_step=voltage_step_pct,
+                session.load(master_file, control_mode=control_mode)
+                session.place_pv(
+                    factor,
+                    synthesize_if_missing=synthesize_pv_if_missing,
+                    inverter_control=inverter_control,
                 )
-            )
-
-            samples.append(
-                HCSample(
+                session.solve(load_mult=load_mult)
+                sample = session.sample(
+                    upper_pu=upper_pu,
+                    lower_pu=lower_pu,
+                    transformer_max_pu=transformer_max_pu,
+                    line_max_pu=line_max_pu,
+                    voltage_step_pct=voltage_step_pct,
                     penetration_pct=p,
-                    scenario=str(sc["name"]),
-                    n_overvoltages=len(over),
-                    n_undervoltages=len(under),
-                    n_xfmr_overloads=len(xfmr),
-                    n_line_overloads=len(line),
-                    reverse_flow=bool(rev_flow),
-                    min_pu_voltage=min_v,
-                    max_pu_voltage=max_v,
-                    converged=converged,
-                    n_protection_violations=n_prot_violations,
-                    n_flicker_violations=n_flicker,
-                    n_losses_violations=n_losses_violations,
-                    losses_kw=losses_kw,
-                    pv_kw=pv_kw,
+                    scenario=scenario_name,
+                    interrupting_ratings=interrupting_ratings,
+                    protection_margin_pct=protection_margin_pct,
+                    losses_base_kw=session._last_losses_kw,  # type: ignore[attr-defined]
+                    losses_max_increase_pct=losses_max_increase_pct,
+                    faults_base=session._last_faults,  # type: ignore[attr-defined]
                 )
-            )
+                if cache is not None and cache_key:
+                    cache.put(cache_key, {"sample": asdict(sample), "faults": session._last_faults})  # type: ignore[attr-defined]
+                samples.append(sample)
     return samples
 
 
@@ -995,30 +1009,55 @@ def _stochastic_trial_violation_free(
     line_max_pu: float,
 ) -> bool:
     """Rebuild the circuit, site synthesized PV across ``subset``, solve, and
-    report whether the result is free of voltage and thermal violations.
+    report whether the result is free of the stochastic criteria set.
 
     PV is always synthesized fresh (any pre-existing PVSystem in the model is
     left at its authored size, unscaled) — the Monte-Carlo siting model is
-    about *where* new PV lands, not about scaling existing DER. Protection
-    and flicker are not part of this criterion set.
+    about *where* new PV lands, not about scaling existing DER.
+
+    The verdict derives from :func:`dss_grid.criteria.total_sg_violations`
+    over an :class:`HCSample` (the single criteria registry) plus the
+    reverse-flow check, so the stochastic path can no longer drift into a
+    fifth independent criteria implementation. Exactly the criteria in
+    :data:`STOCHASTIC_CRITERIA` are evaluated; protection, flicker, and
+    losses are excluded because each requires an extra solve or a
+    per-scenario baseline that multiplies per-trial cost — see that constant's
+    docstring. Any criterion not evaluated is left at its zero default, so
+    ``total_sg_violations`` counts only the five evaluated ones.
     """
     from dss_grid import checks
+    from dss_grid.engine import DssSession
     from dss_grid.solver import _command
 
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{master_file}"')
-    target_kva = (penetration_pct / 100.0) * total_kva
-    per_bus_kva = target_kva / len(subset) if subset else 0.0
-    if per_bus_kva > 0:
-        for name, bus1, kv, phases, _ in subset:
-            place_pv_at_bus(dss, bus1, per_bus_kva, float(kv), phases, suffix=f"_{name}")
-    _command(dss, "Solve")
-    if not dss.Solution.Converged():
-        return False
-    under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-    xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-    line, _ = checks.check_line_overloads(dss, line_max_pu)
-    return not under and not over and not xfmr and not line
+    with DssSession() as session:
+        dss = session.raw()
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        target_kva = (penetration_pct / 100.0) * total_kva
+        per_bus_kva = target_kva / len(subset) if subset else 0.0
+        if per_bus_kva > 0:
+            for name, bus1, kv, phases, _ in subset:
+                place_pv_at_bus(dss, bus1, per_bus_kva, float(kv), phases, suffix=f"_{name}")
+        _command(dss, "Solve")
+        if not dss.Solution.Converged():
+            return False
+        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+        line, _ = checks.check_line_overloads(dss, line_max_pu)
+        rev_flow = bool(checks.check_reverse_power_flow(dss))
+        sample = HCSample(
+            penetration_pct=penetration_pct,
+            scenario="peak",
+            n_overvoltages=len(over),
+            n_undervoltages=len(under),
+            n_xfmr_overloads=len(xfmr),
+            n_line_overloads=len(line),
+            reverse_flow=rev_flow,
+            min_pu_voltage=0.0,
+            max_pu_voltage=0.0,
+            converged=True,
+        )
+        return criteria.total_sg_violations(sample) == 0 and not sample.reverse_flow
 
 
 def stochastic_hosting_capacity(

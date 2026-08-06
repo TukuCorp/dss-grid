@@ -15,7 +15,7 @@ Scope / known modelling differences (documented, not bugs):
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +26,44 @@ class CrossCheckResult:
     # bus name -> (opendss_pu, pandapower_pu, abs_diff)
     comparison: dict[str, tuple[float, float, float]]
     max_abs_diff: float
+    # element class name -> count of instances present in OpenDSS but absent
+    # from the pandapower model (honest boundary on the "<0.5% agreement"
+    # claim: it covers exactly what was compared).
+    skipped_elements: dict[str, int] = field(default_factory=dict)
 
     def exceedances(self, tol: float = 0.005) -> dict[str, tuple[float, float, float]]:
         return {b: v for b, v in self.comparison.items() if v[2] > tol}
+
+
+def _count_skipped_elements(dss: Any) -> dict[str, int]:
+    """Count OpenDSS element classes the pandapower importer does not convert."""
+    skipped: dict[str, int] = {}
+
+    def _count(label: str, getter) -> None:
+        try:
+            count = int(getter())
+        except Exception:
+            count = 0
+        if count > 0:
+            skipped[label] = count
+
+    _count("Capacitor", lambda: dss.Capacitors.Count())
+    _count("RegControl", lambda: dss.RegControls.Count())
+    _count("Storage", lambda: dss.Storages.Count())
+
+    multi_winding = 0
+    n = dss.Transformers.First()
+    while n > 0:
+        try:
+            n_windings = int(float(dss.Properties.Value("windings")))
+        except (TypeError, ValueError):
+            n_windings = 2
+        if n_windings > 2:
+            multi_winding += 1
+        n = dss.Transformers.Next()
+    if multi_winding:
+        skipped["Transformer(multi-winding)"] = multi_winding
+    return skipped
 
 
 def _strip_nodes(bus: str) -> str:
@@ -155,6 +190,7 @@ def solve_pandapower(master_file: Path) -> CrossCheckResult:
     odss_v = {name: pu for pu, name in bus_pu_voltages(dss)[0]}
 
     net, bus_idx = _build_net(dss)
+    skipped = _count_skipped_elements(dss)
     try:
         pp.runpp(net, calculate_voltage_angles=True, init="flat")
         converged = bool(net["converged"])
@@ -170,4 +206,9 @@ def solve_pandapower(master_file: Path) -> CrossCheckResult:
                 p = float(vm.at[idx])
                 comparison[name] = (o, p, abs(o - p))
     max_diff = max((v[2] for v in comparison.values()), default=float("inf"))
-    return CrossCheckResult(converged=converged, comparison=comparison, max_abs_diff=max_diff)
+    return CrossCheckResult(
+        converged=converged,
+        comparison=comparison,
+        max_abs_diff=max_diff,
+        skipped_elements=skipped,
+    )

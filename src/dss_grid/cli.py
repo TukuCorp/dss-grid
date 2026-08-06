@@ -20,6 +20,9 @@ def tea(
     from_run: Path | None = typer.Option(None, "--from-run"),
     output_dir: Path = typer.Option(Path("runs/tea"), "--output-dir"),
     sweep_distance: bool = typer.Option(False, "--sweep-distance"),
+    tornado: bool = typer.Option(
+        False, "--tornado", help="Write the analytic TEA tornado to tea_tornado.csv"
+    ),
     load_profile: Path | None = typer.Option(
         None, "--load-profile", help="CSV with a 'kw' column (24 or 8760 rows)"
     ),
@@ -30,16 +33,19 @@ def tea(
     """Run fixture-replayed REopt techno-economic scenarios."""
     from rich.console import Console
 
+    from dss_grid.config import load_tea_config
     from dss_grid.studies import run_tea_study
 
     if scenario not in {"baseline", "rooftop", "private-wire", "far", "all"}:
         raise typer.BadParameter("expected baseline, rooftop, private-wire, far, or all")
+    cfg = load_tea_config({"scenario": scenario})
     run_tea_study(
         master_file,
-        scenario,
-        from_run,
-        output_dir,
-        sweep_distance,
+        cfg,
+        from_run=from_run,
+        output_dir=output_dir,
+        sweep_distance=sweep_distance,
+        tornado=tornado,
         load_profile_csv=load_profile,
         pv_profile_csv=pv_profile,
     )
@@ -329,6 +335,11 @@ def private_wire(
     remote_bess_kwh: float = typer.Option(0.0, "--remote-bess-kwh", help="BESS energy (kWh)"),
     allow_export: bool = typer.Option(False, "--allow-export", help="Allow back-feed/export"),
     scenario: str = typer.Option("near", help="near or far"),
+    bess_dispatch: str = typer.Option(
+        "charging",
+        "--bess-dispatch",
+        help="charging|idling|discharging — snapshot dispatch posture for the BESS",
+    ),
     substation_sc_mva: float = typer.Option(350.0, help="Far-case fault level (assumed MVA)"),
     substation_xr_ratio: float = typer.Option(9.0, help="Far-case source X/R (assumed)"),
     size_bess: bool = typer.Option(
@@ -345,21 +356,29 @@ def private_wire(
     console = Console()
     if scenario not in {"near", "far"}:
         raise typer.BadParameter("--scenario must be near or far")
+    if bess_dispatch not in {"charging", "idling", "discharging"}:
+        raise typer.BadParameter("--bess-dispatch must be charging, idling, or discharging")
     console.print(
         f"[cyan]Building private wire: POC={poc}, {distance_km} km, {remote_pv_kw} kW PV[/cyan]"
     )
 
-    result = run_private_wire_study(
-        master_file,
-        poc=poc,
-        distance_km=distance_km,
+    from dss_grid.config import PrivateWireConfig
+
+    cfg = PrivateWireConfig(
+        point_of_connection=poc,
+        line_length_km=distance_km,
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
         allow_export=allow_export,
         scenario=scenario,
+        bess_dispatch=bess_dispatch,
         substation_sc_mva=substation_sc_mva,
         substation_xr_ratio=substation_xr_ratio,
+    )
+    result = run_private_wire_study(
+        master_file,
+        cfg,
         size_bess=size_bess,
         output_dir=output_dir,
     )
@@ -412,6 +431,18 @@ def crosscheck(
         {"Bus": b, "OpenDSS p.u.": o, "pandapower p.u.": p, "abs diff": d}
         for b, (o, p, d) in sorted(result.comparison.items(), key=lambda kv: -kv[1][2])
     ]
+    if result.skipped_elements:
+        for element_class, count in sorted(result.skipped_elements.items()):
+            # NaN keeps the numeric columns numeric (the report figure reads
+            # them); the row names what the pandapower model did not convert.
+            rows.append(
+                {
+                    "Bus": f"SKIPPED {element_class} ({count})",
+                    "OpenDSS p.u.": float("nan"),
+                    "pandapower p.u.": float("nan"),
+                    "abs diff": float("nan"),
+                }
+            )
     csv_path = output_dir / "crosscheck.csv"
     pd.DataFrame(rows).to_csv(csv_path, index=False)
 
@@ -707,7 +738,12 @@ def stochastic(
         output_dir,
         command="stochastic",
         master_file=master_file,
-        config={"sweep": penetrations, "n_trials": n_trials, "seed": seed},
+        config={
+            "sweep": penetrations,
+            "n_trials": n_trials,
+            "seed": seed,
+            "criteria_evaluated": list(result.criteria_evaluated),
+        },
         extra={"seed": seed},
     )
     csv_path = write_stochastic_csv(output_dir, result)

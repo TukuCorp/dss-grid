@@ -73,16 +73,23 @@ class ProjectConfig(BaseModel):
 
 
 class PrivateWireConfig(BaseModel):
-    """Plan 4: scenario for augmenting the feeder with a 22 kV private wire."""
+    """Plan 4: scenario for augmenting the feeder with a 22 kV private wire.
 
-    master_file: Path
-    output_dir: Path
+    ``master_file``/``output_dir`` are Optional because ``run_study`` supplies
+    them from the enclosing ``StudyConfig`` when unset — they exist so a
+    standalone private-wire YAML can pin them, but must not look required
+    when they are in fact supplied by the caller.
+    """
+
+    master_file: Path | None = None
+    output_dir: Path | None = None
     point_of_connection: str
     line_length_km: float = 10.0
     remote_pv_kw: float = 0.0
     remote_bess_kw: float = 0.0
     remote_bess_kwh: float = 0.0
     scenario: str = "near"
+    bess_dispatch: str = "charging"
     substation_sc_mva: float = 350.0
     substation_xr_ratio: float = 9.0
     far_assumption_note: str = "Assumed 110/22 kV source strength; replace with utility data"

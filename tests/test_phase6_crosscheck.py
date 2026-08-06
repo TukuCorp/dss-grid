@@ -75,6 +75,36 @@ def test_crosscheck_result_exceedances() -> None:
     assert r.exceedances(0.02) == {}
 
 
+def test_crosscheck_reports_skipped_storage(tmp_path: Path) -> None:
+    pytest.importorskip("pandapower")
+    from dss_grid.crosscheck import solve_pandapower
+
+    master = tmp_path / "storage.dss"
+    master.write_text(
+        "Clear\n"
+        "Set DefaultBaseFrequency=50\n"
+        "New Circuit.x basekv=22 pu=1.0 phases=3 bus1=src "
+        "MVAsc3=500 MVAsc1=500 x1r1=4 x0r0=4\n"
+        "New Line.l1 bus1=src bus2=mid phases=3 R1=0.4 X1=0.6 C1=3.0 "
+        "length=5 units=km normamps=400\n"
+        "New Load.load1 phases=3 bus1=mid conn=wye kv=22 kw=500 pf=0.95 model=1\n"
+        "New Storage.bess bus1=mid phases=3 kV=22 kWrated=500 kWhrated=1000 %stored=50\n"
+        "Set Voltagebases=[22]\n"
+        "Calcvoltagebases\n",
+        encoding="utf-8",
+    )
+    result = solve_pandapower(master)
+    assert result.skipped_elements.get("Storage") == 1
+
+
+def test_crosscheck_mini_skipped_elements_empty() -> None:
+    pytest.importorskip("pandapower")
+    from dss_grid.crosscheck import solve_pandapower
+
+    result = solve_pandapower(Path("tests/fixtures/mini/Master.dss"))
+    assert result.skipped_elements == {}
+
+
 @pytest.mark.skipif(not REF_ROOT.exists(), reason="partner ref/ tree not present")
 @pytest.mark.parametrize("feeder", ["475", "477"])
 def test_pandapower_agrees_within_half_percent(feeder: str) -> None:

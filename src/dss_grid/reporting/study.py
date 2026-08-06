@@ -471,6 +471,7 @@ def _render_stochastic_section(stochastic_path: Path, run_dir: Path) -> str:
     result = payload.get("result", {})
     p10, p50, p90 = result.get("p10_pct"), result.get("p50_pct"), result.get("p90_pct")
     n_trials = result.get("n_trials")
+    criteria_evaluated = result.get("criteria_evaluated")
 
     lines = [
         "\n## Hosting-capacity uncertainty\n",
@@ -479,6 +480,16 @@ def _render_stochastic_section(stochastic_path: Path, run_dir: Path) -> str:
             f"P10={p10:g}% / P50={p50:g}% / P90={p90:g}%."
         ),
     ]
+    if criteria_evaluated:
+        lines.append(
+            "Criteria evaluated per trial: " + ", ".join(sorted(criteria_evaluated)) + "."
+        )
+    else:
+        # Older runs (pre-v1.19.0) did not record the subset; do not fabricate it.
+        lines.append(
+            "*(The per-trial criteria subset was not recorded by the version that "
+            "produced this run.)*"
+        )
     try:
         import pandas as pd
 

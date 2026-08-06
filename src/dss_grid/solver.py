@@ -3,8 +3,13 @@
 The OpenDSS engine (``opendssdirect.py``) is a process-global singleton, so these
 functions operate on one active circuit at a time. Multi-feeder parallelism must
 therefore use *processes*, not threads (see :mod:`dss_grid.discover` /
-``solve_all``). ``opendssdirect`` is imported lazily so that importing this module
-(and running the smoke tests) does not require the engine to be installed.
+``solve_all``). In-process exclusivity is now enforced by
+:class:`dss_grid.engine.DssSession` — the single explicit owner of engine
+access — rather than by this docstring alone; callers that need a multi-step
+engine operation sequence (``hosting_capacity.sweep``, the private-wire
+builder, the MCP child) hold a session. ``opendssdirect`` is imported lazily so
+that importing this module (and running the smoke tests) does not require the
+engine to be installed.
 """
 
 from __future__ import annotations

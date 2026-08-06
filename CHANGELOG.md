@@ -5,6 +5,159 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.21.0] - 2026-08-06
+
+### Changed
+- **The OpenDSS singleton has one explicit owner.** New `dss_grid.engine.DssSession` — a context
+  manager holding a process-wide re-entrant lock around engine access — replaces the docstring that
+  used to be the only thing enforcing "one active circuit, one thread" (the invariant whose breach
+  segfaulted `test-locked` in v1.17.0). `hosting_capacity.sweep`, the private-wire
+  `_build_and_check`, the stochastic trial evaluator, and the MCP child-side dispatch now run inside
+  a session; `solver.py`'s module docstring points at `DssSession` as the enforcement point. **Pure
+  refactor:** a committed golden fixture (`tests/fixtures/golden/sweep_mini_pre_session.json`)
+  pins the full mini-feeder sweep before the port, and `test_sweep_results_unchanged_after_session_port`
+  asserts every `HCSample` field is byte-identical afterwards (zero golden literals moved across the
+  whole suite).
+- **`SolveCache` is generalized to `sweep()`.** The cache key now also covers `control_mode`,
+  `inverter_control`, and the scenario's `load_mult` (the stochastic path already keyed on model
+  hashes, penetration, bus subset, and bounds), and `sweep()` accepts a `cache` and memoizes each
+  level's full `HCSample` plus the faults baseline. `CACHE_SCHEMA` bumps **2 → 3** (the key's inputs
+  are a semantic change; `test_cache_schema_bump_invalidates_old_entries` enforces the invalidation).
+  **Measured (OBS-003):** a representative mini-feeder sweep (2 scenarios × 6 levels) issues **36**
+  OpenDSS `Solve` commands on a cold no-cache run and **0** on a repeat run against the same model
+  and cache directory — all 12 levels served from cache.
+- `tests/test_engine_session.py` pins the exclusivity contract (a second thread blocks until the
+  first exits), the exception-release contract, the golden sweep equality, and the cache-hit and
+  schema-invalidation behavior.
+
+### Notes
+- The `hca` CLI does not yet expose a `--cache-dir`; the cache generalization is available at the
+  `sweep()` API level (the stochastic CLI already uses it). Wiring `hca`/`study` to a shared cache
+  directory is a small follow-on, not part of this plan's file changes.
+
+## [1.20.0] - 2026-08-06
+
+### Changed
+- **Config objects are threaded end-to-end — no field is silently dropped.** `run_tea_study` now
+  takes a `TEAConfig` (the caller resolves it: `cli.tea` via `load_tea_config`, `run_study` via
+  `StudyConfig.tea`) instead of a scenario string it re-defaulted internally — before, `run_study`
+  forwarded exactly **1 of 24** `TEAConfig` fields, and `run_tea_study` re-loaded packaged defaults,
+  discarding the other 23 that `docs/study-config.md` documents as settable.
+  `run_private_wire_study` likewise takes a `PrivateWireConfig`; `run_study` passes `cfg.tea` /
+  `cfg.private_wire` straight through and honors `PrivateWireConfig.master_file`/`output_dir`
+  (now `Optional`, falling back to the enclosing `StudyConfig`) when set. A new introspection
+  guard (`tests/test_config_field_consumption.py`) fails if any field of the four config models
+  is neither read by its orchestrator nor documented in `_DELIBERATELY_UNUSED` — the class of bug
+  is now structurally impossible. `docs/study-config.md` is reconciled: `pv_degradation` is the one
+  field documented-but-not-honored, and the docs now say so.
+- **`results.git_commit`/`git_dirty` resolve against the installed package tree, not the process
+  CWD** — an installed user's manifest previously recorded whatever unrelated repository the
+  command ran in. Manifests gain a `git_repo` field naming the tree the commit came from.
+- **`runs_registry` keys input hashes on a path relative to the first input's parent**, so the
+  partner tree's exact collision shape (`475/Lines.dss` vs `477/Lines.dss`) no longer collapses
+  into one basename key; `runs diff` now distinguishes same-named inputs across trees.
+
+### Added
+- **Analytic TEA tornado (S2).** `tea.tornado_sensitivity(cfg, base)` replaces the orphaned
+  REopt-based version (which had zero callers and 0% coverage and could not run offline — its 10
+  varied payloads all missed the fixture cache). It computes each of 10 rows
+  (5 parameters × low/high) from `recompute_cashflow` with the capital cost and year-1 savings
+  held at the base case, making **no network call**. `dss-grid tea --tornado` writes
+  `tea_tornado.csv` with the exact schema `reporting/figures.py::_fig_tea_tornado` reads.
+- **Closed-form private-wire breakeven (S3).** `tea.breakeven_distance_sweep` now issues **one**
+  REopt solve and one division instead of the former 9-solve loop:
+  `d_breakeven = (V0 − termination − bay) / wire_usd_per_km`, reported only when it falls inside
+  `sweep_distances_km`. Works offline; `tea_sweep.csv` schema unchanged.
+- **Offline REopt fixture replay is actually wired.** The committed `tests/fixtures/reopt/*.json`
+  responses were never reachable by `REoptClient` (which looks up hash-named files), so no
+  `dss-grid tea` invocation could run offline. The fixtures are now seeded as hash-named entries
+  and `REoptClient` consults a read-only seed dir on a cache miss before raising
+  `FixtureMissingError` — `dss-grid tea ... --tornado` and `dss-grid study` now replay the canonical
+  scenario payloads with no network access.
+
+## [1.19.0] - 2026-08-06
+
+### Changed
+- **The private-wire BESS now dispatches.** `build_private_wire` / `size_bess_for_constraints` /
+  `studies.run_private_wire_study` / `dss-grid private-wire` gain a `bess_dispatch`
+  (`charging|idling|discharging`) parameter defaulting to **`charging`** — what an export-limiting
+  battery does during a PV peak, and the worst case for the no-back-feed constraint being screened.
+  Previously the emitted `Storage` carried no `State=` token, so the battery idled and `--size-bess`
+  bisected against a battery that was never absorbing export: measured on the mini feeder with
+  2 MW remote PV, net export fell only 4960.63 → 4907.76 kW (a perfectly linear ~2.6% idling loss)
+  for a 2 MW BESS, versus 4960.63 → **−302.10 kW** now that it charges. `hosting_capacity.place_bess_at_bus`
+  (the locational/BESS-placement path) gets the same `dispatch` posture — a separate parameter from
+  `state`, which remains `%stored` (state of charge), per the plan's silent-semantic-collision
+  guard. The resolved value is recorded in the run manifest's `config` block and reachable from a
+  study YAML via `PrivateWireConfig.bess_dispatch`.
+- **The stochastic (Monte-Carlo) path shares the single criteria registry.** `_stochastic_trial_violation_free`
+  previously re-implemented "what counts as a violation" for the fifth time — checking only voltage +
+  transformer + line, and silently omitting *losses* and **reverse flow** (the criterion that binds
+  ICA-OF on both bundled feeders). It now derives its verdict from
+  `criteria.total_sg_violations` over an `HCSample` plus the reverse-flow check. The evaluated
+  subset is exactly `STOCHASTIC_CRITERIA = (overvoltage, undervoltage, xfmr_overload,
+  line_overload, reverse_flow)`; protection/flicker/losses are excluded (each needs an extra solve
+  or a per-scenario baseline that multiplies per-trial cost) and that exclusion is now **documented**,
+  recorded in `stochastic.json` as `criteria_evaluated`, and rendered in the study report.
+  **Numeric change on the bundled mini feeder** (correct direction, per the plan's RISK-03-01):
+  reverse flow binds at 100% there, so stochastic P10/P50/P90 move down — before, trials at 100%/200%
+  were counted violation-free. Measured with `n_trials=10, seed=0` on `ladder=[0,25,50,100,200]`:
+  every trial's HC is now capped at 50 (P10=P50=P90=50%) because reverse flow binds at 100%.
+- **The pandapower cross-check reports what it actually compared.** `CrossCheckResult.skipped_elements`
+  counts element classes present in OpenDSS but absent from the pandapower model (capacitors,
+  regulators, storage, multi-winding transformers), and the `crosscheck.csv` writes them as
+  `SKIPPED <class> (<count>)` rows — so the "<0.5% agreement" claim is bounded by what was compared.
+
+### Fixed
+- **The private-wire remote bus no longer reads ~1e4 p.u.** `Calcvoltagebases` runs again after the
+  wire is built (the remote bus is created mid-build, so without this it inherited `kVBase=0` and
+  every p.u. voltage on it flagged a false overvoltage — which made `size_bess_for_constraints`
+  return `criteria_ok=False, binding='overvoltage'` on every feeder). This is what lets the new
+  backfeed-clearing test observe the real bisection boundary.
+
+### Added
+- `tests/test_plan4_phase3_bess_sizing.py` now proves the physics instead of the dataclass shape:
+  `test_bess_actually_absorbs_export` (a 2 MW charging BESS moves net power by > 1000 kW),
+  `test_bess_dispatch_idling_preserves_legacy_behavior`, `test_bess_dispatch_rejects_unknown_value`,
+  `test_size_bess_for_constraints_mini_fixture` (a bounded, true `binding` name when criteria fail),
+  and `test_size_bess_for_constraints_clears_backfeed` (rebuild at the sized BESS ⇒ back-feed
+  cleared; 2×tol below ⇒ back-feed returns). `tests/test_stochastic_hc.py` adds the
+  `criteria_evaluated` and reverse-flow-counting assertions; `tests/test_phase6_crosscheck.py`
+  adds the skipped-elements assertions.
+
+## [1.18.0] - 2026-08-06
+
+### Added
+- **An adversarial fixture set that makes every binding criterion falsifiable.** Three new
+  synthetic feeders (`tests/fixtures/weak`, `tests/fixtures/constrained`, `tests/fixtures/lossy`)
+  are chosen so each of the 8 criteria in `dss_grid.criteria.CRITERIA` is demonstrably reachable —
+  before this, only 2 of 8 (`xfmr_overload`, `reverse_flow`) ever fired on the bundled feeders,
+  because both sat behind a near-zero source impedance and could not move voltage. A parameterized
+  matrix test (`tests/test_criteria_binding_matrix.py`, 8 cases) fails if any criterion becomes
+  unreachable and names the fixture that should catch it. `tests/fixtures/README.md` documents the
+  inventory, tuning levers (line length → source MVAsc3 → normamps → load kw), and the two measured
+  PHASE-02 findings below.
+- **`tests/fixtures/weak/interrupting_ratings.yaml`** — the first end-to-end test of the protection
+  sidecar path (`results.collect_input_files` already hashes it). Ratings are derived from a zero-PV
+  fault study per the plan (`round(baseline_Isc * 1.01, 3)`).
+- **First test of the `binding_criterion` tie-break** (declaration order in `CRITERIA`), plus a
+  smart-inverter uplift guard, a protection-sidecar CLI test, and a per-fixture determinism check.
+
+### Notes
+- **Measured finding (documented, not a defect):** a snapshot OpenDSS fault study does **not** move
+  per-bus fault current with PV — `PVSystem`'s constant-power model (`Model=1`) contributes no fault
+  current, and fault currents slightly *drop* as penetration rises. The protection matrix entry
+  therefore uses the plan's documented unit-level fallback (RISK-001): direct `HCSample`
+  construction instead of a fixture that transitions the count. The sidecar's `lv: 20.0` rating
+  keeps the end-to-end CLI path exercised (baseline ~22.7 kA ⇒ flagged).
+- **Measured finding (documented, not a defect):** the weak feeder's overvoltage rise is driven by
+  real power (`R·P` on a 16.5 Ω series resistance), which an OpenDSS `VOLTVAR` `InvControl` (reactive
+  absorption only) cannot arrest — the control loop raises `Max Control Iterations Exceeded` at the
+  penetration where overvoltage binds. `delta_sg` is therefore unmeasurable on this feeder; the
+  smart-inverter test pins the documented non-convergence rather than a fabricated uplift (per the
+  plan's own escape clause). Overvoltage and flicker are still covered by the plain-sweep matrix
+  entries.
+
 ## [1.17.1] - 2026-08-01
 
 ### Fixed

@@ -1,11 +1,15 @@
-! Same topology as weak/, but with a much higher line R1 so losses (I^2 R)
-! rise well above the zero-PV baseline under heavy export.
+! Same topology as weak/, but with a much higher line R1 so network losses
+! (I^2 R) rise well above the zero-PV baseline under heavy export, letting the
+! losses criterion bind at losses_max_increase_pct=10.0.
+! Exists to bind losses.
 ! See tests/fixtures/README.md for tuning notes.
 Clear
 Set DefaultBaseFrequency=50
-New Circuit.lossy basekv=22 pu=1.0 phases=3 bus1=src MVAsc3=15 MVAsc1=15 x1r1=4 x0r0=4
-New Line.l1 bus1=src bus2=mid phases=3 R1=1.2 X1=0.42 C1=3.0 length=10 units=km normamps=400
+New Circuit.lossy basekv=22 pu=1.0 phases=3 bus1=src MVAsc3=150 MVAsc1=150 x1r1=4 x0r0=4
+New Line.l1 bus1=src bus2=mid phases=3 R1=2.50 X1=0.60 C1=3.0 length=15 units=km normamps=400
 New Transformer.t1 phases=3 windings=2 buses=[mid, lv] conns=[wye, wye] kvs=[22, 0.4] kvas=[2500, 2500] xhl=6 %loadloss=1
-New Load.load1 phases=3 bus1=lv conn=wye kv=0.4 kw=2000 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+New Load.load1 phases=3 bus1=lv conn=wye kv=0.4 kw=150 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+New Load.load2 phases=3 bus1=mid conn=wye kv=22 kw=250 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+New PVSystem.pv_mid bus1=mid phases=3 kV=22 kVA=1000 Pmpp=1000 pf=1.0 irradiance=1 Model=1 %Cutin=0.1 %Cutout=0.1
 Set Voltagebases=[22, 0.4]
 Calcvoltagebases

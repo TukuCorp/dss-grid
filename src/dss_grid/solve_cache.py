@@ -19,7 +19,7 @@ from typing import Any
 # most releases don't change check semantics, and keying on the package
 # version would discard the entire cache (defeating its purpose for
 # Monte-Carlo workloads) on every routine patch release.
-CACHE_SCHEMA: str = "2"
+CACHE_SCHEMA: str = "3"
 
 
 class SolveCache:
@@ -32,6 +32,7 @@ class SolveCache:
     def __init__(self, cache_dir: Path, *, disabled: bool = False) -> None:
         self.cache_dir = Path(cache_dir)
         self.disabled = disabled
+        self.hits = 0
         if not self.disabled:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -39,9 +40,9 @@ class SolveCache:
         """Return a stable hex digest for ``(CACHE_SCHEMA, input_hashes, params)``.
 
         Order-independent in both arguments: ``input_hashes`` is sorted and
-        ``params`` is serialized with ``sort_keys=True``. Prefixed with
-        :data:`CACHE_SCHEMA` so a bump to that constant invalidates every
-        previously-cached entry.
+        ``params`` is serialized with ``sort_keys=True``. The schema version is
+        folded into the digested payload, so a bump to :data:`CACHE_SCHEMA`
+        invalidates every previously-cached entry.
         """
         payload = (
             f"{CACHE_SCHEMA}|"
@@ -61,6 +62,7 @@ class SolveCache:
         path = self._path(key)
         if not path.exists():
             return None
+        self.hits += 1
         return dict(json.loads(path.read_text(encoding="utf-8")))
 
     def put(self, key: str, value: dict[str, Any]) -> None:

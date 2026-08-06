@@ -12,17 +12,27 @@ from typing import Any
 
 import pandas as pd
 
+from dss_grid.config import PrivateWireConfig, TEAConfig
+
 
 def run_tea_study(
     master_file: Path,
-    scenario: str = "all",
+    cfg: TEAConfig,
+    *,
     from_run: Path | None = None,
     output_dir: Path = Path("runs/tea"),
     sweep_distance: bool = False,
+    tornado: bool = False,
     load_profile_csv: Path | None = None,
     pv_profile_csv: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Run fixture-replayed REopt techno-economic scenarios.
+
+    ``cfg`` is the caller's resolved :class:`dss_grid.config.TEAConfig` — the
+    caller owns config resolution (the CLI via ``load_tea_config``, ``run_study``
+    via ``StudyConfig.tea``), so every field the caller set actually reaches the
+    economics instead of being discarded and re-defaulted. ``tornado=True``
+    writes the analytic one-at-a-time sensitivity to ``tea_tornado.csv``.
 
     ``load_profile_csv`` (a CSV with a ``kw`` column) and ``pv_profile_csv``
     (a JSON file containing a list of per-unit AC values, matching the
@@ -36,7 +46,6 @@ def run_tea_study(
     """
     import json as _json
 
-    from dss_grid.config import load_tea_config
     from dss_grid.reopt_client import REoptClient
     from dss_grid.run_context import write_run_provenance
     from dss_grid.tea import (
@@ -49,12 +58,13 @@ def run_tea_study(
         extract_metrics,
         read_run_inputs,
         recompute_cashflow,
+        tornado_sensitivity,
         write_tea_outputs,
     )
 
+    scenario = cfg.scenario
     if scenario not in {"baseline", "rooftop", "private-wire", "far", "all"}:
         raise ValueError("expected baseline, rooftop, private-wire, far, or all")
-    cfg = load_tea_config({"scenario": scenario})
     inputs = read_run_inputs(from_run)
 
     if load_profile_csv is not None:
@@ -115,12 +125,21 @@ def run_tea_study(
     if sweep_distance:
         sweep = breakeven_distance_sweep(cfg, profiles, inputs, client, far=scenario == "far")
         pd.DataFrame(sweep).to_csv(output_dir / "tea_sweep.csv", index=False)
+    if tornado:
+        base = next((r for r in results if r.scenario == "private-wire"), results[0])
+        pd.DataFrame(tornado_sensitivity(cfg, base)).to_csv(
+            output_dir / "tea_tornado.csv", index=False
+        )
     extra_inputs = [p for p in (load_profile_csv, pv_profile_csv) if p is not None]
     write_run_provenance(
         output_dir,
         command="tea",
         master_file=master_file,
-        config={"scenario": scenario, "sweep_distance": sweep_distance},
+        config={
+            **cfg.model_dump(mode="json"),
+            "sweep_distance": sweep_distance,
+            "tornado": tornado,
+        },
         extra={
             "command": "tea",
             "scenario": scenario,
@@ -138,32 +157,40 @@ def run_tea_study(
 
 def run_private_wire_study(
     master_file: Path,
+    cfg: PrivateWireConfig,
     *,
-    poc: str,
-    distance_km: float = 10.0,
-    remote_pv_kw: float = 0.0,
-    remote_bess_kw: float = 0.0,
-    remote_bess_kwh: float = 0.0,
-    allow_export: bool = False,
-    scenario: str = "near",
-    substation_sc_mva: float = 350.0,
-    substation_xr_ratio: float = 9.0,
     size_bess: bool = False,
     output_dir: Path = Path("runs/private-wire"),
-    voltage_bases_kv: list[float] | None = None,
 ) -> dict[str, Any]:
     """Run a private-wire study with grid-impact checks.
 
+    ``cfg`` is the caller's resolved :class:`dss_grid.config.PrivateWireConfig`.
     Returns a dict with baseline and augmented net-kW values.
     """
     from dss_grid.private_wire import build_private_wire, size_bess_for_constraints
     from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import _command, _load_dss
 
+    poc = cfg.point_of_connection
+    distance_km = cfg.line_length_km
+    remote_pv_kw = cfg.remote_pv_kw
+    remote_bess_kw = cfg.remote_bess_kw
+    remote_bess_kwh = cfg.remote_bess_kwh
+    allow_export = cfg.allow_export
+    scenario = cfg.scenario
+    bess_dispatch = cfg.bess_dispatch
+    substation_sc_mva = cfg.substation_sc_mva
+    substation_xr_ratio = cfg.substation_xr_ratio
+    voltage_bases_kv = list(cfg.voltage_bases_kv)
+    upper_pu = cfg.voltage.upper_pu
+    lower_pu = cfg.voltage.lower_pu
+    transformer_max_pu = cfg.loading.transformer_max_pu
+    line_max_pu = cfg.loading.line_max_pu
+
     if scenario not in {"near", "far"}:
         raise ValueError("--scenario must be near or far")
-    if voltage_bases_kv is None:
-        voltage_bases_kv = [22.0, 0.4]
+    if bess_dispatch not in {"charging", "idling", "discharging"}:
+        raise ValueError("--bess-dispatch must be charging, idling, or discharging")
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -174,7 +201,12 @@ def run_private_wire_study(
             line_length_km=distance_km,
             remote_pv_kw=remote_pv_kw,
             allow_export=allow_export,
+            upper_pu=upper_pu,
+            lower_pu=lower_pu,
+            transformer_max_pu=transformer_max_pu,
+            line_max_pu=line_max_pu,
             scenario=scenario,
+            bess_dispatch=bess_dispatch,
             substation_sc_mva=substation_sc_mva,
             substation_xr_ratio=substation_xr_ratio,
         )
@@ -186,12 +218,7 @@ def run_private_wire_study(
         command="private-wire",
         master_file=master_file,
         config={
-            "poc": poc,
-            "distance_km": distance_km,
-            "remote_pv_kw": remote_pv_kw,
-            "remote_bess_kw": remote_bess_kw,
-            "remote_bess_kwh": remote_bess_kwh,
-            "scenario": scenario,
+            **cfg.model_dump(mode="json"),
         },
         extra={
             "command": "private-wire",
@@ -202,6 +229,7 @@ def run_private_wire_study(
             "remote_bess_kwh": remote_bess_kwh,
             "allow_export": allow_export,
             "scenario": scenario,
+            "bess_dispatch": bess_dispatch,
             "substation_sc_mva": substation_sc_mva,
             "substation_xr_ratio": substation_xr_ratio,
             "far_source_parameters_assumed": scenario == "far",
@@ -226,9 +254,14 @@ def run_private_wire_study(
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
         scenario=scenario,
+        bess_dispatch=bess_dispatch,
         substation_sc_mva=substation_sc_mva,
         substation_xr_ratio=substation_xr_ratio,
     )
+    # Re-calc voltage bases so the private-wire remote bus (created above)
+    # gets a proper base instead of the kVBase=0 that makes its p.u. voltages
+    # read as false overvoltages.
+    _command(dss, "Calcvoltagebases")
     _command(dss, "Solve")
     augmented_kw = dss.Circuit.TotalPower()[0] * -1
 
@@ -323,25 +356,15 @@ def run_study(cfg: Any, config_path: Path | None = None) -> Path:
     if cfg.private_wire is not None:
         pw = cfg.private_wire
         run_private_wire_study(
-            cfg.master_file,
-            poc=pw.point_of_connection,
-            distance_km=pw.line_length_km,
-            remote_pv_kw=pw.remote_pv_kw,
-            remote_bess_kw=pw.remote_bess_kw,
-            remote_bess_kwh=pw.remote_bess_kwh,
-            allow_export=pw.allow_export,
-            scenario=pw.scenario,
-            substation_sc_mva=pw.substation_sc_mva,
-            substation_xr_ratio=pw.substation_xr_ratio,
-            output_dir=cfg.output_dir / "private-wire",
-            voltage_bases_kv=pw.voltage_bases_kv,
+            pw.master_file or cfg.master_file,
+            pw,
+            output_dir=pw.output_dir or cfg.output_dir / "private-wire",
         )
 
     if cfg.tea is not None:
-        tea_cfg = cfg.tea
         run_tea_study(
             cfg.master_file,
-            scenario=tea_cfg.scenario,
+            cfg.tea,
             from_run=cfg.output_dir,
             output_dir=cfg.output_dir / "tea",
         )

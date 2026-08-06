@@ -215,20 +215,22 @@ def _tool_private_wire_study(
     remote_bess_kw: float = 0.0,
     remote_bess_kwh: float = 0.0,
     scenario: str = "near",
+    bess_dispatch: str = "charging",
     output_dir: str = "runs/agent/private-wire",
 ) -> dict:
+    from dss_grid.config import PrivateWireConfig
     from dss_grid.studies import run_private_wire_study
 
-    return run_private_wire_study(
-        Path(master_file),
-        poc=poc,
-        distance_km=distance_km,
+    cfg = PrivateWireConfig(
+        point_of_connection=poc,
+        line_length_km=distance_km,
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
         scenario=scenario,
-        output_dir=Path(output_dir),
+        bess_dispatch=bess_dispatch,
     )
+    return run_private_wire_study(Path(master_file), cfg, output_dir=Path(output_dir))
 
 
 def _tool_tea_study(
@@ -237,11 +239,13 @@ def _tool_tea_study(
     from_run: str | None = None,
     output_dir: str = "runs/agent/tea",
 ) -> dict:
+    from dss_grid.config import load_tea_config
     from dss_grid.studies import run_tea_study
 
+    cfg = load_tea_config({"scenario": scenario})
     rows = run_tea_study(
         Path(master_file),
-        scenario=scenario,
+        cfg,
         from_run=Path(from_run) if from_run else None,
         output_dir=Path(output_dir),
     )

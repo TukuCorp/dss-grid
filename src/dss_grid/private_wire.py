@@ -31,6 +31,29 @@ class PrivateWireResult:
     bess_name: str
     bess_kw: float
     bess_kwh: float
+    bess_dispatch: str = "charging"
+
+
+_VALID_DISPATCH = ("charging", "idling", "discharging")
+
+
+def _validate_bess_dispatch(bess_dispatch: str) -> str:
+    if bess_dispatch not in _VALID_DISPATCH:
+        raise ValueError(
+            f"unknown bess_dispatch: {bess_dispatch!r} (expected one of "
+            f"'charging', 'idling', 'discharging')"
+        )
+    return bess_dispatch
+
+
+def _dispatch_state_token(bess_dispatch: str) -> str:
+    """Return the ``State=`` token (or '') to append to a Storage command."""
+    _validate_bess_dispatch(bess_dispatch)
+    if bess_dispatch == "charging":
+        return "State=Charging"
+    if bess_dispatch == "discharging":
+        return "State=Discharging"
+    return ""
 
 
 def _sanitize(name: str) -> str:
@@ -45,6 +68,7 @@ def _build_near_private_wire(
     remote_pv_kw: float,
     remote_bess_kw: float,
     remote_bess_kwh: float,
+    bess_dispatch: str = "charging",
     r1_per_km: float = DEFAULT_LINE_R1_PER_KM,
     x1_per_km: float = DEFAULT_LINE_X1_PER_KM,
     c1_per_km: float = DEFAULT_LINE_C1_PER_KM,
@@ -54,7 +78,10 @@ def _build_near_private_wire(
 
     Creates ``Line.privatewire_pvt`` plus a remote ``PVSystem`` and ``Storage``.
     The POC bus voltage is read from the active circuit to set the remote
-    system voltage.
+    system voltage. ``bess_dispatch`` is the dispatch posture a snapshot solve
+    should hold the battery in: ``"charging"`` (default, rated power absorption
+    — what an export-limiting battery does during a PV peak), ``"idling"``
+    (legacy behavior, no ``State=`` token), or ``"discharging"``.
     """
     from dss_grid.solver import _command
 
@@ -63,6 +90,7 @@ def _build_near_private_wire(
     line_name = f"privatewire_pvt_{_sanitize(poc)}"
     pv_name = f"pvt_pv_{_sanitize(poc)}"
     bess_name = f"pvt_bess_{_sanitize(poc)}"
+    _validate_bess_dispatch(bess_dispatch)
 
     dss.Circuit.SetActiveBus(poc)
     kv_base = abs(dss.Bus.kVBase()) or 22.0
@@ -88,11 +116,13 @@ def _build_near_private_wire(
         )
 
     if remote_bess_kw > 0 and remote_bess_kwh > 0:
+        state_token = _dispatch_state_token(bess_dispatch)
+        state_suffix = f" {state_token}" if state_token else ""
         _command(
             dss,
             f"New Storage.{bess_name} bus1={remote_bus} phases={phases} "
             f"kV={kv_base:g} kWrated={remote_bess_kw:g} kWhrated={remote_bess_kwh:g} "
-            f"%stored=50 %EffCharge=90 %EffDischarge=90",
+            f"%stored=50 %EffCharge=90 %EffDischarge=90{state_suffix}",
         )
 
     return PrivateWireResult(
@@ -105,6 +135,7 @@ def _build_near_private_wire(
         bess_name=bess_name,
         bess_kw=remote_bess_kw,
         bess_kwh=remote_bess_kwh,
+        bess_dispatch=bess_dispatch,
     )
 
 
@@ -116,6 +147,7 @@ def _build_far_private_wire(
     remote_pv_kw: float,
     remote_bess_kw: float,
     remote_bess_kwh: float,
+    bess_dispatch: str = "charging",
     substation_sc_mva: float = 350.0,
     substation_xr_ratio: float = 9.0,
 ) -> PrivateWireResult:
@@ -137,6 +169,7 @@ def _build_far_private_wire(
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
+        bess_dispatch=bess_dispatch,
     )
     result.point_of_connection = point_of_connection
     return result
@@ -151,6 +184,7 @@ def build_private_wire(
     remote_bess_kw: float = 0.0,
     remote_bess_kwh: float = 0.0,
     scenario: str = "near",
+    bess_dispatch: str = "charging",
     substation_sc_mva: float = 350.0,
     substation_xr_ratio: float = 9.0,
 ) -> PrivateWireResult:
@@ -159,10 +193,14 @@ def build_private_wire(
     ``scenario='near'`` (default) issues a direct 22 kV line from
     ``point_of_connection`` to a new remote bus carrying a PV system and an
     optional BESS. ``scenario='far'`` uses an independent 22 kV bay behind a
-    lumped 110/22 kV Thevenin source equivalent.
+    lumped 110/22 kV Thevenin source equivalent. ``bess_dispatch`` is the
+    snapshot dispatch posture for the battery (see
+    :func:`_build_near_private_wire`); any value outside
+    ``{"charging", "idling", "discharging"}`` raises ``ValueError``.
     """
     if line_length_km <= 0:
         raise ValueError("line_length_km must be positive.")
+    _validate_bess_dispatch(bess_dispatch)
     if scenario == "far":
         return _build_far_private_wire(
             dss,
@@ -171,6 +209,7 @@ def build_private_wire(
             remote_pv_kw=remote_pv_kw,
             remote_bess_kw=remote_bess_kw,
             remote_bess_kwh=remote_bess_kwh,
+            bess_dispatch=bess_dispatch,
             substation_sc_mva=substation_sc_mva,
             substation_xr_ratio=substation_xr_ratio,
         )
@@ -183,6 +222,7 @@ def build_private_wire(
         remote_pv_kw=remote_pv_kw,
         remote_bess_kw=remote_bess_kw,
         remote_bess_kwh=remote_bess_kwh,
+        bess_dispatch=bess_dispatch,
     )
 
 
@@ -212,56 +252,65 @@ def _build_and_check(
     line_max_pu: float,
     allow_export: bool,
     scenario: str = "near",
+    bess_dispatch: str = "charging",
     substation_sc_mva: float = 350.0,
     substation_xr_ratio: float = 9.0,
     voltage_bases_kv: list[float] | None = None,
 ) -> tuple[bool, bool, str]:
     """Build the private wire, solve, and return (criteria_ok, backfeed_ok, binding)."""
     from dss_grid import checks
+    from dss_grid.engine import DssSession
     from dss_grid.solver import _command
 
     if voltage_bases_kv is None:
         voltage_bases_kv = [22.0, 0.4]
     bases_str = ", ".join(str(v) for v in voltage_bases_kv)
 
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{Path(master_file)}"')
-    _command(dss, f"Set Voltagebases=[{bases_str}]")
-    _command(dss, "Calcvoltagebases")
-    build_private_wire(
-        dss,
-        point_of_connection=point_of_connection,
-        line_length_km=line_length_km,
-        remote_pv_kw=remote_pv_kw,
-        remote_bess_kw=bess_kw,
-        remote_bess_kwh=bess_kwh,
-        scenario=scenario,
-        substation_sc_mva=substation_sc_mva,
-        substation_xr_ratio=substation_xr_ratio,
-    )
-    _command(dss, "Solve")
-    if not bool(dss.Solution.Converged()):
-        return False, False, "no_convergence"
-    under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-    xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-    line, _ = checks.check_line_overloads(dss, line_max_pu)
-    rev = checks.check_backfeed(dss, allow_export=allow_export)
-    criteria_ok = not (under or over or xfmr or line)
-    backfeed_ok = not rev
-    if not criteria_ok:
-        if over:
-            binding = "overvoltage"
-        elif under:
-            binding = "undervoltage"
-        elif xfmr:
-            binding = "xfmr_overload"
+    with DssSession() as session:
+        dss = session.raw()
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{Path(master_file)}"')
+        _command(dss, f"Set Voltagebases=[{bases_str}]")
+        _command(dss, "Calcvoltagebases")
+        build_private_wire(
+            dss,
+            point_of_connection=point_of_connection,
+            line_length_km=line_length_km,
+            remote_pv_kw=remote_pv_kw,
+            remote_bess_kw=bess_kw,
+            remote_bess_kwh=bess_kwh,
+            scenario=scenario,
+            bess_dispatch=bess_dispatch,
+            substation_sc_mva=substation_sc_mva,
+            substation_xr_ratio=substation_xr_ratio,
+        )
+        # Re-calc voltage bases: the private-wire remote bus is created after the
+        # first Calcvoltagebases, so without this it inherits kVBase=0 and every
+        # p.u. voltage on it reads as a false overvoltage (~1e4 p.u.).
+        _command(dss, "Calcvoltagebases")
+        _command(dss, "Solve")
+        if not bool(dss.Solution.Converged()):
+            return False, False, "no_convergence"
+        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+        line, _ = checks.check_line_overloads(dss, line_max_pu)
+        rev = checks.check_backfeed(dss, allow_export=allow_export)
+        criteria_ok = not (under or over or xfmr or line)
+        backfeed_ok = not rev
+        if not criteria_ok:
+            if over:
+                binding = "overvoltage"
+            elif under:
+                binding = "undervoltage"
+            elif xfmr:
+                binding = "xfmr_overload"
+            else:
+                binding = "line_overload"
+        elif not backfeed_ok:
+            binding = "backfeed"
         else:
-            binding = "line_overload"
-    elif not backfeed_ok:
-        binding = "backfeed"
-    else:
-        binding = "none"
-    return criteria_ok, backfeed_ok, binding
+            binding = "none"
+        return criteria_ok, backfeed_ok, binding
 
 
 def size_bess_for_constraints(
@@ -280,6 +329,7 @@ def size_bess_for_constraints(
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
     scenario: str = "near",
+    bess_dispatch: str = "charging",
     substation_sc_mva: float = 350.0,
     substation_xr_ratio: float = 9.0,
 ) -> BESSizingResult:
@@ -308,6 +358,7 @@ def size_bess_for_constraints(
         line_max_pu=line_max_pu,
         allow_export=allow_export,
         scenario=scenario,
+        bess_dispatch=bess_dispatch,
         substation_sc_mva=substation_sc_mva,
         substation_xr_ratio=substation_xr_ratio,
     )
@@ -341,6 +392,7 @@ def size_bess_for_constraints(
             line_max_pu=line_max_pu,
             allow_export=allow_export,
             scenario=scenario,
+            bess_dispatch=bess_dispatch,
             substation_sc_mva=substation_sc_mva,
             substation_xr_ratio=substation_xr_ratio,
         )

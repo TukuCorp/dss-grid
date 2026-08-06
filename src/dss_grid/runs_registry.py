@@ -11,6 +11,7 @@ without the engine installed.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -98,6 +99,44 @@ def _load_manifest(run_dir: Path) -> dict[str, Any]:
     return _load_json(path)
 
 
+def _input_hash_keys(manifest: dict[str, Any]) -> dict[str, str]:
+    """Map each hashed input file to a *stable, comparable* key.
+
+    Keys are the file's path relative to the first input file's parent — two
+    trees with identically-named inputs (e.g. ``475/Lines.dss`` vs
+    ``477/Lines.dss``) therefore produce distinct keys, which basename keying
+    collapsed. Falls back to the absolute path string when a relative path
+    cannot be computed (a cross-drive case on Windows), since an absolute key
+    is still better than a colliding basename. Never the raw absolute path
+    when a relative one exists — absolute paths are machine-specific and would
+    make every cross-machine ``runs diff`` report spurious changes.
+    """
+    files = manifest.get("input_files", [])
+    base_dir: Path | None = None
+    if files:
+        try:
+            base_dir = Path(files[0]["path"]).resolve().parent
+        except OSError:
+            base_dir = None
+
+    hashes: dict[str, str] = {}
+    for f in files:
+        raw = Path(f["path"])
+        try:
+            resolved = raw.resolve()
+        except OSError:
+            resolved = raw
+        if base_dir is not None:
+            try:
+                key = os.path.relpath(resolved, base_dir)
+            except (ValueError, OSError):
+                key = str(resolved)
+        else:
+            key = str(resolved)
+        hashes[key] = f["sha256"]
+    return hashes
+
+
 def _scan_one(run_dir: Path) -> RunRecord:
     run_dir = Path(run_dir)
     manifest_path = run_dir / "manifest.json"
@@ -110,9 +149,7 @@ def _scan_one(run_dir: Path) -> RunRecord:
             dss_grid_version=None,
         )
     manifest = _load_json(manifest_path)
-    input_hashes = {
-        Path(f["path"]).name: f["sha256"] for f in manifest.get("input_files", [])
-    }
+    input_hashes = _input_hash_keys(manifest)
 
     hc_sg_pct: float | None = None
     hc_of_pct: float | None = None
@@ -185,8 +222,8 @@ def diff_runs(a: Path, b: Path) -> RunDiff:
     manifest_a = _load_manifest(a)
     manifest_b = _load_manifest(b)
 
-    hashes_a = {Path(f["path"]).name: f["sha256"] for f in manifest_a.get("input_files", [])}
-    hashes_b = {Path(f["path"]).name: f["sha256"] for f in manifest_b.get("input_files", [])}
+    hashes_a = _input_hash_keys(manifest_a)
+    hashes_b = _input_hash_keys(manifest_b)
     input_changes = sorted(
         name
         for name in set(hashes_a) | set(hashes_b)

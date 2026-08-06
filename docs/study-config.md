@@ -51,14 +51,15 @@ Each `Scenario` has `name: str` and `load_mult: float`.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `master_file` | `Path` | *(required)* | Feeder to augment. |
-| `output_dir` | `Path` | *(required)* | Where private-wire artifacts are written. |
+| `master_file` | `Path` or `null` | `null` | Feeder to augment. `null` falls back to the enclosing `StudyConfig.master_file` when run via `dss-grid study`. |
+| `output_dir` | `Path` or `null` | `null` | Where private-wire artifacts are written. `null` falls back to `<study output_dir>/private-wire` when run via `dss-grid study`. |
 | `point_of_connection` | `str` | *(required)* | Bus name the new wire connects to. |
 | `line_length_km` | `float` | `10.0` | Private-wire length. |
 | `remote_pv_kw` | `float` | `0.0` | Remote solar capacity. |
 | `remote_bess_kw` | `float` | `0.0` | Remote BESS power rating. |
 | `remote_bess_kwh` | `float` | `0.0` | Remote BESS energy capacity. |
 | `scenario` | `str` | `"near"` | `"near"` or `"far"` source-strength assumption. |
+| `bess_dispatch` | `str` | `"charging"` | Snapshot dispatch posture for the BESS: `"charging"` (default — what an export-limiting battery does during a PV peak), `"idling"`, or `"discharging"`. Recorded in the run manifest. |
 | `substation_sc_mva` | `float` | `350.0` | Assumed upstream short-circuit MVA (far case). |
 | `substation_xr_ratio` | `float` | `9.0` | Assumed upstream X/R ratio (far case). |
 | `far_assumption_note` | `str` | *(documented default)* | Free-text caveat surfaced in reports for the far case. |
@@ -78,7 +79,7 @@ Each `Scenario` has `name: str` and `load_mult: float`.
 | `tariff_vnd_per_kwh` | `dict[str, float]` | `{off_peak: 1190.0, standard: 1833.0, peak: 3398.0}` | EVN time-of-use tariff (VND/kWh). |
 | `pv_capex_usd_per_kw` | `float` | `700.0` | PV capital cost. |
 | `pv_om_usd_per_kw_year` | `float` | `12.0` | PV annual O&M cost. |
-| `pv_degradation` | `float` | `0.005` | Annual PV output degradation. |
+| `pv_degradation` | `float` | `0.005` | Annual PV output degradation. **Not currently honored** — fixture-replay PV profiles are fixed annual shapes and REopt optimizes from them, so the rate is carried but unused (see `_DELIBERATELY_UNUSED` in `tests/test_config_field_consumption.py`). |
 | `bess_capex_usd_per_kwh` | `float` | `300.0` | BESS energy capital cost. |
 | `bess_capex_usd_per_kw` | `float` | `200.0` | BESS power capital cost. |
 | `bess_om_usd_per_kw_year` | `float` | `8.0` | BESS annual O&M cost. |

@@ -101,7 +101,7 @@ def test_run_study_chains_tea(monkeypatch, tmp_path: Path) -> None:
 
     recorded_tea_kwargs: dict = {}
 
-    def fake_run_tea_study(master_file, **kwargs):
+    def fake_run_tea_study(master_file, cfg=None, **kwargs):
         recorded_tea_kwargs.update(kwargs)
         return []
 
@@ -180,15 +180,18 @@ def test_hcsample_pv_kw_populated() -> None:
 
 
 def test_private_wire_voltage_bases_recorded(tmp_path: Path) -> None:
+    from dss_grid.config import PrivateWireConfig
     from dss_grid.studies import run_private_wire_study
 
     run_private_wire_study(
         MINI,
-        poc="src",
-        distance_km=5.0,
-        remote_pv_kw=100.0,
+        PrivateWireConfig(
+            point_of_connection="src",
+            line_length_km=5.0,
+            remote_pv_kw=100.0,
+            voltage_bases_kv=[22.0, 0.4],
+        ),
         output_dir=tmp_path,
-        voltage_bases_kv=[22.0, 0.4],
     )
 
     meta = json.loads((tmp_path / "run_meta.json").read_text(encoding="utf-8"))

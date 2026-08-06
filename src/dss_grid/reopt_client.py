@@ -18,6 +18,17 @@ class FixtureMissingError(RuntimeError):
     """Raised when offline replay has no matching cached response."""
 
 
+def _default_seed_dir() -> Path:
+    """The repo's committed REopt fixtures, when running from a source checkout.
+
+    ``src/dss_grid/reopt_client.py`` -> repo root is three parents up; the seed
+    dir is ``<repo>/tests/fixtures/reopt``. Resolves to an empty/nonexistent
+    path for an installed wheel outside a source checkout, which is fine —
+    the offline fallback simply never matches there.
+    """
+    return Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "reopt"
+
+
 def request_hash(payload: dict[str, Any]) -> str:
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(encoded.encode()).hexdigest()
@@ -32,6 +43,7 @@ class REoptClient:
         transport: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         poll_seconds: float = 2.0,
         max_wait_seconds: float = 600.0,
+        seed_dir: Path | None = None,
     ) -> None:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -40,17 +52,28 @@ class REoptClient:
         self.poll_seconds = poll_seconds
         self.max_wait_seconds = max_wait_seconds
         self.cache_hits = 0
+        # Read-only source of committed offline responses (the repo's
+        # ``tests/fixtures/reopt/`` when running from a source checkout),
+        # consulted after a cache miss and before raising FixtureMissingError.
+        # Seeded by ``seed_fixture_cache`` so a clean checkout replays the
+        # canonical scenario payloads without ever touching the network.
+        self.seed_dir = Path(seed_dir) if seed_dir is not None else _default_seed_dir()
 
     def solve(self, payload: dict[str, Any]) -> dict[str, Any]:
-        cache = self.cache_dir / f"{request_hash(payload)}.json"
+        key = request_hash(payload)
+        cache = self.cache_dir / f"{key}.json"
         if cache.exists():
             self.cache_hits += 1
             return json.loads(cache.read_text(encoding="utf-8"))
         if self.transport is not None:
             response = self.transport(payload)
         elif not self.api_key:
+            seed = self.seed_dir / f"{key}.json"
+            if seed.exists():
+                self.cache_hits += 1
+                return json.loads(seed.read_text(encoding="utf-8"))
             raise FixtureMissingError(
-                f"No REopt fixture for request {cache.stem}; expected {cache}. "
+                f"No REopt fixture for request {key}; expected {cache}. "
                 "Fixture-replay mode never makes network calls."
             )
         else:

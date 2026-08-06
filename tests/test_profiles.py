@@ -115,11 +115,12 @@ def test_run_tea_study_default_unchanged(monkeypatch: pytest.MonkeyPatch, tmp_pa
     monkeypatch.setattr(tea_mod, "build_8760_profiles", _recording_build_8760_profiles)
     monkeypatch.setattr(reopt_client_mod, "REoptClient", _FakeREoptClient)
 
+    from dss_grid.config import load_tea_config
     from dss_grid.studies import run_tea_study
 
     run_tea_study(
         MINI,
-        scenario="baseline",
+        load_tea_config({"scenario": "baseline"}),
         from_run=None,
         output_dir=tmp_path,
     )
@@ -139,11 +140,12 @@ def test_run_tea_study_uses_load_profile_csv(
 
     monkeypatch.setattr(reopt_client_mod, "REoptClient", _FakeREoptClient)
 
+    from dss_grid.config import load_tea_config
     from dss_grid.studies import run_tea_study
 
     results = run_tea_study(
         MINI,
-        scenario="baseline",
+        load_tea_config({"scenario": "baseline"}),
         from_run=None,
         output_dir=tmp_path,
         load_profile_csv=FIXTURES / "load_8760_sample.csv",

@@ -1,33 +1,51 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-07-25
+**Last updated:** 2026-08-06
 
 ## Current state
 
-**CORRECTION (2026-08-01):** the previous "Full suite green" claim below (Review / results) was
-**not verified against CI** and was false. GitHub Actions run `30154125137` on `main` @ `6fe202a`
-(v1.17.0) failed 5 of 7 jobs: `test-locked` segfaulted (`Fatal Python error: Segmentation fault`,
-exit 139) inside an MCP tool call issued via `asyncio.to_thread` after the OpenDSS engine had
-already been touched in-process — `opendssdirect` is a process-global singleton and cannot
-tolerate concurrent/cross-thread entry, per `solver.py`'s own docstring. All four `test` matrix
-jobs failed `--cov-fail-under=80` at 75.59% because that job installs only `[dev,report]`, so
-`pytest.importorskip`-gated files (`test_mcp_server.py`, `test_deck.py`, etc.) silently vanished
-from both the pass count and the coverage denominator. `v1.17.1`
-(`plans/2026-07-25-engine-safety-fidelity-remediation-plan.md` PHASE-01) fixes both: MCP tool
-dispatch now runs in a dedicated `ProcessPoolExecutor(max_workers=1)` child process instead of an
-event-loop thread, and the `test` job installs every extra
-(`[dev,report,mcp,deck,tea]`). **This branch could not be pushed to trigger a live CI run** (no
-push authorization in this session) — the `--cov-fail-under` value below was measured locally with
-every extra installed, per the plan's own documented fallback (ASM-004), not read from a passing
-CI run. A human must push this branch and confirm all seven CI jobs pass before trusting "green"
-again; do not repeat the mistake of asserting green without naming the run that proves it.
+**The 2026-07-25 engine-safety plan is fully shipped (v1.17.1–v1.21.0).** All five phases of
+`plans/2026-07-25-engine-safety-fidelity-remediation-plan.md` are **complete**:
 
-**v1.17.0 released.** All six phases of
-`plans/2026-07-25-criteria-integrity-provenance-consolidation-plan.md` are **complete** — see
-"Criteria integrity & provenance consolidation (v1.12.0–v1.17.0)" below. Everything through
-v1.11.0 (Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, the 2026-07-15 "next
-frontier" credibility arc, and all six phases of
-`plans/2026-07-17-protection-stochastic-backlog-execution-plan.md`) remains **complete**:
+- **PHASE-01 (v1.17.1):** MCP tool dispatch moved to a dedicated `ProcessPoolExecutor(max_workers=1)`
+  child (the v1.17.0 `asyncio.to_thread` segfault fix); the `test` CI jobs install every extra so
+  the coverage gate measures what it gates. **Still pending a human push + live CI confirmation of
+  the `--cov-fail-under=80` value** (locally measured per the plan's ASM-004 fallback; not yet
+  CI-verified).
+- **PHASE-02 (v1.18.0):** Three adversarial fixtures (`tests/fixtures/weak`, `constrained`,
+  `lossy`) + `tests/test_criteria_binding_matrix.py` make all 8 criteria falsifiable — before, only
+  2 of 8 ever fired. Documented PHASE-02 findings: OpenDSS PVSystems contribute no fault current in
+  a snapshot fault study (protection matrix entry uses the plan's unit-level fallback), and the
+  R·P-driven overvoltage on `weak` cannot be arrested by a Q-only volt-var control (the
+  smart-inverter delta is documented as non-convergence, not fabricated).
+- **PHASE-03 (v1.19.0):** The private-wire BESS now **dispatches** (`bess_dispatch=charging`
+  default; measured 4960.6 → −302.1 kW on mini); the stochastic path shares the single criteria
+  registry (`STOCHASTIC_CRITERIA`, reverse flow now counted, `criteria_evaluated` recorded and
+  rendered); the cross-check reports `skipped_elements` so its agreement claim is bounded; the
+  private-wire remote bus no longer reads ~1e4 p.u. (re-calc voltage bases after building the wire).
+- **PHASE-04 (v1.20.0):** `run_tea_study`/`run_private_wire_study` take their config objects
+  end-to-end (the "24 fields → 1 forwarded" drop is structurally impossible now, enforced by
+  `tests/test_config_field_consumption.py`); git provenance resolves against the package tree with
+  a `git_repo` manifest field; `runs_registry` keys input hashes relative to the first input's
+  parent (the `475/Lines.dss` vs `477/Lines.dss` collision is fixed); the analytic tornado (S2) and
+  closed-form breakeven (S3) land, and offline REopt replay is actually wired (the committed
+  fixtures are seeded hash-named and `REoptClient` consults them before raising).
+- **PHASE-05 (v1.21.0):** `dss_grid.engine.DssSession` is the one explicit owner of the engine
+  singleton (exclusivity enforced by a process-wide re-entrant lock, not a docstring), with
+  `sweep`/`_build_and_check`/the stochastic trial/the MCP child ported to it; `SolveCache`
+  generalizes to `sweep()` (schema 2 → 3). Pure refactor: the committed golden fixture
+  (`tests/fixtures/golden/sweep_mini_pre_session.json`) proves the mini sweep is byte-identical
+  after the port. Measured: a 2-scenario × 6-level sweep issues **36** Solve commands cold and **0**
+  against a warmed cache.
+
+**Suite status:** 379 tests, `ruff check src tests` and `mypy` clean. **CI status:** not yet
+re-verified by a live GitHub Actions run — a human must push this branch and confirm the seven
+jobs. Do not assert green without naming the run.
+
+Everything before v1.17.1 (Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, the
+2026-07-15 "next frontier" arc, the 2026-07-11 post-v1 integrity plan, and the 2026-07-25 criteria
+integrity/provenance plan through v1.17.0) remains **complete**:
+
 
 - **PHASE-01 (v1.6.0):** Protection is a real, PV-aware, ratings-aware binding criterion
   (`sweep()` runs an in-place fault study before PV irradiance is zeroed for the flicker check,
@@ -156,6 +174,13 @@ far from universal despite the README's claim. All six phases shipped, one relea
 ## Scope decisions
 
 - CI and normal execution use fixture replay only; no real REopt or PVWatts network calls.
+- The private-wire BESS dispatches **charging by default** (`bess_dispatch=charging`; `idling`
+  reproduces the legacy no-`State=` behavior). An export-limiting battery charges at rated power
+  during the PV peak — the worst case for the no-back-feed constraint being screened.
+- The stochastic (Monte-Carlo) path evaluates exactly
+  `STOCHASTIC_CRITERIA = (overvoltage, undervoltage, xfmr_overload, line_overload, reverse_flow)`
+  and records it as `criteria_evaluated`; protection/flicker/losses are excluded (extra solve or
+  per-scenario baseline per trial).
 - Economics are DER-versus-EVN-baseline only. Grid-upgrade deferral value is excluded.
 - REopt is a single-site approximation constrained by HCA, not CADET network optimization.
 - Voltage bases are configurable via `PrivateWireConfig.voltage_bases_kv` (default `[22.0, 0.4]`).
@@ -183,12 +208,14 @@ far from universal despite the README's claim. All six phases shipped, one relea
 ## Review / results
 
 - Full suite green (20 top-level CLI commands + 1 `runs` command group); ruff + mypy clean.
-  As of the 2026-07-25 criteria-integrity plan's PHASE-06 (v1.17.0, final): 338 tests, measured
-  coverage 80% (`pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=80`, now
-  gated in CI). CI runs on `ubuntu-latest` and `windows-latest` × Python 3.11/3.12.
-- **Library/studies.py:** `run_tea_study`, `run_private_wire_study`, `run_study` separate
-  orchestration from CLI; `run_study` threads `interrupting_ratings`/`protection_margin_pct`/
-  `losses_max_increase_pct`.
+  **379 tests** as of the engine-safety plan's PHASE-05 (v1.21.0, final). The plan's PHASE-01
+  `--cov-fail-under=80` is locally measured, not yet CI-verified; a human push must confirm the
+  seven GitHub Actions jobs before "green" is claimed with a run id.
+- **Library/studies.py:** `run_tea_study` / `run_private_wire_study` / `run_study` separate
+  orchestration from CLI; each now takes its config object end-to-end (`TEAConfig` /
+  `PrivateWireConfig`), with `run_study` passing `cfg.tea`/`cfg.private_wire` straight through.
+  `dss-grid tea --tornado` writes the analytic tornado; `--sweep-distance` uses the closed-form
+  breakeven.
 - **Config/study:** `StudyConfig` + `load_study_config` enable unified YAML-driven studies,
   including every criterion's optional thresholds.
 - **CLI/study:** `dss-grid study examples/study.yaml [--deck]` runs HCA + private-wire + TEA
