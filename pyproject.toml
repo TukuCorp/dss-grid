@@ -19,7 +19,7 @@ classifiers = [
 # Core engine + analysis stack (all open-source / free)
 dependencies = [
     "opendssdirect.py>=0.9.4",     # OpenDSS Python wrapper (EPRI/NREL)
-    "pandapower>=2.14",            # pure-Python power-flow cross-check engine
+    "pandapower>=3.5.4",            # pure-Python power-flow cross-check engine
     "numpy>=1.26",
     "pandas>=2.2",
     "scipy>=1.13",
