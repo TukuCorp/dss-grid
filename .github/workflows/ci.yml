@@ -103,3 +103,24 @@ jobs:
 
       - name: Build docs (strict)
         run: mkdocs build --strict
+
+  version-tag:
+    # PHASE-02: pyproject.toml's version must match the newest v* tag
+    # reachable from HEAD. Between a version-bump push and its tag push this
+    # job is red BY DESIGN (the bump lands on main before the tag exists);
+    # the tag is pushed as soon as the other jobs are green, and every later
+    # run is green again. Escape hatch for in-development commits:
+    # DSS_GRID_ALLOW_UNTAGGED=1. Do not add this job to any other job's needs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # git describe needs full history + tags (RISK-02-04)
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check version matches newest tag
+        run: python scripts/check_version_tag.py

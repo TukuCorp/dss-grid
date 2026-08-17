@@ -150,8 +150,24 @@ uv run python -m pytest -q              # full test suite (~80 s; runs real Open
 
 ### Releases
 
-Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds the sdist + wheel and
-attaches them to a GitHub Release — there is no PyPI publish step. To publish to PyPI manually:
+Pushing a **single** `v*` tag triggers `.github/workflows/release.yml`, which runs the full test
+suite and, only if it passes, builds the sdist + wheel and attaches them to a GitHub Release —
+there is no PyPI publish step. Two rules learned the hard way (six tags were pushed before any
+release existed):
+
+- **One tag per push.** A single `git push` containing more than three tags creates no workflow
+  events at all, so the releases silently never happen. Push tags one at a time
+  (`git push origin vX.Y.Z`) and confirm a `Release` workflow run appears
+  (`gh run list --workflow=Release --limit 1`).
+- **Never tag a red commit.** The `release` job `needs: test`; a tag at a commit whose tests fail
+  produces a failed release run and no artifacts.
+
+The workflow can also be driven manually from the Actions tab or
+`gh workflow run Release --ref vX.Y.Z` (`workflow_dispatch`) — the fallback when a tag push
+produced no event. CI additionally runs `scripts/check_version_tag.py` (`version-tag` job), which
+fails when `pyproject.toml`'s version does not match the newest `v*` tag reachable from `HEAD`, so
+a version bumped in-tree but never tagged is now a visible failure rather than a silent gap. To
+publish to PyPI manually:
 
 ```bash
 uv build                # writes dist/*.whl and dist/*.tar.gz

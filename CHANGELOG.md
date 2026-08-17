@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.22.0] - 2026-08-18
+
+### Added
+- **The first GitHub Releases.** Tags `v1.21.1` (at the v1.21.1 hotfix commit) and `v1.22.0` are
+  the project's first published artifacts — sdist + wheel attached by `release.yml`. Before this,
+  six `v*` tags had been pushed with zero workflow runs and zero releases: a single push containing
+  more than three tags creates no workflow events, so releases were triggered by a bulk
+  `git push origin --tags` that GitHub silently ignored. Tags are now pushed **one at a time**,
+  verifying a `Release` run appears after each.
+- `workflow_dispatch` trigger on the Release workflow — a release can be driven from the Actions
+  tab or `gh workflow run Release --ref vX.Y.Z` when a tag push produces no event.
+- **`version-tag` CI job + `scripts/check_version_tag.py`** — CI fails when `pyproject.toml`'s
+  `version` does not match the newest `v*` tag reachable from `HEAD` (stdlib-only script, runnable
+  locally; `DSS_GRID_ALLOW_UNTAGGED=1` is the in-development escape hatch). Between a version-bump
+  push and its tag push the job is red by design — see the job's comment in `ci.yml`. A version
+  bumped in-tree but never tagged is now a visible failure instead of a silent documentation gap.
+- Dependabot's Python ecosystem entry switched from `pip` to `uv`: every dependency specifier is
+  an unbounded `>=` floor, so the pip ecosystem (which reads only `pyproject.toml`) opened zero
+  PRs ever; `uv` watches the lock file. The four open GitHub-Actions Dependabot PRs
+  (`action-gh-release` 2→3, `setup-uv` 5→7, `setup-python` 5→7, `checkout` 4→7) were merged one at
+  a time with CI confirmed green after each.
+
+### Changed
+- `requires-python` bounded to `>=3.11,<3.13` — the package metadata now claims exactly what CI
+  tests (3.11 and 3.12). `uv.lock` correspondingly drops its 3.13+ wheel entries (no dependency
+  versions changed).
+- `src/dss_grid.__version__` literal bumped (it had drifted to lag `pyproject.toml`, which is the
+  single source of truth; manifests record the literal, so the drift was user-visible).
+- README's Releases section now describes the pipeline as it actually behaves: one tag per push,
+  release only after tests pass, `workflow_dispatch` fallback, and the version↔tag CI gate.
+
+### Note on untagged versions
+- Versions **1.17.1 through 1.21.0 shipped in-tree without git tags**. Their commits had failing
+  CI (`release` runs only after `test` passes), so back-tagging them would produce failed release
+  runs and no artifacts. `v1.21.1` — at the first green commit since 2026-07-25 (CI run
+  `32069680417`, all seven jobs) — is the first tag whose release run can pass.
+
 ## [1.21.1] - 2026-08-18
 
 ### Fixed

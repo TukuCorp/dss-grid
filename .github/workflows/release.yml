@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  # Manual trigger (PHASE-02): a single push containing more than three tags
+  # creates no workflow events (GitHub's documented bulk-push behavior), which
+  # is the most likely reason this workflow never ran before v1.21.1. Tags
+  # must be pushed one at a time; workflow_dispatch is the fallback when a tag
+  # push produces no event (gh workflow run Release --ref vX.Y.Z).
+  workflow_dispatch:
 
 jobs:
   test:
