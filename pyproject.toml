@@ -37,7 +37,7 @@ tea = [
 ]
 agent = [
     # Local-first agentic stack (no paid API required by default)
-    "anthropic>=0.34",             # optional: Claude API if user wants
+    "anthropic>=0.122.0",             # optional: Claude API if user wants
     "openai>=1.30",                # optional: any OpenAI-compatible local model
     "instructor>=1.3",             # structured outputs
 ]
