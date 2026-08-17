@@ -1,0 +1,100 @@
+"""Shared golden-comparison helper implementing the plan's S1 field-kind split.
+
+OpenDSS is a native solver whose continuous outputs are not bit-reproducible
+across platforms or BLAS builds; its discrete outputs are. Every golden
+comparison in this repository therefore partitions the compared record's keys
+into a discrete set (compared with ``==``) and a continuous set (compared with
+``pytest.approx(..., rel=1e-9)`` — ~20x the largest cross-platform drift ever
+observed in CI, ~7 orders of magnitude below any physically meaningful
+change). A key in neither set is an error, not a pass: a new ``HCSample``
+field must be classified here rather than silently escaping the comparison.
+
+Introduced in PHASE-01 of the 2026-08-16 shipping-integrity plan
+(``tests/test_engine_session.py`` uses it); PHASE-05 and any future golden
+test must reuse it instead of re-deriving the rule.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+REL = 1e-9
+
+_DISCRETE_HCSAMPLE_FIELDS: frozenset[str] = frozenset(
+    {
+        "penetration_pct",
+        "scenario",
+        "n_overvoltages",
+        "n_undervoltages",
+        "n_xfmr_overloads",
+        "n_line_overloads",
+        "reverse_flow",
+        "converged",
+        "n_protection_violations",
+        "n_flicker_violations",
+        "n_losses_violations",
+    }
+)
+
+_CONTINUOUS_HCSAMPLE_FIELDS: frozenset[str] = frozenset(
+    {
+        "min_pu_voltage",
+        "max_pu_voltage",
+        "losses_kw",
+        "pv_kw",
+    }
+)
+
+_KNOWN_FIELDS = _DISCRETE_HCSAMPLE_FIELDS | _CONTINUOUS_HCSAMPLE_FIELDS
+
+
+def _assert_keys_classified(sample: dict[str, Any], *, side: str, index: int) -> None:
+    unclassified = sorted(set(sample) - _KNOWN_FIELDS)
+    assert not unclassified, (
+        f"{side}[{index}] has field(s) classified as neither discrete nor continuous "
+        f"({unclassified}); classify them in tests/_golden.py before comparing — "
+        "a new HCSample field must not silently escape the golden comparison"
+    )
+
+
+def assert_hcsamples_match(
+    actual: list[dict[str, Any]],
+    expected: list[dict[str, Any]],
+    *,
+    rel: float = REL,
+) -> None:
+    """Compare two ``HCSample``-as-dict lists with the S1 field-kind split.
+
+    Discrete fields (counts, flags, strings, and the caller-supplied sweep
+    ladder value ``penetration_pct``) compare exactly; continuous solver
+    outputs compare with ``pytest.approx(expected, rel=rel)``. Raises
+    ``AssertionError`` with a per-field diff on any disagreement, on a list
+    length mismatch (naming both lengths), or on any key present in neither
+    field set. Returns ``None`` on success.
+    """
+    assert len(actual) == len(expected), (
+        f"sample count mismatch: actual has {len(actual)} sample(s), "
+        f"expected has {len(expected)}"
+    )
+    for index, (a, e) in enumerate(zip(actual, expected, strict=True)):
+        _assert_keys_classified(a, side="actual", index=index)
+        _assert_keys_classified(e, side="expected", index=index)
+        assert set(a) == set(e), (
+            f"sample[{index}] key sets differ: "
+            f"only in actual {sorted(set(a) - set(e))}, "
+            f"only in expected {sorted(set(e) - set(a))}"
+        )
+        for key in sorted(a):
+            if key in _DISCRETE_HCSAMPLE_FIELDS:
+                assert a[key] == e[key], (
+                    f"sample[{index}].{key}: discrete field differs "
+                    f"(actual {a[key]!r} != expected {e[key]!r}); "
+                    "discrete fields never get a tolerance"
+                )
+            else:
+                assert a[key] == pytest.approx(e[key], rel=rel), (
+                    f"sample[{index}].{key}: continuous field outside rel={rel} "
+                    f"(actual {a[key]!r} vs expected {e[key]!r})"
+                )

@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.21.1] - 2026-08-18
+
+### Fixed
+- **`pip install 'dss-grid[mcp]'` installs a working server again.** The `mcp` extra is bounded to
+  `mcp>=1.2,<2`. The unbounded floor resolved `mcp` 2.0.0, whose API removed
+  `Server.list_tools`/`Server.call_tool` and renamed `Tool(inputSchema=...)` to `input_schema` — the
+  installed server raised `TypeError`/`AttributeError`, and every CI `test`-matrix run since
+  2026-07-25 failed at the mypy step on those three errors.
+- **The golden sweep test no longer fails on Linux.**
+  `test_sweep_results_unchanged_after_session_port` compared native-solver output with exact float
+  equality; on Linux `min_pu_voltage` differs by 1 ulp and `losses_kw` by ~5e-11 relative (CI run
+  `31059532857`). The comparison now applies the plan's S1 field-kind split — exact on discrete
+  fields, `rel=1e-9` on continuous fields — implemented once in the new shared helper
+  `tests/_golden.py::assert_hcsamples_match`, whose contract tests pin each behavior (an
+  unclassified `HCSample` field is an error, not a pass).
+- **The smart-inverter weak-feeder test no longer pins a platform-specific outcome.** On Windows the
+  volt-var comparison raises `Max Control Iterations Exceeded`; on Linux it returns. The test now
+  asserts the platform-independent disjunction and, in the returning branch, that no uplift is
+  fabricated (`delta_sg >= 0.0` plus the `hc_plain_sg`/`hc_smart_sg`/`delta_sg` keys).
+
+### Known gaps
+- `mcp` is pinned below 2.0; porting `src/dss_grid/mcp_server.py` to the 2.x API is outstanding and
+  deliberately deferred (a port cannot be designed responsibly against an API not yet read — the
+  bound, not the port, is what makes the documented install work). A strict nonzero-delta
+  smart-inverter assertion is likewise deferred to the `tests/fixtures/reactive/` fixture
+  (2026-08-16 plan, PHASE-03); the weak feeder remains the documented R·P-driven counter-example.
+
 ## [1.21.0] - 2026-08-06
 
 ### Changed

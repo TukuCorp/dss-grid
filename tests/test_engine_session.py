@@ -30,15 +30,21 @@ _SCENARIOS = [
 
 
 def test_sweep_results_unchanged_after_session_port() -> None:
-    """Golden comparison: the DssSession port must not move a single value."""
+    """Golden comparison: the DssSession port must not move any value.
+
+    Discrete fields compare exactly; continuous solver outputs compare with a
+    ``rel=1e-9`` tolerance (the S1 field-kind split — ~20x the largest
+    cross-platform drift observed in CI, far below any physical change),
+    enforced by the shared helper in ``tests/_golden.py``.
+    """
     from dataclasses import asdict
 
     from dss_grid.hosting_capacity import sweep
+    from tests._golden import assert_hcsamples_match
 
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     samples = [asdict(s) for s in sweep(MINI, _LADDER, scenarios=_SCENARIOS)]
-    assert len(samples) == len(golden)
-    assert samples == golden
+    assert_hcsamples_match(samples, golden)
 
 
 def test_session_is_exclusive() -> None:
