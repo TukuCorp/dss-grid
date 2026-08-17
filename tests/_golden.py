@@ -4,9 +4,14 @@ OpenDSS is a native solver whose continuous outputs are not bit-reproducible
 across platforms or BLAS builds; its discrete outputs are. Every golden
 comparison in this repository therefore partitions the compared record's keys
 into a discrete set (compared with ``==``) and a continuous set (compared with
-``pytest.approx(..., rel=1e-9)`` — ~20x the largest cross-platform drift ever
-observed in CI, ~7 orders of magnitude below any physically meaningful
-change). A key in neither set is an error, not a pass: a new ``HCSample``
+``pytest.approx(..., rel=1e-9, abs=1e-9)``). The relative tolerance is ~20x
+the largest relative drift ever observed in CI on O(1)-magnitude values; the
+absolute floor exists because the solver's float noise is *absolute* (~1e-10
+kW on ``losses_kw``), and on a near-zero continuous value — losses at
+PV ≈ load, measured 0.0205 kW with 3.6e-11 kW drift on Linux CI — a pure
+relative rule amplifies that noise past any fixed rel (there 1.74e-9). Both
+tolerances are ~7+ orders of magnitude below any physically meaningful
+change. A key in neither set is an error, not a pass: a new ``HCSample``
 field must be classified here rather than silently escaping the comparison.
 
 Introduced in PHASE-01 of the 2026-08-16 shipping-integrity plan
@@ -21,6 +26,13 @@ from typing import Any
 import pytest
 
 REL = 1e-9
+
+# Absolute tolerance floor for continuous fields (in each field's own units).
+# The observed cross-platform float noise on losses_kw is absolute (~1e-10 kW);
+# on the golden sweep's smallest value (0.0205 kW) that is a 1.74e-9 relative
+# difference — outside any fixed rel. 1e-9 kW is ~28x the observed absolute
+# drift and physically meaningless (a microwatt).
+ABS = 1e-9
 
 _DISCRETE_HCSAMPLE_FIELDS: frozenset[str] = frozenset(
     {
@@ -64,12 +76,15 @@ def assert_hcsamples_match(
     expected: list[dict[str, Any]],
     *,
     rel: float = REL,
+    abs_tol: float = ABS,
 ) -> None:
     """Compare two ``HCSample``-as-dict lists with the S1 field-kind split.
 
     Discrete fields (counts, flags, strings, and the caller-supplied sweep
     ladder value ``penetration_pct``) compare exactly; continuous solver
-    outputs compare with ``pytest.approx(expected, rel=rel)``. Raises
+    outputs compare with ``pytest.approx(expected, rel=rel, abs=abs_tol)``
+    (the absolute floor keeps near-zero continuous values from amplifying
+    float noise past the relative tolerance). Raises
     ``AssertionError`` with a per-field diff on any disagreement, on a list
     length mismatch (naming both lengths), or on any key present in neither
     field set. Returns ``None`` on success.
@@ -94,7 +109,8 @@ def assert_hcsamples_match(
                     "discrete fields never get a tolerance"
                 )
             else:
-                assert a[key] == pytest.approx(e[key], rel=rel), (
-                    f"sample[{index}].{key}: continuous field outside rel={rel} "
+                assert a[key] == pytest.approx(e[key], rel=rel, abs=abs_tol), (
+                    f"sample[{index}].{key}: continuous field outside "
+                    f"rel={rel}/abs={abs_tol} "
                     f"(actual {a[key]!r} vs expected {e[key]!r})"
                 )

@@ -50,6 +50,17 @@ def test_losses_drift_just_inside_tolerance_matches() -> None:
     assert_hcsamples_match([_sample()], [_sample(losses_kw=2.105419638851803)])
 
 
+def test_near_zero_losses_drift_matches_via_abs_floor() -> None:
+    # The exact Linux-vs-Windows drift observed on golden sample[9] (CI run
+    # 32068914078): absolute difference 3.6e-11 on a 0.0205 kW value, i.e.
+    # 1.74e-9 relative — outside rel=1e-9, inside the abs=1e-9 floor. A pure
+    # relative rule is the wrong ruler for a near-zero continuous value.
+    assert_hcsamples_match(
+        [_sample(losses_kw=0.02047753598459485, pv_kw=25.0, penetration_pct=25.0)],
+        [_sample(losses_kw=0.02047753594902633, pv_kw=25.0, penetration_pct=25.0)],
+    )
+
+
 def test_losses_drift_outside_tolerance_raises() -> None:
     with pytest.raises(AssertionError, match="losses_kw"):
         assert_hcsamples_match([_sample(losses_kw=2.105)], [_sample(losses_kw=2.106)])

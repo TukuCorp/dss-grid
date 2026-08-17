@@ -17,9 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `test_sweep_results_unchanged_after_session_port` compared native-solver output with exact float
   equality; on Linux `min_pu_voltage` differs by 1 ulp and `losses_kw` by ~5e-11 relative (CI run
   `31059532857`). The comparison now applies the plan's S1 field-kind split — exact on discrete
-  fields, `rel=1e-9` on continuous fields — implemented once in the new shared helper
-  `tests/_golden.py::assert_hcsamples_match`, whose contract tests pin each behavior (an
-  unclassified `HCSample` field is an error, not a pass).
+  fields, `rel=1e-9` on continuous fields with a `1e-9` absolute floor (the solver's float noise is
+  *absolute*; on the golden sweep's near-zero `losses_kw` — 0.0205 kW at PV ≈ load — a pure relative
+  rule amplifies the observed 3.6e-11 kW drift to 1.74e-9 relative, past any fixed `rel`) —
+  implemented once in the new shared helper `tests/_golden.py::assert_hcsamples_match`, whose
+  contract tests pin each behavior including both observed CI drifts (an unclassified `HCSample`
+  field is an error, not a pass).
 - **The smart-inverter weak-feeder test no longer pins a platform-specific outcome.** On Windows the
   volt-var comparison raises `Max Control Iterations Exceeded`; on Linux it returns. The test now
   asserts the platform-independent disjunction and, in the returning branch, that no uplift is

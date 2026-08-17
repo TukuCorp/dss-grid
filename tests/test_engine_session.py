@@ -32,10 +32,12 @@ _SCENARIOS = [
 def test_sweep_results_unchanged_after_session_port() -> None:
     """Golden comparison: the DssSession port must not move any value.
 
-    Discrete fields compare exactly; continuous solver outputs compare with a
-    ``rel=1e-9`` tolerance (the S1 field-kind split — ~20x the largest
-    cross-platform drift observed in CI, far below any physical change),
-    enforced by the shared helper in ``tests/_golden.py``.
+    Discrete fields compare exactly; continuous solver outputs compare with
+    ``rel=1e-9`` plus a ``1e-9`` absolute floor (the S1 field-kind split —
+    ~20x the largest relative drift observed in CI on O(1) values, with the
+    floor covering near-zero continuous values whose absolute float noise a
+    pure relative rule would amplify), enforced by the shared helper in
+    ``tests/_golden.py``.
     """
     from dataclasses import asdict
 
