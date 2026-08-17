@@ -1,8 +1,23 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-08-06
+**Last updated:** 2026-08-18
 
 ## Current state
+
+**The 2026-08-16 shipping-integrity plan is in progress — PHASE-01 (v1.21.1) shipped.**
+`plans/2026-08-16-shipping-integrity-and-falsifiability-plan.md` repairs the shipping pipeline
+first, then closes the falsifiability and engine-port gaps it was hiding:
+
+- **PHASE-01 (v1.21.1):** the `mcp` extra is bounded `>=1.2,<2` (2.0.0 removed
+  `Server.list_tools`/`call_tool` and renamed `Tool.inputSchema`, breaking the installed server and
+  every CI `test`-matrix run since 2026-07-25); the golden sweep comparison applies the S1
+  field-kind split — exact on discrete fields, `rel=1e-9` plus an `abs=1e-9` floor on continuous
+  fields (the solver's float noise is absolute; on the golden sweep's near-zero `losses_kw`
+  — 0.0205 kW at PV ≈ load — a pure relative rule amplifies the observed 3.6e-11 kW drift to
+  1.74e-9 relative) — via the shared `tests/_golden.py::assert_hcsamples_match` with pinned
+  contract tests; the smart-inverter weak-feeder test now asserts the platform-independent
+  disjunction (raises on Windows / returns a non-fabricated delta on Linux). PHASE-02 (first-ever
+  GitHub Release, `workflow_dispatch`, version↔tag CI gate) is next.
 
 **The 2026-07-25 engine-safety plan is fully shipped (v1.17.1–v1.21.0).** All five phases of
 `plans/2026-07-25-engine-safety-fidelity-remediation-plan.md` are **complete**:
@@ -38,9 +53,9 @@
   after the port. Measured: a 2-scenario × 6-level sweep issues **36** Solve commands cold and **0**
   against a warmed cache.
 
-**Suite status:** 379 tests, `ruff check src tests` and `mypy` clean. **CI status:** not yet
-re-verified by a live GitHub Actions run — a human must push this branch and confirm the seven
-jobs. Do not assert green without naming the run.
+**Suite status:** 386 tests, `ruff check src tests` and `mypy` clean, coverage 81.43% (gate 80).
+**CI:** run 32069680417 — success — 2026-08-18 (`a96090e`), all seven jobs — the first green run on
+`main` since 2026-07-25.
 
 Everything before v1.17.1 (Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, the
 2026-07-15 "next frontier" arc, the 2026-07-11 post-v1 integrity plan, and the 2026-07-25 criteria
