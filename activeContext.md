@@ -4,9 +4,9 @@
 
 ## Current state
 
-**The 2026-08-16 shipping-integrity plan is in progress — PHASE-01 (v1.21.1) shipped.**
-`plans/2026-08-16-shipping-integrity-and-falsifiability-plan.md` repairs the shipping pipeline
-first, then closes the falsifiability and engine-port gaps it was hiding:
+**The 2026-08-16 shipping-integrity plan is in progress — PHASE-01 (v1.21.1) and PHASE-02 (v1.22.0)
+shipped.** `plans/2026-08-16-shipping-integrity-and-falsifiability-plan.md` repairs the shipping
+pipeline first, then closes the falsifiability and engine-port gaps it was hiding:
 
 - **PHASE-01 (v1.21.1):** the `mcp` extra is bounded `>=1.2,<2` (2.0.0 removed
   `Server.list_tools`/`call_tool` and renamed `Tool.inputSchema`, breaking the installed server and
@@ -16,8 +16,19 @@ first, then closes the falsifiability and engine-port gaps it was hiding:
   — 0.0205 kW at PV ≈ load — a pure relative rule amplifies the observed 3.6e-11 kW drift to
   1.74e-9 relative) — via the shared `tests/_golden.py::assert_hcsamples_match` with pinned
   contract tests; the smart-inverter weak-feeder test now asserts the platform-independent
-  disjunction (raises on Windows / returns a non-fabricated delta on Linux). PHASE-02 (first-ever
-  GitHub Release, `workflow_dispatch`, version↔tag CI gate) is next.
+  disjunction (raises on Windows / returns a non-fabricated delta on Linux).
+- **PHASE-02 (v1.22.0):** **the project's first GitHub Releases exist** — `v1.21.1` and `v1.22.0`,
+  each with sdist + wheel, each pushed as a single-tag push that fired the Release workflow
+  (confirming the bulk `--tags` push as the reason six earlier tags produced zero runs). The
+  Release workflow gained `workflow_dispatch`; a `version-tag` CI job +
+  `scripts/check_version_tag.py` fail CI when `pyproject.toml`'s version does not match the newest
+  reachable `v*` tag (`DSS_GRID_ALLOW_UNTAGGED=1` escape hatch; red between a bump push and its tag
+  by design); Dependabot switched `pip` → `uv` and the four GitHub-Actions PRs merged green one at
+  a time; `requires-python` bounded `>=3.11,<3.13`; README's Releases section now describes the
+  real pipeline. PHASE-03 (feature-falsifiability fixtures) is next.
+
+**Latest release:** `v1.22.0` — https://github.com/tah-allotrope/dss-grid/releases/tag/v1.22.0
+(previous: `v1.21.1`, the first-ever release).
 
 **The 2026-07-25 engine-safety plan is fully shipped (v1.17.1–v1.21.0).** All five phases of
 `plans/2026-07-25-engine-safety-fidelity-remediation-plan.md` are **complete**:
@@ -53,9 +64,12 @@ first, then closes the falsifiability and engine-port gaps it was hiding:
   after the port. Measured: a 2-scenario × 6-level sweep issues **36** Solve commands cold and **0**
   against a warmed cache.
 
-**Suite status:** 386 tests, `ruff check src tests` and `mypy` clean, coverage 81.43% (gate 80).
-**CI:** run 32069680417 — success — 2026-08-18 (`a96090e`), all seven jobs — the first green run on
-`main` since 2026-07-25.
+**Suite status:** 389 tests, `ruff check src tests` and `mypy` clean, coverage 81.43% (gate 80).
+**CI:** run 32072956166 (phase-02 bump push, `3d0538e`) — 7/8 green with `version-tag` red **by
+design** (version bumped before its tag exists; `v1.22.0` was pushed immediately after the other
+jobs went green). Release runs 32073595047 (`v1.21.1`) and 32073871066 (`v1.22.0`) — both success,
+each with sdist + wheel. The next `main` push completes with all eight jobs green (tag now
+reachable).
 
 Everything before v1.17.1 (Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, the
 2026-07-15 "next frontier" arc, the 2026-07-11 post-v1 integrity plan, and the 2026-07-25 criteria
