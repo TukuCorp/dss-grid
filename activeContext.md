@@ -65,11 +65,16 @@ pipeline first, then closes the falsifiability and engine-port gaps it was hidin
   against a warmed cache.
 
 **Suite status:** 389 tests, `ruff check src tests` and `mypy` clean, coverage 81.43% (gate 80).
-**CI:** run 32072956166 (phase-02 bump push, `3d0538e`) — 7/8 green with `version-tag` red **by
-design** (version bumped before its tag exists; `v1.22.0` was pushed immediately after the other
-jobs went green). Release runs 32073595047 (`v1.21.1`) and 32073871066 (`v1.22.0`) — both success,
-each with sdist + wheel. The next `main` push completes with all eight jobs green (tag now
-reachable).
+**CI:** run 32074219540 — success — 2026-08-18 (`86b540d`), **all eight jobs** (7 original +
+`version-tag`) — the bump-push run 32072956166 was 7/8 with `version-tag` red **by design** (version
+bumped before its tag exists; `v1.22.0` was pushed immediately after the other jobs went green).
+Release runs 32073595047 (`v1.21.1`) and 32073871066 (`v1.22.0`) — both success, each with
+sdist + wheel.
+
+**Pending backlog (RISK-02-02):** the Dependabot `uv` switch opened its first batch of five
+lock-bump PRs (#5 pandas, #6 pandapower, #7 anthropic, #8 mypy, #9 matplotlib). Merge in small
+groups with the full suite run against each — pandas 3.0 / pandapower 3.5 are majors and need real
+scrutiny, not a batch merge.
 
 Everything before v1.17.1 (Plans 1–4 of the NREL/UDICO replication, Task 3 TEA integration, the
 2026-07-15 "next frontier" arc, the 2026-07-11 post-v1 integrity plan, and the 2026-07-25 criteria
