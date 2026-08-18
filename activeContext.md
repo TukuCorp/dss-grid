@@ -51,8 +51,9 @@ hiding:
   — measured **32 → 1** solves on `branched/end_b` second run. **The full plan is now
   implemented** (all five phases of the 2026-08-16 plan shipped).
 
-**Latest release:** `v1.22.0` — https://github.com/tah-allotrope/dss-grid/releases/tag/v1.22.0
-(previous: `v1.21.1`, the first-ever release).
+**Latest release:** `v1.25.0` — https://github.com/tah-allotrope/dss-grid/releases/tag/v1.25.0
+(previous: `v1.22.0`; the shipping-integrity plan's Phases 3–5 shipped as v1.23.0/v1.24.0/v1.25.0
+in one continuous session, tagged at the final v1.25.0 commit).
 
 **The 2026-07-25 engine-safety plan is fully shipped (v1.17.1–v1.21.0).** All five phases of
 `plans/2026-07-25-engine-safety-fidelity-remediation-plan.md` are **complete**:
@@ -88,8 +89,13 @@ hiding:
   after the port. Measured: a 2-scenario × 6-level sweep issues **36** Solve commands cold and **0**
   against a warmed cache.
 
-**Suite status:** 436 tests, `ruff check src tests` and `mypy` clean, coverage gate 86. 2
-`xfail(strict=True)` — both the ASM-004 reactive-fixture volt-var smart-inverter uplift cases.
+**Suite status:** 434 tests, `ruff check src tests` and `mypy` clean, coverage 89% TOTAL (gate 86,
+raised in PHASE-04). 2 `xfail(strict=True)` — both the ASM-004 reactive-fixture volt-var
+smart-inverter uplift cases.
+**CI:** run 32116614703 — success — 2026-08-18 (`9f3d1e8`), the PHASE-05 completion commit; the
+`v1.25.0` Release run 32116619165 — success — with sdist + wheel. (The first `v1.25.0` release
+attempt failed a timeseries golden on Linux: `total_power_kw` drifts ~1.2e-9 relative across
+platforms; the comparison tolerance was relaxed to `rel=1e-8`.)
 **CI:** run 32074219540 — success — 2026-08-18 (`86b540d`), **all eight jobs** (7 original +
 `version-tag`) — the bump-push run 32072956166 was 7/8 with `version-tag` red **by design** (version
 bumped before its tag exists; `v1.22.0` was pushed immediately after the other jobs went green).
