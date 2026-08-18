@@ -183,29 +183,31 @@ def solve_pandapower(master_file: Path) -> CrossCheckResult:
     """
     import pandapower as pp
 
-    from dss_grid.solver import _load_dss, bus_pu_voltages, solve_snapshot
+    from dss_grid.engine import DssSession
+    from dss_grid.solver import bus_pu_voltages, solve_snapshot
 
-    dss = _load_dss()
-    solve_snapshot(master_file, dss=dss)
-    odss_v = {name: pu for pu, name in bus_pu_voltages(dss)[0]}
+    with DssSession() as session:
+        dss = session.raw()
+        solve_snapshot(master_file, dss=dss)
+        odss_v = {name: pu for pu, name in bus_pu_voltages(dss)[0]}
 
-    net, bus_idx = _build_net(dss)
-    skipped = _count_skipped_elements(dss)
-    try:
-        pp.runpp(net, calculate_voltage_angles=True, init="flat")
-        converged = bool(net["converged"])
-    except pp.LoadflowNotConverged:
-        converged = False
+        net, bus_idx = _build_net(dss)
+        skipped = _count_skipped_elements(dss)
+        try:
+            pp.runpp(net, calculate_voltage_angles=True, init="flat")
+            converged = bool(net["converged"])
+        except pp.LoadflowNotConverged:
+            converged = False
 
-    comparison: dict[str, tuple[float, float, float]] = {}
-    if converged:
-        vm = net.res_bus["vm_pu"]
-        for name, idx in bus_idx.items():
-            if name in odss_v and idx in vm.index:
-                o = odss_v[name]
-                p = float(vm.at[idx])
-                comparison[name] = (o, p, abs(o - p))
-    max_diff = max((v[2] for v in comparison.values()), default=float("inf"))
+        comparison: dict[str, tuple[float, float, float]] = {}
+        if converged:
+            vm = net.res_bus["vm_pu"]
+            for name, idx in bus_idx.items():
+                if name in odss_v and idx in vm.index:
+                    o = odss_v[name]
+                    p = float(vm.at[idx])
+                    comparison[name] = (o, p, abs(o - p))
+        max_diff = max((v[2] for v in comparison.values()), default=float("inf"))
     return CrossCheckResult(
         converged=converged,
         comparison=comparison,

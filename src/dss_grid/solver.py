@@ -7,9 +7,12 @@ therefore use *processes*, not threads (see :mod:`dss_grid.discover` /
 :class:`dss_grid.engine.DssSession` — the single explicit owner of engine
 access — rather than by this docstring alone; callers that need a multi-step
 engine operation sequence (``hosting_capacity.sweep``, the private-wire
-builder, the MCP child) hold a session. ``opendssdirect`` is imported lazily so
-that importing this module (and running the smoke tests) does not require the
-engine to be installed.
+builder, the MCP child) hold a session. As of v1.25.0 **every** engine entry in
+``src/dss_grid/`` goes through ``DssSession`` (enforced by
+``tests/test_engine_ownership.py``), so the process-wide lock provides full
+mutual exclusion rather than advisory protection. ``opendssdirect`` is imported
+lazily so that importing this module (and running the smoke tests) does not
+require the engine to be installed.
 """
 
 from __future__ import annotations
@@ -90,7 +93,14 @@ def solve_snapshot(
     the operating point reflects a different loading scenario (e.g. min-load).
     """
     if dss is None:
-        dss = _load_dss()
+        from dss_grid.engine import DssSession
+
+        with DssSession() as session:
+            return _solve_snapshot(session.raw(), master_file, load_mult)
+    return _solve_snapshot(dss, master_file, load_mult)
+
+
+def _solve_snapshot(dss: Any, master_file: Path, load_mult: float) -> SolveResult:
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
     if load_mult != 1.0:
@@ -158,10 +168,35 @@ def analyze_snapshot(
     :mod:`dss_grid.checks`, and the bus-voltage table — the analysis half of the
     partner's ``ip_feeder.py`` driver, restructured as a reusable function.
     """
+    if dss is None:
+        from dss_grid.engine import DssSession
+
+        with DssSession() as session:
+            return _analyze_snapshot(
+                session.raw(),
+                master_file,
+                upper_pu,
+                lower_pu,
+                transformer_max_pu,
+                line_max_pu,
+                load_mult,
+            )
+    return _analyze_snapshot(
+        dss, master_file, upper_pu, lower_pu, transformer_max_pu, line_max_pu, load_mult
+    )
+
+
+def _analyze_snapshot(
+    dss: Any,
+    master_file: Path,
+    upper_pu: float,
+    lower_pu: float,
+    transformer_max_pu: float,
+    line_max_pu: float,
+    load_mult: float,
+) -> SnapshotAnalysis:
     from dss_grid import checks
 
-    if dss is None:
-        dss = _load_dss()
     result = solve_snapshot(master_file, dss=dss, load_mult=load_mult)
     undervoltages, overvoltages = checks.check_voltage_violations(dss, upper_pu, lower_pu)
     transformer_overloads, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
@@ -242,7 +277,14 @@ def fault_study(master_file: Path, dss: Any | None = None) -> dict[str, float]:
     current magnitude.
     """
     if dss is None:
-        dss = _load_dss()
+        from dss_grid.engine import DssSession
+
+        with DssSession() as session:
+            return _fault_study(session.raw(), master_file)
+    return _fault_study(dss, master_file)
+
+
+def _fault_study(dss: Any, master_file: Path) -> dict[str, float]:
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
     _command(dss, "Set Mode=Faultstudy")
@@ -291,15 +333,55 @@ def solve_timeseries(
     synthesized proportionally to load kVA at the requested
     ``penetration_pct``, and OpenDSS ``Mode=Daily`` is stepped.
     """
-    from dss_grid import checks
+    if dss is None:
+        from dss_grid.engine import DssSession
+
+        with DssSession() as session:
+            return _solve_timeseries(
+                session.raw(),
+                master_file,
+                n_steps=n_steps,
+                penetration_pct=penetration_pct,
+                upper_pu=upper_pu,
+                lower_pu=lower_pu,
+                transformer_max_pu=transformer_max_pu,
+                line_max_pu=line_max_pu,
+                load_shape=load_shape,
+                pv_shape=pv_shape,
+            )
+    return _solve_timeseries(
+        dss,
+        master_file,
+        n_steps=n_steps,
+        penetration_pct=penetration_pct,
+        upper_pu=upper_pu,
+        lower_pu=lower_pu,
+        transformer_max_pu=transformer_max_pu,
+        line_max_pu=line_max_pu,
+        load_shape=load_shape,
+        pv_shape=pv_shape,
+    )
+
+
+def _solve_timeseries(
+    dss: Any,
+    master_file: Path,
+    *,
+    n_steps: int,
+    penetration_pct: float,
+    upper_pu: float,
+    lower_pu: float,
+    transformer_max_pu: float,
+    line_max_pu: float,
+    load_shape: list[float] | None,
+    pv_shape: list[float] | None,
+) -> list[TimeseriesResult]:
     from dss_grid.hosting_capacity import (
         _existing_pv_names,
         _scale_existing_pv,
         _synthesize_pv,
     )
 
-    if dss is None:
-        dss = _load_dss()
     master_file = Path(master_file)
 
     if load_shape is not None:
@@ -337,10 +419,13 @@ def solve_timeseries(
     for step in range(n_steps):
         _command(dss, "Solve")
         converged = bool(dss.Solution.Converged())
-        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-        line, _ = checks.check_line_overloads(dss, line_max_pu)
-        rev_flow = checks.check_reverse_power_flow(dss)
+        counts = _evaluate_qsts_step(
+            dss,
+            upper_pu=upper_pu,
+            lower_pu=lower_pu,
+            transformer_max_pu=transformer_max_pu,
+            line_max_pu=line_max_pu,
+        )
         bus_v, _, _ = bus_pu_voltages(dss)
         min_v = bus_v[0][0] if bus_v else 0.0
         max_v = bus_v[-1][0] if bus_v else 0.0
@@ -359,14 +444,52 @@ def solve_timeseries(
                 total_power_kw=total_power_kw,
                 losses_kw=losses_kw,
                 pct_losses=pct_losses,
-                n_overvoltages=len(over),
-                n_undervoltages=len(under),
-                n_xfmr_overloads=len(xfmr),
-                n_line_overloads=len(line),
-                reverse_flow=bool(rev_flow),
+                n_overvoltages=counts["overvoltage"],
+                n_undervoltages=counts["undervoltage"],
+                n_xfmr_overloads=counts["xfmr_overload"],
+                n_line_overloads=counts["line_overload"],
+                reverse_flow=bool(counts["reverse_flow"]),
             )
         )
     return results
+
+
+def _evaluate_qsts_step(
+    dss: Any,
+    *,
+    upper_pu: float,
+    lower_pu: float,
+    transformer_max_pu: float,
+    line_max_pu: float,
+) -> dict[str, int]:
+    """Evaluate every key in :data:`criteria.QSTS_CRITERIA` for one QSTS step.
+
+    The per-step evaluation derives its criteria set from the single registry
+    (``criteria.QSTS_CRITERIA``) rather than an inline four-check sequence, so
+    it cannot drift into a fifth independent criteria implementation. Returns
+    ``{key: violation_count}`` for each QSTS criterion.
+    """
+    from dss_grid import checks, criteria
+
+    counts: dict[str, int] = {}
+    for key in criteria.QSTS_CRITERIA:
+        if key == "overvoltage":
+            _, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+            counts[key] = len(over)
+        elif key == "undervoltage":
+            under, _ = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+            counts[key] = len(under)
+        elif key == "xfmr_overload":
+            xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
+            counts[key] = len(xfmr)
+        elif key == "line_overload":
+            line, _ = checks.check_line_overloads(dss, line_max_pu)
+            counts[key] = len(line)
+        elif key == "reverse_flow":
+            counts[key] = 1 if checks.check_reverse_power_flow(dss) else 0
+        else:  # pragma: no cover - QSTS_CRITERIA is a closed set
+            raise AssertionError(f"unhandled QSTS criterion {key!r}")
+    return counts
 
 
 def _synthetic_load_shape(n_steps: int) -> list[float]:

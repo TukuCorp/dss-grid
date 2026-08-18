@@ -326,6 +326,14 @@ def write_controls_comparison_csv(result_dir: Path, result: dict[str, Any]) -> P
             "Value": result.get("delta_of", 0.0),
         },
         {
+            "Metric": "Controls detected",
+            "Value": result.get(
+                "controls_detected",
+                bool(result.get("regulator_present", False))
+                or bool(result.get("capacitor_present", False)),
+            ),
+        },
+        {
             "Metric": "Regulator present",
             "Value": result.get("regulator_present", False),
         },

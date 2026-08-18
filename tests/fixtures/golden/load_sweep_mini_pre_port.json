@@ -1,0 +1,53 @@
+[
+  {
+    "penetration_pct": 0.0,
+    "scenario": "peak",
+    "n_overvoltages": 0,
+    "n_undervoltages": 0,
+    "n_xfmr_overloads": 0,
+    "n_line_overloads": 0,
+    "reverse_flow": false,
+    "min_pu_voltage": 0.9832488660500963,
+    "max_pu_voltage": 0.9999999152514372,
+    "converged": true,
+    "n_protection_violations": 0,
+    "n_flicker_violations": 0,
+    "n_losses_violations": 0,
+    "losses_kw": 2.105419638851803,
+    "pv_kw": 0.0
+  },
+  {
+    "penetration_pct": 10.0,
+    "scenario": "peak",
+    "n_overvoltages": 0,
+    "n_undervoltages": 0,
+    "n_xfmr_overloads": 0,
+    "n_line_overloads": 0,
+    "reverse_flow": false,
+    "min_pu_voltage": 0.9814946944119955,
+    "max_pu_voltage": 0.9999999064636581,
+    "converged": true,
+    "n_protection_violations": 0,
+    "n_flicker_violations": 0,
+    "n_losses_violations": 0,
+    "losses_kw": 2.556608535016305,
+    "pv_kw": 0.0
+  },
+  {
+    "penetration_pct": 20.0,
+    "scenario": "peak",
+    "n_overvoltages": 0,
+    "n_undervoltages": 0,
+    "n_xfmr_overloads": 0,
+    "n_line_overloads": 0,
+    "reverse_flow": false,
+    "min_pu_voltage": 0.9797254037813925,
+    "max_pu_voltage": 0.9999998976203357,
+    "converged": true,
+    "n_protection_violations": 0,
+    "n_flicker_violations": 0,
+    "n_losses_violations": 0,
+    "losses_kw": 3.0534801533478895,
+    "pv_kw": 0.0
+  }
+]

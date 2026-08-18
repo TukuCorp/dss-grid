@@ -118,6 +118,39 @@ CRITERIA: tuple[Criterion, ...] = (
 _BY_KEY: dict[str, Criterion] = {c.key: c for c in CRITERIA}
 
 
+def validate_subset(keys: Sequence[str]) -> tuple[str, ...]:
+    """Return ``tuple(keys)`` when every entry is a key in :data:`CRITERIA`.
+
+    Raises ``KeyError`` naming the first unknown key otherwise. Called at
+    import time on :data:`STOCHASTIC_CRITERIA` and :data:`QSTS_CRITERIA` so a
+    typo cannot ship.
+    """
+    for key in keys:
+        if key not in _BY_KEY:
+            raise KeyError(f"unknown criterion key {key!r} (not in CRITERIA)")
+    return tuple(keys)
+
+
+# The exact criteria the Monte-Carlo PV-siting path evaluates per trial. The
+# stochastic path must share the single criteria registry (this module); it
+# deliberately does NOT evaluate protection, flicker, or losses: protection
+# needs an extra fault study, flicker needs a DER-off re-solve, and losses
+# needs a per-scenario zero-PV baseline — each multiplies per-trial solve cost
+# that a Monte-Carlo draw cannot afford. Recorded in ``stochastic.json`` so a
+# reader can see which criteria the P50 is measured against.
+STOCHASTIC_CRITERIA: tuple[str, ...] = validate_subset(
+    ("overvoltage", "undervoltage", "xfmr_overload", "line_overload", "reverse_flow")
+)
+
+# The exact criteria the quasi-static time-series (QSTS) path evaluates per
+# step. The QSTS path excludes protection (needs a fault study per step),
+# flicker (needs a DER-off re-solve per step), and losses (needs a per-step
+# zero-PV baseline) — each would multiply the per-step solve cost.
+QSTS_CRITERIA: tuple[str, ...] = validate_subset(
+    ("overvoltage", "undervoltage", "xfmr_overload", "line_overload", "reverse_flow")
+)
+
+
 def criterion_by_key(key: str) -> Criterion:
     """Return the criterion matching ``key``; raises ``KeyError`` if unknown."""
     return _BY_KEY[key]

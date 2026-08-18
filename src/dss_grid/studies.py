@@ -169,7 +169,7 @@ def run_private_wire_study(
     """
     from dss_grid.private_wire import build_private_wire, size_bess_for_constraints
     from dss_grid.run_context import write_run_provenance
-    from dss_grid.solver import _command, _load_dss
+    from dss_grid.solver import _command
 
     poc = cfg.point_of_connection
     distance_km = cfg.line_length_km
@@ -237,33 +237,36 @@ def run_private_wire_study(
         },
     )
 
-    dss = _load_dss()
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{master_file}"')
-    bases_str = ", ".join(str(v) for v in voltage_bases_kv)
-    _command(dss, f"Set Voltagebases=[{bases_str}]")
-    _command(dss, "Calcvoltagebases")
-    _command(dss, "Solve")
-    baseline_kw = dss.Circuit.TotalPower()[0] * -1
+    from dss_grid.engine import DssSession
 
-    build_private_wire(
-        dss,
-        point_of_connection=poc,
-        line_length_km=distance_km,
-        remote_pv_kw=remote_pv_kw,
-        remote_bess_kw=remote_bess_kw,
-        remote_bess_kwh=remote_bess_kwh,
-        scenario=scenario,
-        bess_dispatch=bess_dispatch,
-        substation_sc_mva=substation_sc_mva,
-        substation_xr_ratio=substation_xr_ratio,
-    )
-    # Re-calc voltage bases so the private-wire remote bus (created above)
-    # gets a proper base instead of the kVBase=0 that makes its p.u. voltages
-    # read as false overvoltages.
-    _command(dss, "Calcvoltagebases")
-    _command(dss, "Solve")
-    augmented_kw = dss.Circuit.TotalPower()[0] * -1
+    with DssSession() as session:
+        dss = session.raw()
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        bases_str = ", ".join(str(v) for v in voltage_bases_kv)
+        _command(dss, f"Set Voltagebases=[{bases_str}]")
+        _command(dss, "Calcvoltagebases")
+        _command(dss, "Solve")
+        baseline_kw = dss.Circuit.TotalPower()[0] * -1
+
+        build_private_wire(
+            dss,
+            point_of_connection=poc,
+            line_length_km=distance_km,
+            remote_pv_kw=remote_pv_kw,
+            remote_bess_kw=remote_bess_kw,
+            remote_bess_kwh=remote_bess_kwh,
+            scenario=scenario,
+            bess_dispatch=bess_dispatch,
+            substation_sc_mva=substation_sc_mva,
+            substation_xr_ratio=substation_xr_ratio,
+        )
+        # Re-calc voltage bases so the private-wire remote bus (created above)
+        # gets a proper base instead of the kVBase=0 that makes its p.u. voltages
+        # read as false overvoltages.
+        _command(dss, "Calcvoltagebases")
+        _command(dss, "Solve")
+        augmented_kw = dss.Circuit.TotalPower()[0] * -1
 
     rows = [
         {

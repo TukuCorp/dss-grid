@@ -13,21 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from dss_grid import criteria
+from dss_grid.criteria import STOCHASTIC_CRITERIA  # re-export for backward compat
 
-# The exact criteria the Monte-Carlo PV-siting path evaluates per trial. The
-# stochastic path must share the single criteria registry (``criteria.py``);
-# it deliberately does NOT evaluate protection, flicker, or losses: protection
-# needs an extra fault study, flicker needs a DER-off re-solve, and losses
-# needs a per-scenario zero-PV baseline — each multiplies per-trial solve cost
-# that a Monte-Carlo draw cannot afford. Recorded in ``stochastic.json`` so a
-# reader can see which criteria the P50 is measured against.
-STOCHASTIC_CRITERIA: tuple[str, ...] = (
-    "overvoltage",
-    "undervoltage",
-    "xfmr_overload",
-    "line_overload",
-    "reverse_flow",
-)
+# STOCHASTIC_CRITERIA now lives in ``criteria.py`` (the single criteria
+# registry) and is re-exported above so
+# ``from dss_grid.hosting_capacity import STOCHASTIC_CRITERIA`` keeps
+# resolving to the same object. See its docstring there.
 
 
 @dataclass
@@ -384,27 +375,30 @@ def protection_report(
     :func:`dss_grid.protection.check_protection_impact`. Returns ``[]`` when
     ``penetrations_pct`` is empty.
     """
-    from dss_grid.solver import _command, _load_dss, fault_study_in_place
+    from dss_grid.engine import DssSession
+    from dss_grid.solver import _command, fault_study_in_place
 
     if not penetrations_pct:
         return []
     ratings = interrupting_ratings or {}
     master_file = Path(master_file)
-    dss = _load_dss()
 
-    def _solve_at(pct: float) -> dict[str, float]:
-        factor = pct / 100.0
-        _command(dss, "Clear")
-        _command(dss, f'Redirect "{master_file}"')
-        if _existing_pv_names(dss):
-            _scale_existing_pv(dss, factor)
-        else:
-            _synthesize_pv(dss, factor)
-        _command(dss, "Solve")
-        return fault_study_in_place(dss)
+    with DssSession() as session:
+        dss = session.raw()
 
-    faults_base = _solve_at(min(penetrations_pct))
-    faults_max = _solve_at(max(penetrations_pct))
+        def _solve_at(pct: float) -> dict[str, float]:
+            factor = pct / 100.0
+            _command(dss, "Clear")
+            _command(dss, f'Redirect "{master_file}"')
+            if _existing_pv_names(dss):
+                _scale_existing_pv(dss, factor)
+            else:
+                _synthesize_pv(dss, factor)
+            _command(dss, "Solve")
+            return fault_study_in_place(dss)
+
+        faults_base = _solve_at(min(penetrations_pct))
+        faults_max = _solve_at(max(penetrations_pct))
 
     rows: list[dict[str, Any]] = []
     for bus in sorted(faults_max):
@@ -671,6 +665,74 @@ def _evaluate_bus_pv(
     )
 
 
+def _evaluate_bus_pv_cached(
+    dss: Any,
+    master_file: Path,
+    bus: str,
+    kva: float,
+    kv: float,
+    phases: int,
+    *,
+    cache: Any | None,
+    input_hashes: list[str] | None,
+    scenarios: list[dict[str, Any]] | None,
+    upper_pu: float,
+    lower_pu: float,
+    transformer_max_pu: float,
+    line_max_pu: float,
+    voltage_step_pct: float,
+    base_verdict: str | None,
+    base_der_on_v: list[dict[str, float]] | None,
+) -> bool:
+    """Memoize :func:`_evaluate_bus_pv`'s verdict in a :class:`SolveCache`.
+
+    The locational path evaluates many ``(bus, kva)`` combinations; content-
+    addressing the verdict lets a second run (or a second call sharing the
+    cache) skip re-solving identical combinations. The key covers the model
+    input hashes, the bus, the placed PV size, and every criterion-affecting
+    bound — the same granularity ``stochastic_hosting_capacity`` uses.
+    """
+    key = None
+    if cache is not None and input_hashes:
+        key = cache.key(
+            input_hashes,
+            {
+                "bus": bus,
+                "kv": kv,
+                "phases": phases,
+                "kva": kva,
+                "upper_pu": upper_pu,
+                "lower_pu": lower_pu,
+                "transformer_max_pu": transformer_max_pu,
+                "line_max_pu": line_max_pu,
+                "voltage_step_pct": voltage_step_pct,
+                "base_verdict": base_verdict,
+            },
+        )
+        got = cache.get(key)
+        if got is not None:
+            return bool(got["ok"])
+    ok = _evaluate_bus_pv(
+        dss,
+        master_file,
+        bus,
+        kva,
+        kv,
+        phases,
+        scenarios=scenarios,
+        upper_pu=upper_pu,
+        lower_pu=lower_pu,
+        transformer_max_pu=transformer_max_pu,
+        line_max_pu=line_max_pu,
+        voltage_step_pct=voltage_step_pct,
+        base_verdict=base_verdict,
+        base_der_on_v=base_der_on_v,
+    )
+    if cache is not None and input_hashes and key is not None:
+        cache.put(key, {"ok": ok})
+    return ok
+
+
 def _coarse_scan(
     master_file: Path,
     bus: str,
@@ -682,27 +744,41 @@ def _coarse_scan(
     *,
     base_verdict: str | None = None,
     base_der_on_v: list[dict[str, float]] | None = None,
+    cache: Any | None = None,
+    input_hashes: list[str] | None = None,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
 ) -> list[bool]:
     """Run a coarse linear scan from 0 to hi to detect non-monotonic violation onset."""
-    from dss_grid.solver import _load_dss
+    from dss_grid.engine import DssSession
 
     results: list[bool] = []
-    for i in range(n_steps + 1):
-        kva = hi * i / n_steps
-        dss_inner = _load_dss()
-        results.append(
-            _evaluate_bus_pv(
-                dss_inner,
-                master_file,
-                bus,
-                kva,
-                kv,
-                phases,
-                scenarios=scenarios,
-                base_verdict=base_verdict,
-                base_der_on_v=base_der_on_v,
+    with DssSession() as session:
+        dss = session.raw()
+        for i in range(n_steps + 1):
+            kva = hi * i / n_steps
+            results.append(
+                _evaluate_bus_pv_cached(
+                    dss,
+                    master_file,
+                    bus,
+                    kva,
+                    kv,
+                    phases,
+                    cache=cache,
+                    input_hashes=input_hashes,
+                    scenarios=scenarios,
+                    upper_pu=upper_pu,
+                    lower_pu=lower_pu,
+                    transformer_max_pu=transformer_max_pu,
+                    line_max_pu=line_max_pu,
+                    voltage_step_pct=0.03,
+                    base_verdict=base_verdict,
+                    base_der_on_v=base_der_on_v,
+                )
             )
-        )
     return results
 
 
@@ -719,6 +795,7 @@ def exact_hosting_capacity(
     dss: Any | None = None,
     base_verdict: str | None = None,
     base_der_on_v: list[dict[str, float]] | None = None,
+    cache: Any | None = None,
 ) -> float:
     """Return the maximum DER kVA at ``bus`` with zero violations via binary search.
 
@@ -735,17 +812,74 @@ def exact_hosting_capacity(
     otherwise it is computed once, here. When the base case is infeasible,
     returns ``lo`` immediately without running the coarse scan or bisection.
 
+    ``cache`` (a :class:`dss_grid.solve_cache.SolveCache`, optional) memoizes
+    each per-``(bus, kva)`` violation verdict (see
+    :func:`_evaluate_bus_pv_cached`) so a repeated search issues fewer solves.
+
     ``opendssdirect`` is a process-global singleton (see
     :mod:`dss_grid.solver`'s module docstring): ``dss`` and every internal
-    ``_load_dss()`` call return the *same* module object, not independent
-    engines. Isolation across buses in :func:`locational_hosting_capacity`
+    session return the *same* module object, not independent engines.
+    Isolation across buses in :func:`locational_hosting_capacity`
     comes solely from its ``ProcessPoolExecutor``, one process per worker.
     """
-    from dss_grid.solver import _load_dss
+    input_hashes: list[str] | None = None
+    if cache is not None:
+        from dss_grid.results import collect_input_files, sha256_file
+
+        input_hashes = [sha256_file(f) for f in collect_input_files(master_file)]
 
     if dss is None:
-        dss = _load_dss()
+        from dss_grid.engine import DssSession
 
+        with DssSession() as session:
+            return _exact_hosting_capacity(
+                session.raw(),
+                master_file,
+                bus,
+                kv,
+                phases,
+                lo=lo,
+                hi=hi,
+                tol_kva=tol_kva,
+                scenarios=scenarios,
+                base_verdict=base_verdict,
+                base_der_on_v=base_der_on_v,
+                cache=cache,
+                input_hashes=input_hashes,
+            )
+    return _exact_hosting_capacity(
+        dss,
+        master_file,
+        bus,
+        kv,
+        phases,
+        lo=lo,
+        hi=hi,
+        tol_kva=tol_kva,
+        scenarios=scenarios,
+        base_verdict=base_verdict,
+        base_der_on_v=base_der_on_v,
+        cache=cache,
+        input_hashes=input_hashes,
+    )
+
+
+def _exact_hosting_capacity(
+    dss: Any,
+    master_file: Path,
+    bus: str,
+    kv: float,
+    phases: int,
+    *,
+    lo: float,
+    hi: float,
+    tol_kva: float,
+    scenarios: list[dict[str, Any]] | None,
+    base_verdict: str | None,
+    base_der_on_v: list[dict[str, float]] | None,
+    cache: Any | None = None,
+    input_hashes: list[str] | None = None,
+) -> float:
     if base_verdict is None:
         base_verdict, base_der_on_v = _evaluate_base_case_full(dss, master_file, scenarios)
     if base_verdict != "none":
@@ -760,6 +894,8 @@ def exact_hosting_capacity(
         scenarios=scenarios,
         base_verdict=base_verdict,
         base_der_on_v=base_der_on_v,
+        cache=cache,
+        input_hashes=input_hashes,
     )
 
     transitions = sum(1 for i in range(1, len(coarse)) if coarse[i] != coarse[i - 1])
@@ -770,15 +906,21 @@ def exact_hosting_capacity(
         best = lo
         kva = lo
         while kva <= hi:
-            d = _load_dss()
-            if _evaluate_bus_pv(
-                d,
+            if _evaluate_bus_pv_cached(
+                dss,
                 master_file,
                 bus,
                 kva,
                 kv,
                 phases,
+                cache=cache,
+                input_hashes=input_hashes,
                 scenarios=scenarios,
+                upper_pu=1.05,
+                lower_pu=0.95,
+                transformer_max_pu=1.0,
+                line_max_pu=1.0,
+                voltage_step_pct=0.03,
                 base_verdict=base_verdict,
                 base_der_on_v=base_der_on_v,
             ):
@@ -789,15 +931,21 @@ def exact_hosting_capacity(
     left, right = lo, hi
     while right - left > tol_kva:
         mid = (left + right) / 2.0
-        d = _load_dss()
-        ok = _evaluate_bus_pv(
-            d,
+        ok = _evaluate_bus_pv_cached(
+            dss,
             master_file,
             bus,
             mid,
             kv,
             phases,
+            cache=cache,
+            input_hashes=input_hashes,
             scenarios=scenarios,
+            upper_pu=1.05,
+            lower_pu=0.95,
+            transformer_max_pu=1.0,
+            line_max_pu=1.0,
+            voltage_step_pct=0.03,
             base_verdict=base_verdict,
             base_der_on_v=base_der_on_v,
         )
@@ -815,30 +963,32 @@ def candidate_buses(master_file: Path) -> list[tuple[str, float, int]]:
     1. Buses that have a load element attached
     2. Three-phase primary nodes (kv >= 10)
     """
-    from dss_grid.solver import _command, _load_dss
+    from dss_grid.engine import DssSession
+    from dss_grid.solver import _command
 
-    dss = _load_dss()
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{master_file}"')
-    _command(dss, "Solve")
+    with DssSession() as session:
+        dss = session.raw()
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        _command(dss, "Solve")
 
-    load_buses: set[str] = set()
-    dss.Circuit.SetActiveClass("Load")
-    f = dss.ActiveClass.First()
-    while f > 0:
-        bus1 = dss.Properties.Value("bus1").split(".")[0]
-        load_buses.add(bus1)
-        f = dss.ActiveClass.Next()
+        load_buses: set[str] = set()
+        dss.Circuit.SetActiveClass("Load")
+        f = dss.ActiveClass.First()
+        while f > 0:
+            bus1 = dss.Properties.Value("bus1").split(".")[0]
+            load_buses.add(bus1)
+            f = dss.ActiveClass.Next()
 
-    candidates: list[tuple[str, float, int]] = []
-    for name in dss.Circuit.AllBusNames():
-        dss.Circuit.SetActiveBus(name)
-        kv = abs(dss.Bus.kVBase())
-        phases = dss.Bus.NumNodes()
-        in_loads = name in load_buses
-        is_primary = phases >= 3 and kv >= 10.0
-        if in_loads or is_primary:
-            candidates.append((name, kv, phases))
+        candidates: list[tuple[str, float, int]] = []
+        for name in dss.Circuit.AllBusNames():
+            dss.Circuit.SetActiveBus(name)
+            kv = abs(dss.Bus.kVBase())
+            phases = dss.Bus.NumNodes()
+            in_loads = name in load_buses
+            is_primary = phases >= 3 and kv >= 10.0
+            if in_loads or is_primary:
+                candidates.append((name, kv, phases))
     return sorted(set(candidates))
 
 
@@ -867,46 +1017,54 @@ def _locational_hc_one(args: tuple) -> LocationalHCResult:
     as "PV causes undervoltage here" on a feeder that was already
     undervoltage with no PV present at all.
     """
-    master_file, bus, kv, phases, hi, tol_kva, feeder = args
-    from dss_grid.solver import _command, _load_dss
+    master_file, bus, kv, phases, hi, tol_kva, feeder, cache_dir = args
+    from dss_grid.engine import DssSession
+    from dss_grid.solve_cache import SolveCache
+    from dss_grid.solver import _command
 
-    dss = _load_dss()
-    base_verdict, base_der_on_v = _evaluate_base_case_full(dss, Path(master_file))
+    cache = SolveCache(Path(cache_dir)) if cache_dir else None
 
-    if base_verdict != "none":
-        hc = 0.0
-        binding = "baseline_infeasible"
-    else:
-        hc = exact_hosting_capacity(
-            Path(master_file),
-            bus,
-            kv,
-            phases,
-            hi=hi,
-            tol_kva=tol_kva,
-            dss=dss,
-            base_verdict=base_verdict,
-            base_der_on_v=base_der_on_v,
-        )
-        if hc >= hi:
-            # No violation found anywhere up to the search ceiling.
-            binding = "none"
+    # Construct the session inside the worker process (Windows spawn): do not
+    # pass a DssSession across the process boundary (RISK-05-02).
+    with DssSession() as session:
+        dss = session.raw()
+        base_verdict, base_der_on_v = _evaluate_base_case_full(dss, Path(master_file))
+
+        if base_verdict != "none":
+            hc = 0.0
+            binding = "baseline_infeasible"
         else:
-            binding = _evaluate_bus_pv_detail(
-                dss,
+            hc = exact_hosting_capacity(
                 Path(master_file),
                 bus,
-                hc + tol_kva,
                 kv,
                 phases,
+                hi=hi,
+                tol_kva=tol_kva,
+                dss=dss,
                 base_verdict=base_verdict,
                 base_der_on_v=base_der_on_v,
+                cache=cache,
             )
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{Path(master_file)}"')
-    _command(dss, "Solve")
-    dss.Circuit.SetActiveBus(bus)
-    dist = dss.Bus.Distance()
+            if hc >= hi:
+                # No violation found anywhere up to the search ceiling.
+                binding = "none"
+            else:
+                binding = _evaluate_bus_pv_detail(
+                    dss,
+                    Path(master_file),
+                    bus,
+                    hc + tol_kva,
+                    kv,
+                    phases,
+                    base_verdict=base_verdict,
+                    base_der_on_v=base_der_on_v,
+                )
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{Path(master_file)}"')
+        _command(dss, "Solve")
+        dss.Circuit.SetActiveBus(bus)
+        dist = dss.Bus.Distance()
     return LocationalHCResult(
         bus=bus,
         hc_kva=hc,
@@ -926,19 +1084,26 @@ def locational_hosting_capacity(
     tol_kva: float = 1.0,
     max_workers: int | None = None,
     feeder_label: str = "",
+    cache: Any | None = None,
 ) -> list[LocationalHCResult]:
     """Compute centralized HC at every candidate bus in parallel.
 
     Returns a list of :class:`LocationalHCResult` sorted by bus name.
     When ``buses`` is None, auto-discovers candidates via :func:`candidate_buses`.
+    ``cache`` (a :class:`dss_grid.solve_cache.SolveCache`, optional) is shared
+    across the worker processes (each worker constructs its own handle on the
+    same cache directory) so repeated runs skip re-solving identical
+    ``(bus, kva)`` combinations.
     """
     from concurrent.futures import ProcessPoolExecutor, as_completed
 
     if buses is None:
         buses = candidate_buses(master_file)
 
+    cache_dir = str(cache.cache_dir) if cache is not None and not cache.disabled else None
     args_list = [
-        (str(master_file), bus, kv, phases, hi, tol_kva, feeder_label) for bus, kv, phases in buses
+        (str(master_file), bus, kv, phases, hi, tol_kva, feeder_label, cache_dir)
+        for bus, kv, phases in buses
     ]
 
     results: list[LocationalHCResult] = []
@@ -1090,16 +1255,18 @@ def stochastic_hosting_capacity(
     """
     import random as _random
 
-    from dss_grid.solver import _command, _load_dss
+    from dss_grid.engine import DssSession
+    from dss_grid.solver import _command
 
     master_file = Path(master_file)
     ladder = sorted(penetrations_pct)
     rng = _random.Random(seed)
 
-    dss = _load_dss()
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{master_file}"')
-    loads = _load_buses(dss)
+    with DssSession() as session:
+        dss = session.raw()
+        _command(dss, "Clear")
+        _command(dss, f'Redirect "{master_file}"')
+        loads = _load_buses(dss)
     total_kva = sum(kva for _, _, _, _, kva in loads)
 
     input_hashes: list[str] = []
@@ -1130,7 +1297,7 @@ def stochastic_hosting_capacity(
                 violation_free = bool(cached["violation_free"])
             else:
                 violation_free = _stochastic_trial_violation_free(
-                    dss,
+                    None,
                     master_file,
                     subset,
                     p,
@@ -1190,11 +1357,36 @@ def load_sweep(
     existing load at every load bus. Binding criteria are undervoltage and
     thermal overload. Uses peak scenario only.
     """
-    from dss_grid import checks
-    from dss_grid.solver import _command, _load_dss, bus_pu_voltages
-
     if dss is None:
-        dss = _load_dss()
+        from dss_grid.engine import DssSession
+
+        with DssSession() as session:
+            return _load_sweep(
+                session.raw(),
+                master_file,
+                load_factors,
+                upper_pu,
+                lower_pu,
+                transformer_max_pu,
+                line_max_pu,
+            )
+    return _load_sweep(
+        dss, master_file, load_factors, upper_pu, lower_pu, transformer_max_pu, line_max_pu
+    )
+
+
+def _load_sweep(
+    dss: Any,
+    master_file: Path,
+    load_factors: list[float],
+    upper_pu: float,
+    lower_pu: float,
+    transformer_max_pu: float,
+    line_max_pu: float,
+) -> list[HCSample]:
+    from dss_grid import checks
+    from dss_grid.solver import _command, bus_pu_voltages
+
     master_file = Path(master_file)
     samples: list[HCSample] = []
     scenarios = [{"name": "peak", "load_mult": 1.0}]
@@ -1247,15 +1439,24 @@ def load_hosting_capacity(
     Uses binary search on the load factor (0 to ``hi_factor``).
     Buses are identified as load buses.
     """
-    from dss_grid.solver import _load_dss
-
     if dss is None:
-        dss = _load_dss()
+        from dss_grid.engine import DssSession
 
+        with DssSession() as session:
+            return _load_hosting_capacity(session.raw(), master_file, hi_factor, tol)
+    return _load_hosting_capacity(dss, master_file, hi_factor, tol)
+
+
+def _load_hosting_capacity(
+    dss: Any,
+    master_file: Path,
+    hi_factor: float,
+    tol: float,
+) -> float:
     def _ok(lf: float) -> bool:
-        d = _load_dss()
         return all(
-            s.total_violations == 0 and s.converged for s in load_sweep(master_file, [lf], dss=d)
+            s.total_violations == 0 and s.converged
+            for s in load_sweep(master_file, [lf], dss=dss)
         )
 
     if _ok(hi_factor):
@@ -1303,9 +1504,17 @@ def controls_comparison(
     Returns a dict with ICA-SG/ICA-OF HC for the default (controls on) and
     ``ControlMode=OFF`` (controls disabled) cases, plus the detected control
     device presence.
+
+    The second (controls-off) sweep is **short-circuited** when the feeder has
+    no voltage-control devices: the circuit is loaded once, ``controls_present``
+    is consulted, and on a feeder with neither a regulator/LTC nor a capacitor
+    control the ``without_controls`` metrics are set equal to the
+    ``with_controls`` ones, both deltas to ``0.0``, and
+    ``"controls_detected": False``. On every feeder except
+    ``tests/fixtures/regulated/`` this halves the solve count.
     """
     from dss_grid.checks import controls_present
-    from dss_grid.solver import _command, _load_dss
+    from dss_grid.engine import DssSession
 
     if penetrations_pct is None:
         penetrations_pct = [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
@@ -1314,21 +1523,27 @@ def controls_comparison(
         {"name": "min_load", "load_mult": 0.3},
     ]
 
+    with DssSession() as session:
+        session.load(master_file)
+        ctrl = controls_present(session.raw())
+
+    detected = bool(ctrl.get("regulator", False)) or bool(ctrl.get("capacitor", False))
+
     with_controls = sweep(
         master_file, penetrations_pct, scenarios=scenarios, control_mode="default"
     )
-    without_controls = sweep(master_file, penetrations_pct, scenarios=scenarios, control_mode="off")
-
     hc_with_sg = hosting_capacity_sg(with_controls)
-    hc_without_sg = hosting_capacity_sg(without_controls)
     hc_with_of = hosting_capacity_of(with_controls)
-    hc_without_of = hosting_capacity_of(without_controls)
 
-    dss = _load_dss()
-    _command(dss, "Clear")
-    _command(dss, f'Redirect "{Path(master_file)}"')
-    _command(dss, "Solve")
-    ctrl = controls_present(dss)
+    if detected:
+        without_controls = sweep(
+            master_file, penetrations_pct, scenarios=scenarios, control_mode="off"
+        )
+        hc_without_sg = hosting_capacity_sg(without_controls)
+        hc_without_of = hosting_capacity_of(without_controls)
+    else:
+        hc_without_sg = hc_with_sg
+        hc_without_of = hc_with_of
 
     return {
         "hc_with_controls_sg": hc_with_sg,
@@ -1339,6 +1554,7 @@ def controls_comparison(
         "delta_of": hc_with_of - hc_without_of,
         "regulator_present": ctrl.get("regulator", False),
         "capacitor_present": ctrl.get("capacitor", False),
+        "controls_detected": detected,
     }
 
 

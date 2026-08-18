@@ -43,3 +43,57 @@ operating point approaches the 1.02 p.u. deadband). `delta_sg` is therefore
 0.0/unmeasurable and the test pins the documented non-convergence instead of a
 fabricated uplift (see the test's docstring). Overvoltage and flicker are still
 covered by the matrix test's plain-sweep entries.
+
+## PHASE-03 fixtures: feature-efficacy (2026-08-16 plan)
+
+These fixtures exist so each *delta-producing* feature is falsifiable — a
+fixture on which that feature provably moves — enforced by
+`tests/test_feature_efficacy_matrix.py`. Each section records the measured
+numbers.
+
+### `regulated/Master.dss` — controls comparison (`dss-grid controls`)
+
+The only fixture with voltage-control devices: a switched capacitor bank at
+`mid` (`CapControl`, voltage mode) plus a step regulator (`RegControl`). The
+bank is ON at base load and switches OFF as PV export raises the voltage past
+its OFFsetting; a wide ON/OFFsetting deadband stops the control from hunting.
+With `ControlMode=OFF` the bank stays ON, so its Q injection pushes `mid` over
+1.05 p.u. at a lower penetration; with controls active the bank gets out of the
+way. The bank also raises the base voltage enough that overvoltage binds
+*before* flicker. The regulator sits at a high, wide-band setpoint so it stays
+near neutral and does not fight the cap (it exists so `regulator_present` is
+true, matching a real LTC + cap-bank feeder).
+
+Measured (`controls_comparison`, peak + min-load scenarios, ladder 0-200%):
+- `hc_with_controls_sg` = 100.0, `hc_without_controls_sg` = 50.0
+- `delta_sg` = +50.0, `delta_of` = 0.0
+- `regulator_present` = True, `capacitor_present` = True
+
+### `branched/Master.dss` — locational (per-bus) hosting capacity
+
+Two laterals of unequal length off `mid` (`lat_a` 2 km, `lat_b` 12 km), so the
+far lateral's bus has strictly lower hosting capacity than the near one.
+
+Measured (`locational_hosting_capacity`): `end_a` ˜ 3032 kVA (near lateral)
+vs `end_b` ˜ 1000 kVA (far lateral), `lv_a`/`lv_b` ˜ 499/490 kVA, `mid` ˜
+6085 kVA, `src` = 10000 kVA (search ceiling). Per-bus HC is non-uniform and
+`end_b < end_a` as asserted.
+
+### `reactive/Master.dss` — smart-inverter (volt-var) uplift — ASM-004 gap
+
+X/R-dominated (`R1=0.15, X1=1.20`, X/R=8) counterpart to `weak`, where a
+Q-only volt-var control *could* in principle arrest the voltage rise.
+
+**Measured finding (2026-08-18):** after exhaustively tuning source stiffness
+(25-150 MVA), line `R1`/`X1` (0.15-1.0 / 1.2-3.0), PV size (1000-3000 kVA),
+source `pu` (1.0-1.05), volt-var `Qmax` (0.25-0.44) and ramp start
+(1.02-1.10), with and without a raising capacitor, and load `pf` 0.95/1.0 —
+the OpenDSS `InvControl` either fails to converge ("Max Control Iterations
+Exceeded") once it starts absorbing reactive power on this X-dominated line,
+or (when absorption is too gentle to oscillate) produces no measurable delta.
+This is the same documented solver behavior the `weak` feeder exhibits. The
+strict `delta_sg > 0` assertion on this fixture is therefore marked
+`xfail(strict=True)` (ASM-004) in both `test_criteria_binding_matrix.py` and
+`test_feature_efficacy_matrix.py`; it will fail loudly the day a stable
+volt-var operating point is found. The `weak` fixture remains the documented
+R*P-driven counter-example where no uplift is fabricated.

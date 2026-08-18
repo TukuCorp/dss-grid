@@ -513,10 +513,14 @@ def timeseries(
     output_dir: Path = Path("runs/timeseries"),
 ) -> None:
     """Run a 24-step QSTS with synthetic load/PV shapes and write per-step CSV."""
+    from dataclasses import asdict
+
     from rich.console import Console
     from rich.table import Table
 
+    from dss_grid import criteria
     from dss_grid.reporter import write_timeseries_csv
+    from dss_grid.results import dump_result_json
     from dss_grid.run_context import write_run_provenance
     from dss_grid.solver import solve_timeseries
 
@@ -530,10 +534,22 @@ def timeseries(
         output_dir,
         command="timeseries",
         master_file=master_file,
-        config={"n_steps": n_steps, "penetration_pct": penetration_pct},
+        config={
+            "n_steps": n_steps,
+            "penetration_pct": penetration_pct,
+            "criteria_evaluated": list(criteria.QSTS_CRITERIA),
+        },
         extra={"n_steps": n_steps, "penetration_pct": penetration_pct},
     )
     csv_path = write_timeseries_csv(output_dir, results)
+    dump_result_json(
+        output_dir,
+        "timeseries",
+        {
+            "steps": [asdict(r) for r in results],
+            "criteria_evaluated": list(criteria.QSTS_CRITERIA),
+        },
+    )
 
     table = Table(title=f"QSTS ({n_steps} steps): {master_file}")
     table.add_column("Step")
@@ -543,7 +559,13 @@ def timeseries(
     table.add_column("Losses %", justify="right")
     table.add_column("Violations", justify="right")
     for r in results:
-        total_v = r.n_overvoltages + r.n_undervoltages + r.n_xfmr_overloads + r.n_line_overloads
+        total_v = (
+            r.n_overvoltages
+            + r.n_undervoltages
+            + r.n_xfmr_overloads
+            + r.n_line_overloads
+            + (1 if r.reverse_flow else 0)
+        )
         table.add_row(
             str(r.step),
             f"{r.hour:.1f}",

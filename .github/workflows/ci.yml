@@ -39,11 +39,11 @@ jobs:
         # files (mcp, deck, tea) actually run instead of silently vanishing
         # from both the pass count and the coverage denominator (v1.17.0's
         # gate was calibrated at 80% without these files running -- see
-        # CHANGELOG v1.17.1). Coverage floor measured locally with every
-        # extra installed (see CHANGELOG v1.17.1 for the measurement and the
-        # rounding-down-to-nearest-5 rule); raise it only after a fresh
-        # measurement shows headroom.
-        run: pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=80
+        # CHANGELOG v1.17.1). Floor re-measured in PHASE-04 (v1.24.0) with every
+        # extra installed and the 22 CLI smoke tests: measured 88% TOTAL on
+        # 2026-08-18, rounded down to 88, minus 2 cross-platform headroom
+        # (ASM-005) => 86. Never raise the floor above a freshly measured T.
+        run: pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=86
 
   test-locked:
     runs-on: ubuntu-latest

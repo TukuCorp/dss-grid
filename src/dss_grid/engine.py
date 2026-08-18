@@ -7,6 +7,11 @@ was enforced only by a docstring; ``DssSession`` is the enforcement point — a
 context manager that holds a process-wide re-entrant lock for the duration of
 one engine operation sequence (load -> place PV -> solve -> sample).
 
+As of v1.25.0 every engine entry in ``src/dss_grid/`` goes through ``DssSession``
+(no module calls ``_load_dss()`` directly except this one); the lock is no
+longer advisory. This is enforced by ``tests/test_engine_ownership.py``, which
+fails on any ``_load_dss(...)`` call outside ``engine.py``.
+
 The module stays importable without the OpenDSS engine: ``opendssdirect`` is
 imported lazily via ``solver._load_dss``, and every engine-consuming helper from
 ``hosting_capacity`` is imported lazily inside the methods that use it (that

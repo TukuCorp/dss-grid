@@ -59,6 +59,29 @@ _CONTINUOUS_HCSAMPLE_FIELDS: frozenset[str] = frozenset(
     }
 )
 
+_DISCRETE_TIMESERIES_FIELDS: frozenset[str] = frozenset(
+    {
+        "step",
+        "converged",
+        "n_overvoltages",
+        "n_undervoltages",
+        "n_xfmr_overloads",
+        "n_line_overloads",
+        "reverse_flow",
+    }
+)
+
+_CONTINUOUS_TIMESERIES_FIELDS: frozenset[str] = frozenset(
+    {
+        "hour",
+        "min_pu_voltage",
+        "max_pu_voltage",
+        "total_power_kw",
+        "losses_kw",
+        "pct_losses",
+    }
+)
+
 _KNOWN_FIELDS = _DISCRETE_HCSAMPLE_FIELDS | _CONTINUOUS_HCSAMPLE_FIELDS
 
 
@@ -114,3 +137,70 @@ def assert_hcsamples_match(
                     f"rel={rel}/abs={abs_tol} "
                     f"(actual {a[key]!r} vs expected {e[key]!r})"
                 )
+
+
+def _compare_lists(
+    actual: list[dict[str, Any]],
+    expected: list[dict[str, Any]],
+    *,
+    kind: str,
+    discrete: frozenset[str],
+    continuous: frozenset[str],
+    rel: float,
+    abs_tol: float,
+) -> None:
+    """General S1 field-kind-split comparison shared by every golden helper.
+
+    ``kind`` names the record type in error messages; ``discrete``/``continuous``
+    are the field sets for that record. A key in neither set is an error.
+    """
+    assert len(actual) == len(expected), (
+        f"{kind} count mismatch: actual has {len(actual)}, expected has {len(expected)}"
+    )
+    known = discrete | continuous
+    for index, (a, e) in enumerate(zip(actual, expected, strict=True)):
+        unclassified = sorted((set(a) - known) | (set(e) - known))
+        assert not unclassified, (
+            f"{kind}[{index}] has field(s) classified as neither discrete nor "
+            f"continuous ({unclassified}); classify them in tests/_golden.py"
+        )
+        assert set(a) == set(e), (
+            f"{kind}[{index}] key sets differ: "
+            f"only in actual {sorted(set(a) - set(e))}, "
+            f"only in expected {sorted(set(e) - set(a))}"
+        )
+        for key in sorted(a):
+            if key in discrete:
+                assert a[key] == e[key], (
+                    f"{kind}[{index}].{key}: discrete field differs "
+                    f"(actual {a[key]!r} != expected {e[key]!r})"
+                )
+            else:
+                assert a[key] == pytest.approx(e[key], rel=rel, abs=abs_tol), (
+                    f"{kind}[{index}].{key}: continuous field outside "
+                    f"rel={rel}/abs={abs_tol} "
+                    f"(actual {a[key]!r} vs expected {e[key]!r})"
+                )
+
+
+def assert_timeseries_match(
+    actual: list[dict[str, Any]],
+    expected: list[dict[str, Any]],
+    *,
+    rel: float = REL,
+    abs_tol: float = ABS,
+) -> None:
+    """Compare two ``TimeseriesResult``-as-dict lists with the S1 field-kind split.
+
+    Discrete (counts/flags/step) fields compare exactly; continuous solver
+    outputs (voltages, powers, losses) compare with ``pytest.approx``.
+    """
+    _compare_lists(
+        actual,
+        expected,
+        kind="timeseries",
+        discrete=_DISCRETE_TIMESERIES_FIELDS,
+        continuous=_CONTINUOUS_TIMESERIES_FIELDS,
+        rel=rel,
+        abs_tol=abs_tol,
+    )

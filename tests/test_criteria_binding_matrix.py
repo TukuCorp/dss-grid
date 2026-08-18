@@ -164,8 +164,34 @@ def test_binding_criterion_breaks_ties_by_declaration_order() -> None:
 
 
 @pytest.mark.slow
-def test_smart_inverter_uplift_is_nonzero_on_weak_feeder() -> None:
-    """PHASE-02 tuning finding — see tests/fixtures/README.md.
+@pytest.mark.xfail(
+    strict=True,
+    reason="ASM-004 (2026-08-16 plan): the OpenDSS volt-var InvControl fails to "
+    "converge once it absorbs reactive power on the X-dominated reactive feeder, "
+    "and no tuning produced a stable nonzero uplift — see tests/fixtures/README.md",
+)
+def test_smart_inverter_uplift_is_nonzero_on_reactive_feeder() -> None:
+    """PHASE-03: the X-dominated reactive feeder must show a strict nonzero uplift.
+
+    This is the fixture where a Q-only volt-var control *can* in principle move
+    the voltage, unlike `weak` (see the counter-example test below). The strict
+    assertion fails loudly the day a stable volt-var operating point is found.
+    """
+    from dss_grid.hosting_capacity import smart_inverter_comparison
+
+    result = smart_inverter_comparison(
+        Path("tests/fixtures/reactive/Master.dss"),
+        penetrations_pct=[0.0, 100.0, 200.0],
+        mode="volt-var",
+    )
+    for key in ("hc_plain_sg", "hc_smart_sg", "delta_sg"):
+        assert key in result, f"smart_inverter_comparison result missing {key!r}"
+    assert result["delta_sg"] > 0.0
+
+
+@pytest.mark.slow
+def test_smart_inverter_uplift_is_not_fabricated_on_resistive_feeder() -> None:
+    """The R*P-driven `weak` feeder is the documented counter-example.
 
     The weak feeder's overvoltage rise is R*P driven (16.5 ohm series
     resistance); an OpenDSS volt-var InvControl can absorb only reactive
@@ -176,13 +202,6 @@ def test_smart_inverter_uplift_is_nonzero_on_weak_feeder() -> None:
     on every platform and, when the call returns, asserts the outcome does
     not fabricate an uplift: ``delta_sg`` is a non-negative float and the
     result carries the ``hc_plain_sg`` / ``hc_smart_sg`` / ``delta_sg`` keys.
-
-    This permissiveness is temporary and deliberate: PHASE-03 of the
-    2026-08-16 shipping-integrity plan adds ``tests/fixtures/reactive/`` —
-    an X/R-dominated feeder where a Q-only volt-var control *can* move the
-    voltage — and replaces this test's weak-feeder case with a strict
-    nonzero-delta assertion there, keeping this feeder only as the documented
-    R*P-driven counter-example.
     """
     from dss_grid.hosting_capacity import smart_inverter_comparison
 

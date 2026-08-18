@@ -214,7 +214,8 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
                     "violations": int(row.get("Overvoltages", 0))
                     + int(row.get("Undervoltages", 0))
                     + int(row.get("Transformer overloads", 0))
-                    + int(row.get("Line overloads", 0)),
+                    + int(row.get("Line overloads", 0))
+                    + (1 if row.get("Reverse flow") else 0),
                 }
             )
         n_violating_steps = sum(1 for r in timeseries_rows if r["violations"] > 0)
@@ -222,6 +223,19 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
             f"A 24-hour quasi-static time-series (QSTS) run was performed using synthetic "
             f"illustrative load and PV shapes. {n_violating_steps} of {len(timeseries_rows)} "
             "steps recorded at least one violation."
+        )
+
+        manifest_path = run_dir / "manifest.json"
+        qsts_criteria = _criteria.QSTS_CRITERIA
+        if manifest_path.exists():
+            manifest = json.loads(manifest_path.read_text())
+            recorded = (manifest.get("config") or {}).get("criteria_evaluated")
+            if recorded:
+                qsts_criteria = tuple(recorded)
+        timeseries_text += (
+            " Criteria evaluated per step: "
+            + ", ".join(sorted(qsts_criteria))
+            + "."
         )
     else:
         timeseries_text = "*QSTS analysis not yet computed for this run.*"
@@ -236,7 +250,10 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
             "regulator_present": _controls_val(controls, "Regulator present", False),
             "capacitor_present": _controls_val(controls, "Capacitor control present", False),
         }
-        if controls_row["regulator_present"] or controls_row["capacitor_present"]:
+        controls_detected = bool(
+            _controls_val(controls, "Controls detected", False)
+        ) or bool(controls_row["regulator_present"] or controls_row["capacitor_present"])
+        if controls_detected:
             controls_text = (
                 f"Voltage controls are present (regulator={controls_row['regulator_present']}, "
                 f"capacitor={controls_row['capacitor_present']}). Disabling controls reduces the "
@@ -246,8 +263,9 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
             )
         else:
             controls_text = (
-                "No regulator or capacitor controls were detected in the model; the "
-                "with-controls and without-controls HC values are identical."
+                "No voltage-regulating devices were detected on this feeder, so the "
+                "controls-on and controls-off hosting-capacity cases are identical by "
+                "construction."
             )
     else:
         controls_text = "*Voltage-control comparison not yet computed for this run.*"

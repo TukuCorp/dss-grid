@@ -340,52 +340,19 @@ def size_bess_for_constraints(
     ``allow_export`` is True). Returns a :class:`BESSizingResult` with the sized
     BESS, the criteria/back-feed status, and the binding criterion.
     """
-    from dss_grid.solver import _load_dss
+    from dss_grid.engine import DssSession
 
-    dss = _load_dss()
+    with DssSession() as session:
+        dss = session.raw()
 
-    hi_crit, hi_back, hi_bind = _build_and_check(
-        dss,
-        master_file,
-        point_of_connection=point_of_connection,
-        line_length_km=line_length_km,
-        remote_pv_kw=remote_pv_kw,
-        bess_kw=hi_kw,
-        bess_kwh=hi_kw * duration_hours,
-        upper_pu=upper_pu,
-        lower_pu=lower_pu,
-        transformer_max_pu=transformer_max_pu,
-        line_max_pu=line_max_pu,
-        allow_export=allow_export,
-        scenario=scenario,
-        bess_dispatch=bess_dispatch,
-        substation_sc_mva=substation_sc_mva,
-        substation_xr_ratio=substation_xr_ratio,
-    )
-    if not (hi_crit and hi_back):
-        return BESSizingResult(
-            bess_kw=hi_kw,
-            bess_kwh=hi_kw * duration_hours,
-            criteria_ok=hi_crit,
-            backfeed_ok=hi_back,
-            binding=hi_bind,
-        )
-
-    # Invariant: `hi` always corresponds to a config that has already passed
-    # `_build_and_check` (established above and reasserted below), so the
-    # returned diagnostics for `bess_kw=hi` are always "all clear" — no need
-    # to carry over whichever branch the bisection loop happened to run last.
-    lo, hi = lo_kw, hi_kw
-    while hi - lo > tol_kw:
-        mid = (lo + hi) / 2.0
-        crit, back, _bind = _build_and_check(
+        hi_crit, hi_back, hi_bind = _build_and_check(
             dss,
             master_file,
             point_of_connection=point_of_connection,
             line_length_km=line_length_km,
             remote_pv_kw=remote_pv_kw,
-            bess_kw=mid,
-            bess_kwh=mid * duration_hours,
+            bess_kw=hi_kw,
+            bess_kwh=hi_kw * duration_hours,
             upper_pu=upper_pu,
             lower_pu=lower_pu,
             transformer_max_pu=transformer_max_pu,
@@ -396,10 +363,44 @@ def size_bess_for_constraints(
             substation_sc_mva=substation_sc_mva,
             substation_xr_ratio=substation_xr_ratio,
         )
-        if crit and back:
-            hi = mid
-        else:
-            lo = mid
+        if not (hi_crit and hi_back):
+            return BESSizingResult(
+                bess_kw=hi_kw,
+                bess_kwh=hi_kw * duration_hours,
+                criteria_ok=hi_crit,
+                backfeed_ok=hi_back,
+                binding=hi_bind,
+            )
+
+        # Invariant: `hi` always corresponds to a config that has already passed
+        # `_build_and_check` (established above and reasserted below), so the
+        # returned diagnostics for `bess_kw=hi` are always "all clear" — no need
+        # to carry over whichever branch the bisection loop happened to run last.
+        lo, hi = lo_kw, hi_kw
+        while hi - lo > tol_kw:
+            mid = (lo + hi) / 2.0
+            crit, back, _bind = _build_and_check(
+                dss,
+                master_file,
+                point_of_connection=point_of_connection,
+                line_length_km=line_length_km,
+                remote_pv_kw=remote_pv_kw,
+                bess_kw=mid,
+                bess_kwh=mid * duration_hours,
+                upper_pu=upper_pu,
+                lower_pu=lower_pu,
+                transformer_max_pu=transformer_max_pu,
+                line_max_pu=line_max_pu,
+                allow_export=allow_export,
+                scenario=scenario,
+                bess_dispatch=bess_dispatch,
+                substation_sc_mva=substation_sc_mva,
+                substation_xr_ratio=substation_xr_ratio,
+            )
+            if crit and back:
+                hi = mid
+            else:
+                lo = mid
 
     return BESSizingResult(
         bess_kw=hi,

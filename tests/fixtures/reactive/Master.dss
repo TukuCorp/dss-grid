@@ -1,0 +1,26 @@
+! Reactive 22 kV feeder — the X/R-dominated counterpart to `weak`.
+! Same shape as weak/Master.dss but Line.l1 is X-dominated (X/R = 8) so a
+! volt-var InvControl absorbing reactive power could in principle arrest the
+! voltage rise.
+!
+! ASM-004 measured finding (2026-08-18): on every tuning tried — source
+! stiffness 25-150 MVA, R1 0.15-1.0, X1 1.2-3.0, PV 1000-3000 kVA, source pu
+! 1.0-1.05, volt-var Qmax 0.25-0.44 and ramp start 1.02-1.10, with and without
+! a raising capacitor — the OpenDSS InvControl either fails to converge
+! ("Max Control Iterations Exceeded") once it starts absorbing reactive power
+! on this X-dominated line, or (when absorption is too gentle to oscillate)
+! produces no measurable delta. This is the same documented solver behavior the
+! `weak` feeder exhibits with volt-var. The smart-inverter uplift assertion on
+! this fixture is therefore marked `xfail(strict=True)` in
+! tests/test_feature_efficacy_matrix.py; the day a stable volt-var operating
+! point is found here the assertion will start failing loudly.
+Clear
+Set DefaultBaseFrequency=50
+New Circuit.reactive basekv=22 pu=1.0 phases=3 bus1=src MVAsc3=150 MVAsc1=150 x1r1=4 x0r0=4
+New Line.l1 bus1=src bus2=mid phases=3 R1=0.15 X1=1.20 C1=3.0 length=15 units=km normamps=400
+New Transformer.t1 phases=3 windings=2 buses=[mid, lv] conns=[wye, wye] kvs=[22, 0.4] kvas=[2500, 2500] xhl=6 %loadloss=1
+New Load.load1 phases=3 bus1=lv conn=wye kv=0.4 kw=300 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+New Load.load2 phases=3 bus1=mid conn=wye kv=22 kw=500 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+New PVSystem.pv_mid bus1=mid phases=3 kV=22 kVA=1000 Pmpp=1000 pf=1.0 irradiance=1 Model=1 %Cutin=0.1 %Cutout=0.1
+Set Voltagebases=[22, 0.4]
+Calcvoltagebases

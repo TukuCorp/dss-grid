@@ -1,0 +1,19 @@
+! Branched 22 kV feeder — two laterals of unequal length off a common node.
+! The only fixture on which per-bus hosting capacity is non-uniform.
+Clear
+Set DefaultBaseFrequency=50
+
+New Circuit.branched basekv=22 pu=1.0 phases=3 bus1=src MVAsc3=150 MVAsc1=150 x1r1=4 x0r0=4
+
+New Line.trunk  bus1=src bus2=mid   phases=3 R1=0.30 X1=0.40 C1=3.0 length=3  units=km normamps=400
+New Line.lat_a  bus1=mid bus2=end_a phases=3 R1=0.80 X1=0.60 C1=3.0 length=2  units=km normamps=200
+New Line.lat_b  bus1=mid bus2=end_b phases=3 R1=0.80 X1=0.60 C1=3.0 length=12 units=km normamps=200
+
+New Transformer.t_a phases=3 windings=2 buses=[end_a, lv_a] conns=[wye, wye] kvs=[22, 0.4] kvas=[1000, 1000] xhl=6 %loadloss=1
+New Transformer.t_b phases=3 windings=2 buses=[end_b, lv_b] conns=[wye, wye] kvs=[22, 0.4] kvas=[1000, 1000] xhl=6 %loadloss=1
+
+New Load.load_a phases=3 bus1=lv_a conn=wye kv=0.4 kw=250 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+New Load.load_b phases=3 bus1=lv_b conn=wye kv=0.4 kw=250 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+
+Set Voltagebases=[22, 0.4]
+Calcvoltagebases
