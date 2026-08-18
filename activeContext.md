@@ -4,9 +4,10 @@
 
 ## Current state
 
-**The 2026-08-16 shipping-integrity plan is in progress — PHASE-01 (v1.21.1) and PHASE-02 (v1.22.0)
-shipped.** `plans/2026-08-16-shipping-integrity-and-falsifiability-plan.md` repairs the shipping
-pipeline first, then closes the falsifiability and engine-port gaps it was hiding:
+**The 2026-08-16 shipping-integrity plan is in progress — PHASE-01 (v1.21.1), PHASE-02 (v1.22.0),
+PHASE-03 (v1.23.0), PHASE-04 (v1.24.0), and PHASE-05 (v1.25.0) shipped.** `plans/2026-08-16-shipping-integrity-and-falsifiability-plan.md`
+repairs the shipping pipeline first, then closes the falsifiability and engine-port gaps it was
+hiding:
 
 - **PHASE-01 (v1.21.1):** the `mcp` extra is bounded `>=1.2,<2` (2.0.0 removed
   `Server.list_tools`/`call_tool` and renamed `Tool.inputSchema`, breaking the installed server and
@@ -25,7 +26,30 @@ pipeline first, then closes the falsifiability and engine-port gaps it was hidin
   reachable `v*` tag (`DSS_GRID_ALLOW_UNTAGGED=1` escape hatch; red between a bump push and its tag
   by design); Dependabot switched `pip` → `uv` and the four GitHub-Actions PRs merged green one at
   a time; `requires-python` bounded `>=3.11,<3.13`; README's Releases section now describes the
-  real pipeline. PHASE-03 (feature-falsifiability fixtures) is next.
+  real pipeline.
+- **PHASE-03 (v1.23.0):** three new fixtures make the delta-producing features falsifiable —
+  `regulated/` (switched cap + regulator; `controls_comparison` measures a **+50 pp** delta,
+  100.0 vs 50.0), `branched/` (non-uniform per-bus HC, `end_a` 3032 vs `end_b` 1000 kVA), and
+  `reactive/` (X-dominated volt-var counter-example; **ASM-004 measured gap** — the OpenDSS
+  `InvControl` fails to converge once it absorbs Q, so the strict uplift is `xfail(strict=True)`).
+  `controls_comparison` now short-circuits the second sweep on device-free feeders (36 vs 72
+  `Solve`s on `mini`) and reports `controls_detected`; the fabricated-literal controls report tests
+  were replaced with real-result tests; `tests/test_feature_efficacy_matrix.py` asserts every
+  delta feature moves on its fixture.
+- **PHASE-04 (v1.24.0):** `criteria.py` is now the single registry for every criteria set —
+  `QSTS_CRITERIA` added, `STOCHASTIC_CRITERIA` moved there (re-exported from `hosting_capacity.py`),
+  both validated at import;   `solve_timeseries` derives its per-step evaluation from `QSTS_CRITERIA`
+  and records `criteria_evaluated` in `manifest.json` + `timeseries.json`; the study report counts
+  reverse flow as a violation and renders the per-step criteria set. **22 CLI smoke tests**
+  (`tests/test_cli_smoke.py`) raised `cli.py` coverage 40% → 91% and TOTAL coverage 81% → **88%**;
+  the CI `--cov-fail-under` gate was raised 80 → **86** (ASM-005, measured 2026-08-18).
+- **PHASE-05 (v1.25.0):** `DssSession` is now the **only door into the engine** — all 18 direct
+  `_load_dss()` call sites ported (4 solver, 11 hosting_capacity, crosscheck, private_wire,
+  studies), enforced by `tests/test_engine_ownership.py` (an `ast` scan fails on any `_load_dss()`
+  call outside `engine.py`). Pure refactor verified by six pre-port goldens
+  (`tests/fixtures/golden/*_pre_port.json`). The locational HC path gained a shared `SolveCache`
+  — measured **32 → 1** solves on `branched/end_b` second run. **The full plan is now
+  implemented** (all five phases of the 2026-08-16 plan shipped).
 
 **Latest release:** `v1.22.0` — https://github.com/tah-allotrope/dss-grid/releases/tag/v1.22.0
 (previous: `v1.21.1`, the first-ever release).
@@ -64,7 +88,8 @@ pipeline first, then closes the falsifiability and engine-port gaps it was hidin
   after the port. Measured: a 2-scenario × 6-level sweep issues **36** Solve commands cold and **0**
   against a warmed cache.
 
-**Suite status:** 389 tests, `ruff check src tests` and `mypy` clean, coverage 81.43% (gate 80).
+**Suite status:** 436 tests, `ruff check src tests` and `mypy` clean, coverage gate 86. 2
+`xfail(strict=True)` — both the ASM-004 reactive-fixture volt-var smart-inverter uplift cases.
 **CI:** run 32074219540 — success — 2026-08-18 (`86b540d`), **all eight jobs** (7 original +
 `version-tag`) — the bump-push run 32072956166 was 7/8 with `version-tag` red **by design** (version
 bumped before its tag exists; `v1.22.0` was pushed immediately after the other jobs went green).

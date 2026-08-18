@@ -5,6 +5,75 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.25.0] - 2026-08-18
+
+### Changed
+- **`DssSession` is now the only door into the OpenDSS engine.** Every direct `_load_dss()`
+  call site was ported to a `DssSession` (4 in `solver.py`, 11 in `hosting_capacity.py`,
+  plus `crosscheck.py`, `private_wire.py`, and `studies.py` — 18 call sites total), so the
+  process-wide lock provides full mutual exclusion rather than advisory protection.
+  `tests/test_engine_ownership.py` enforces this: an `ast` scan fails on any `_load_dss(...)`
+  call outside `engine.py`. Pure refactor — six pre-port goldens
+  (`tests/fixtures/golden/*_pre_port.json`) prove no analysis value changed.
+- The locational hosting-capacity path now accepts a shared `SolveCache` and content-addresses
+  each per-`(bus, kva)` violation verdict. Measured on `branched/end_b`: **32 → 1** OpenDSS
+  `Solve` commands on a second run (only the uncached no-PV base case re-solves).
+
+## [1.24.0] - 2026-08-18
+
+### Added
+- **`criteria.QSTS_CRITERIA`** — the quasi-static time-series path now derives its per-step
+  criteria from the single registry (`criteria.py`) via a new `_evaluate_qsts_step` loop instead
+  of an inline four-check sequence, and the QSTS path records `criteria_evaluated` in
+  `manifest.json`'s `config` and in a `timeseries.json` result envelope (mirroring the stochastic
+  path exactly). `criteria.validate_subset` validates both `QSTS_CRITERIA` and `STOCHASTIC_CRITERIA`
+  (now both defined in `criteria.py`, with `STOCHASTIC_CRITERIA` re-exported from
+  `hosting_capacity.py` for backward compatibility) at import time.
+- **22 CLI smoke tests** (`tests/test_cli_smoke.py`) — one happy-path `CliRunner` invocation per
+  registered command, guarding `cli.py` (now 91% line coverage, up from 40%).
+
+### Changed
+- `--cov-fail-under` raised **80 → 86** (ASM-005): freshly measured **88% TOTAL** coverage on
+  2026-08-18 with every extra installed and the CLI smoke tests, rounded down to 88 minus 2
+  cross-platform headroom.
+- The study report's QSTS section now counts reverse flow as a violation and renders
+  "Criteria evaluated per step: …" from the recorded `criteria_evaluated` (falling back to
+  `QSTS_CRITERIA` for pre-v1.24.0 run directories). **Note:** including reverse flow raises the
+  per-step violation count reported in existing study reports — a correctness fix, not a
+  regression (QSTS already evaluated reverse flow; it was simply omitted from the rendered count).
+
+## [1.23.0] - 2026-08-18
+
+### Added
+- **Three new synthetic fixtures** so every delta-producing feature is *falsifiable* — before
+  this, every committed feeder was the same three-bus radial chain, so `dss-grid controls` and
+  the smart-inverter comparison were structurally constant zeros running two full sweeps:
+  - `tests/fixtures/regulated/` — the only fixture with voltage-control devices (a switched
+    capacitor bank + a step regulator). `controls_comparison` measures `hc_with_controls_sg`
+    100.0 vs `hc_without_controls_sg` 50.0, a **+50.0 pp delta** that was 0.0 on every other
+    fixture.
+  - `tests/fixtures/branched/` — two laterals of unequal length off `mid`, so per-bus hosting
+    capacity is non-uniform (`end_a` ≈ 3032 kVA vs `end_b` ≈ 1000 kVA).
+  - `tests/fixtures/reactive/` — an X/R-dominated counterpart to `weak` for the smart-inverter
+    volt-var uplift. **Measured ASM-004 gap:** the OpenDSS `InvControl` fails to converge
+    ("Max Control Iterations Exceeded") once it absorbs reactive power on this line, and no
+    tuning produced a stable nonzero uplift; the strict assertion is marked `xfail(strict=True)`.
+- **`tests/test_feature_efficacy_matrix.py`** — a parameterized matrix asserting every
+  delta-producing feature (controls, smart-inverter, locational spread, sensitivity) moves on its
+  designated fixture; a case fails loudly the day the feature stops moving.
+- `controls_comparison` now reports a `controls_detected` flag, and the second (controls-off)
+  sweep is **short-circuited** on device-free feeders (every fixture except `regulated/`),
+  halving the solve count there — measured 36 vs 72 OpenDSS `Solve` commands on `mini`.
+
+### Changed
+- `controls_comparison`'s returned dict gains `"controls_detected": bool`; the CSV writer and
+  study report render it (`Controls detected` row; the report says "No voltage-regulating
+  devices were detected on this feeder…" instead of presenting zero deltas as a measurement).
+- The fabricated-literal controls report tests were replaced with tests fed by a **real**
+  `controls_comparison()` result — no hand-written `"regulator_present": True` remains.
+- The PHASE-01 smart-inverter weak-feeder test was split into a strict nonzero-delta test on the
+  reactive fixture (xfail per ASM-004) and a kept counter-example disjunction on `weak`.
+
 ## [1.22.0] - 2026-08-18
 
 ### Added
