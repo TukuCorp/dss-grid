@@ -71,7 +71,9 @@ def test_solve_timeseries_matches_golden() -> None:
 
     golden = json.loads(_TIMESERIES_GOLDEN.read_text(encoding="utf-8"))
     results = solve_timeseries(MINI, n_steps=4)
-    assert_timeseries_match([asdict(r) for r in results], golden)
+    # rel=1e-8, not the 1e-9 S1 default: total_power_kw (~90 kW) drifts
+    # ~1.2e-9 relative across platforms (Windows-vs-Linux CI), just over 1e-9.
+    assert_timeseries_match([asdict(r) for r in results], golden, rel=1e-8)
 
 
 def test_timeseries_cli_records_criteria_evaluated(tmp_path: Path) -> None:

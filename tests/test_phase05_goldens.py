@@ -84,7 +84,9 @@ def test_timeseries_mini_matches_golden() -> None:
 
     golden = _load("timeseries_mini_pre_port.json")
     results = [asdict(r) for r in solve_timeseries(MINI, n_steps=4)]
-    assert_timeseries_match(results, golden)
+    # rel=1e-8 (not the 1e-9 default): total_power_kw drifts ~1.2e-9 relative
+    # across platforms, just over 1e-9 (see test_phase04_criteria.py).
+    assert_timeseries_match(results, golden, rel=1e-8)
 
 
 def test_crosscheck_mini_matches_golden() -> None:
