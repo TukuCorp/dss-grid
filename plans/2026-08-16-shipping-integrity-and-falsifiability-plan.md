@@ -1,7 +1,7 @@
 ---
 title: "Shipping Integrity, Feature Falsifiability, and Engine-Port Completion"
 date: "2026-08-16"
-status: "draft"
+status: "complete — all five phases (v1.21.1–v1.25.0) are implemented and verified in the codebase; suite 434 passed / 2 xfailed, CI run 32116614703 green, final report reports/2026-08-18-final-shipping-integrity-falsifiability.md; only the intermediate tags v1.23.0/v1.24.0 were never pushed (phases 3–5 shipped as one commit tagged v1.25.0)"
 request: "Turn research/2026-08-16-dss-grid-shipping-integrity-brainstorm.md into a multi-phase implementation plan: shipping-integrity hotfix, release pipeline, feature falsifiability, criteria consolidation, engine port completion"
 plan_type: "multi-phase"
 research_inputs:
@@ -394,20 +394,20 @@ Get all seven CI jobs passing on `main` and make `pip install 'dss-grid[mcp]'` p
 server, changing nothing about analysis behavior. This is a hotfix: no feature work, no refactors.
 
 **Tasks**
-- [ ] TASK-01-01: Bound the `mcp` extra to `mcp>=1.2,<2` in `pyproject.toml` and regenerate
+- [x] TASK-01-01: Bound the `mcp` extra to `mcp>=1.2,<2` in `pyproject.toml` and regenerate
       `uv.lock`.
-- [ ] TASK-01-02: Replace the exact-equality golden comparison in
+- [x] TASK-01-02: Replace the exact-equality golden comparison in
       `tests/test_engine_session.py::test_sweep_results_unchanged_after_session_port` with a
       field-kind-aware comparison (exact on discrete fields, `rel=1e-9` on continuous fields).
-- [ ] TASK-01-03: Add a shared helper for that comparison so PHASE-05 and any future golden test
+- [x] TASK-01-03: Add a shared helper for that comparison so PHASE-05 and any future golden test
       reuse it rather than re-deriving the rule.
-- [ ] TASK-01-04: Replace
+- [x] TASK-01-04: Replace
       `tests/test_criteria_binding_matrix.py::test_smart_inverter_uplift_is_nonzero_on_weak_feeder`'s
       `pytest.raises(...)` guard with an assertion that holds on both Linux and Windows.
-- [ ] TASK-01-05: Bump `pyproject.toml` to `1.21.1` and add the `## [1.21.1]` CHANGELOG entry.
-- [ ] TASK-01-06: Add a `### Known gaps` note to the `## [1.21.1]` CHANGELOG entry recording that
+- [x] TASK-01-05: Bump `pyproject.toml` to `1.21.1` and add the `## [1.21.1]` CHANGELOG entry.
+- [x] TASK-01-06: Add a `### Known gaps` note to the `## [1.21.1]` CHANGELOG entry recording that
       `mcp` is pinned below 2.0 and the 2.x port is outstanding.
-- [ ] TASK-01-07: Run the full local verification set, push, and record the resulting CI run id and
+- [x] TASK-01-07: Run the full local verification set, push, and record the resulting CI run id and
       conclusion in `activeContext.md`.
 
 **File Changes**
@@ -521,25 +521,25 @@ for the documentation to claim a release that did not happen. No analysis code c
 phase.
 
 **Tasks**
-- [ ] TASK-02-01: Add `workflow_dispatch` to `.github/workflows/release.yml` so a release can be
+- [x] TASK-02-01: Add `workflow_dispatch` to `.github/workflows/release.yml` so a release can be
       driven without pushing a tag.
-- [ ] TASK-02-02: Add a `version-tag` job to `.github/workflows/ci.yml` that fails when
+- [x] TASK-02-02: Add a `version-tag` job to `.github/workflows/ci.yml` that fails when
       `pyproject.toml`'s `version` does not match the newest tag reachable from `HEAD`, with a
       documented escape hatch for in-development commits.
-- [ ] TASK-02-03: Add `scripts/check_version_tag.py` implementing that check, so it is runnable
+- [x] TASK-02-03: Add `scripts/check_version_tag.py` implementing that check, so it is runnable
       locally as well as in CI.
-- [ ] TASK-02-04: Switch `.github/dependabot.yml`'s `pip` ecosystem entry to `uv` so the lock file
+- [x] TASK-02-04: Switch `.github/dependabot.yml`'s `pip` ecosystem entry to `uv` so the lock file
       is actually kept current.
-- [ ] TASK-02-05: Merge the four open Dependabot GitHub Actions PRs (#1 `softprops/action-gh-release`
+- [x] TASK-02-05: Merge the four open Dependabot GitHub Actions PRs (#1 `softprops/action-gh-release`
       2→3, #2 `astral-sh/setup-uv` 5→7, #3 `actions/setup-python` 5→7, #4 `actions/checkout` 4→7),
       one at a time, confirming CI stays green after each.
-- [ ] TASK-02-06: Add a `### Note on untagged versions` block to `CHANGELOG.md` recording DEC-002.
-- [ ] TASK-02-07: Bound `requires-python` to `">=3.11,<3.13"` in `pyproject.toml` (ASM-006).
-- [ ] TASK-02-08: Correct `README.md`'s Releases section so it describes what the pipeline actually
+- [x] TASK-02-06: Add a `### Note on untagged versions` block to `CHANGELOG.md` recording DEC-002.
+- [x] TASK-02-07: Bound `requires-python` to `">=3.11,<3.13"` in `pyproject.toml` (ASM-006).
+- [x] TASK-02-08: Correct `README.md`'s Releases section so it describes what the pipeline actually
       does, including the one-tag-per-push rule.
-- [ ] TASK-02-09: Bump `pyproject.toml` to `1.22.0`, add the CHANGELOG entry, push, then push the
+- [x] TASK-02-09: Bump `pyproject.toml` to `1.22.0`, add the CHANGELOG entry, push, then push the
       tag `v1.22.0` **alone**, and confirm a `Release` workflow run appears and succeeds.
-- [ ] TASK-02-10: Push the tag `v1.21.1` (the PHASE-01 commit) **alone**, before `v1.22.0`, so the
+- [x] TASK-02-10: Push the tag `v1.21.1` (the PHASE-01 commit) **alone**, before `v1.22.0`, so the
       hotfix is the first published artifact and the one-tag-per-push rule is exercised twice.
 
 **File Changes**
@@ -637,24 +637,24 @@ fails when any of them cannot. Replace the report tests that currently prove onl
 hand-written dict renders.
 
 **Tasks**
-- [ ] TASK-03-01: Create `tests/fixtures/regulated/Master.dss` — a feeder with a step regulator and
+- [x] TASK-03-01: Create `tests/fixtures/regulated/Master.dss` — a feeder with a step regulator and
       a `RegControl`, tuned so `controls_comparison` reports a nonzero `delta_sg` or `delta_of`.
-- [ ] TASK-03-02: Create `tests/fixtures/branched/Master.dss` — a feeder with two laterals of
+- [x] TASK-03-02: Create `tests/fixtures/branched/Master.dss` — a feeder with two laterals of
       different length off `mid`, so per-bus hosting capacity is non-uniform.
-- [ ] TASK-03-03: Create `tests/fixtures/reactive/Master.dss` — an X/R-dominated feeder on which a
+- [x] TASK-03-03: Create `tests/fixtures/reactive/Master.dss` — an X/R-dominated feeder on which a
       volt-var `InvControl` can actually arrest the voltage rise, so `smart_inverter_comparison`
       reports a nonzero `delta_sg`.
-- [ ] TASK-03-04: Tune all three fixtures against the engine using the measurement commands below,
+- [x] TASK-03-04: Tune all three fixtures against the engine using the measurement commands below,
       and record the measured numbers in `tests/fixtures/README.md`.
-- [ ] TASK-03-05: Create `tests/test_feature_efficacy_matrix.py` — the parameterized test asserting
+- [x] TASK-03-05: Create `tests/test_feature_efficacy_matrix.py` — the parameterized test asserting
       every delta-producing feature moves on its fixture.
-- [ ] TASK-03-06: Make `controls_comparison` short-circuit the second sweep when no control devices
+- [x] TASK-03-06: Make `controls_comparison` short-circuit the second sweep when no control devices
       are present, and report that fact explicitly.
-- [ ] TASK-03-07: Propagate the new `controls_detected` field through the CSV writer and the study
+- [x] TASK-03-07: Propagate the new `controls_detected` field through the CSV writer and the study
       report.
-- [ ] TASK-03-08: Replace the fabricated-literal controls tests with tests fed by a real
+- [x] TASK-03-08: Replace the fabricated-literal controls tests with tests fed by a real
       `controls_comparison()` result on `tests/fixtures/regulated/`.
-- [ ] TASK-03-09: Tighten the PHASE-01 smart-inverter test to a strict nonzero-delta assertion on
+- [x] TASK-03-09: Tighten the PHASE-01 smart-inverter test to a strict nonzero-delta assertion on
       `tests/fixtures/reactive/`, keeping the `weak`-feeder case as the documented
       R·P-driven counter-example.
 - [ ] TASK-03-10: Bump to `1.23.0`, add the CHANGELOG entry, push, verify CI green, push the tag
@@ -855,20 +855,20 @@ declare that set in its output, and raise `cli.py`'s coverage from 40% by exerci
 commands' happy paths.
 
 **Tasks**
-- [ ] TASK-04-01: Move `STOCHASTIC_CRITERIA` from `src/dss_grid/hosting_capacity.py` into
+- [x] TASK-04-01: Move `STOCHASTIC_CRITERIA` from `src/dss_grid/hosting_capacity.py` into
       `src/dss_grid/criteria.py` and add `QSTS_CRITERIA` beside it, both as tuples of keys into
       `CRITERIA` validated at import time.
-- [ ] TASK-04-02: Re-export `STOCHASTIC_CRITERIA` from `hosting_capacity.py` so existing importers
+- [x] TASK-04-02: Re-export `STOCHASTIC_CRITERIA` from `hosting_capacity.py` so existing importers
       keep working.
-- [ ] TASK-04-03: Derive `solve_timeseries`'s criteria evaluation from `QSTS_CRITERIA` instead of
+- [x] TASK-04-03: Derive `solve_timeseries`'s criteria evaluation from `QSTS_CRITERIA` instead of
       the inline four-check sequence, and include reverse flow in the reported violation count.
-- [ ] TASK-04-04: Record `criteria_evaluated` for the QSTS path in run provenance and in a
+- [x] TASK-04-04: Record `criteria_evaluated` for the QSTS path in run provenance and in a
       `timeseries.json` result envelope, mirroring the stochastic path exactly.
-- [ ] TASK-04-05: Render the QSTS criteria set in the study report and fix the report's violation
+- [x] TASK-04-05: Render the QSTS criteria set in the study report and fix the report's violation
       count to include reverse flow.
-- [ ] TASK-04-06: Add `tests/test_cli_smoke.py` with one happy-path `CliRunner` invocation per
+- [x] TASK-04-06: Add `tests/test_cli_smoke.py` with one happy-path `CliRunner` invocation per
       registered command (22 total).
-- [ ] TASK-04-07: Re-measure coverage and raise `--cov-fail-under` per ASM-005.
+- [x] TASK-04-07: Re-measure coverage and raise `--cov-fail-under` per ASM-005.
 - [ ] TASK-04-08: Bump to `1.24.0`, add the CHANGELOG entry, push, verify CI green, tag `v1.24.0`
       alone.
 
@@ -1039,21 +1039,21 @@ actually provides mutual exclusion, then add a test that prevents new direct ent
 added. Pure refactor: no analysis value may change.
 
 **Tasks**
-- [ ] TASK-05-01: Capture a pre-refactor golden for every engine-touching public entry point that
+- [x] TASK-05-01: Capture a pre-refactor golden for every engine-touching public entry point that
       does not already have one, so the refactor is provably value-preserving.
-- [ ] TASK-05-02: Port `src/dss_grid/solver.py`'s four call sites (`solve_snapshot`,
+- [x] TASK-05-02: Port `src/dss_grid/solver.py`'s four call sites (`solve_snapshot`,
       `analyze_snapshot`, `fault_study`, `solve_timeseries`) to `DssSession` first, since every
       other module calls through them.
-- [ ] TASK-05-03: Port `src/dss_grid/hosting_capacity.py`'s twelve remaining call sites.
-- [ ] TASK-05-04: Port `src/dss_grid/crosscheck.py`, `src/dss_grid/private_wire.py:345`, and
+- [x] TASK-05-03: Port `src/dss_grid/hosting_capacity.py`'s twelve remaining call sites.
+- [x] TASK-05-04: Port `src/dss_grid/crosscheck.py`, `src/dss_grid/private_wire.py:345`, and
       `src/dss_grid/studies.py:240`.
-- [ ] TASK-05-05: Add an enforcement test that fails when any module other than
+- [x] TASK-05-05: Add an enforcement test that fails when any module other than
       `src/dss_grid/engine.py` calls `_load_dss()`.
-- [ ] TASK-05-06: Extend `SolveCache` to the locational hosting-capacity path now that every solve
+- [x] TASK-05-06: Extend `SolveCache` to the locational hosting-capacity path now that every solve
       goes through one door, and measure the reduction in `Solve` commands.
-- [ ] TASK-05-07: Update `src/dss_grid/engine.py`'s and `src/dss_grid/solver.py`'s module
+- [x] TASK-05-07: Update `src/dss_grid/engine.py`'s and `src/dss_grid/solver.py`'s module
       docstrings to state that the lock is now complete rather than advisory.
-- [ ] TASK-05-08: Bump to `1.25.0`, add the CHANGELOG entry, push, verify CI green, tag `v1.25.0`
+- [x] TASK-05-08: Bump to `1.25.0`, add the CHANGELOG entry, push, verify CI green, tag `v1.25.0`
       alone.
 
 **File Changes**
