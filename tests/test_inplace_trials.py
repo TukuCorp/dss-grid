@@ -80,9 +80,13 @@ def test_timeseries_mini_matches_pre_inplace_golden() -> None:
     from dss_grid.solver import solve_timeseries
 
     results = solve_timeseries(MINI, n_steps=4)
-    assert_timeseries_match([asdict(r) for r in results], _load(
-        "timeseries_mini_pre_inplace.json"
-    ))
+    # rel=1e-8 (not 1e-9): total_power_kw drifts ~1.2e-9 relative across
+    # platforms (same known drift documented in test_phase05_goldens).
+    assert_timeseries_match(
+        [asdict(r) for r in results],
+        _load("timeseries_mini_pre_inplace.json"),
+        rel=1e-8,
+    )
 
 
 def test_controls_regulated_matches_pre_inplace_golden() -> None:
