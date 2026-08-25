@@ -32,26 +32,28 @@ path exercised by `test_protection_sidecar_is_read_from_disk`.
 
 ## Measured finding: smart-inverter (volt-var) comparison
 
-The plan's `test_smart_inverter_uplift_is_nonzero_on_weak_feeder` intends the
-ICA-SG delta to be positive on `weak`. It is not measurable there: the weak
-feeder's overvoltage rise is driven by **real** power (`RÂ·P`, 16.5 Î© series
-resistance), and an OpenDSS `InvControl` in `VOLTVAR` mode can absorb only
-**reactive** power â€” so it cannot arrest that rise, and the sweep's control
-loop raises `Max Control Iterations Exceeded` at the penetration where
-overvoltage binds (â‰¥150% peak, and at min-load even earlier because the base
-operating point approaches the 1.02 p.u. deadband). `delta_sg` is therefore
-0.0/unmeasurable and the test pins the documented non-convergence instead of a
-fabricated uplift (see the test's docstring). Overvoltage and flicker are still
-covered by the matrix test's plain-sweep entries.
+The `weak` feeder remains the documented **RÂ·P counter-example**: its
+overvoltage rise is driven by real power (16.5 Î© series resistance), and an
+OpenDSS `InvControl` in `VOLTVAR` mode can absorb only reactive power â€” so no
+Q-only control can fully arrest that rise. The rise is arrested only partially
+where Q has leverage, and the sweep's control loop previously raised
+`Max Control Iterations Exceeded` there. **Correction (v2.1.0):** that
+non-convergence was a controller-tuning artifact, not an OpenDSS limitation â€”
+the earlier campaign varied the circuit but never the controller's damping.
+With `deltaQ_factor=0.1` (+ VarChangeTolerance=0.005,
+VoltageChangeTolerance=0.0005, MaxControlIter=500) every previously-raising
+case converges; on `weak` the call now returns with `delta_sg >= 0.0` (the
+RÂ·P rise still dominates, so no uplift is fabricated). Overvoltage and flicker
+are still covered by the matrix test's plain-sweep entries.
 
 ## PHASE-03 fixtures: feature-efficacy (2026-08-16 plan)
 
-These fixtures exist so each *delta-producing* feature is falsifiable — a
-fixture on which that feature provably moves — enforced by
+These fixtures exist so each *delta-producing* feature is falsifiable ï¿½ a
+fixture on which that feature provably moves ï¿½ enforced by
 `tests/test_feature_efficacy_matrix.py`. Each section records the measured
 numbers.
 
-### `regulated/Master.dss` — controls comparison (`dss-grid controls`)
+### `regulated/Master.dss` â€” controls comparison (`dss-grid controls`)
 
 The only fixture with voltage-control devices: a switched capacitor bank at
 `mid` (`CapControl`, voltage mode) plus a step regulator (`RegControl`). The
@@ -64,36 +66,48 @@ way. The bank also raises the base voltage enough that overvoltage binds
 near neutral and does not fight the cap (it exists so `regulator_present` is
 true, matching a real LTC + cap-bank feeder).
 
-Measured (`controls_comparison`, peak + min-load scenarios, ladder 0-200%):
-- `hc_with_controls_sg` = 100.0, `hc_without_controls_sg` = 50.0
-- `delta_sg` = +50.0, `delta_of` = 0.0
+The source `pu=1.01` (re-tuned from 1.0 in v2.0.0) lifts base voltages just
+enough that the cap-bank interaction survives the corrected conservative HC
+aggregation: under the shipped max-across-scenarios formula both control modes
+read 100% (the *peak* scenario's value), masking any delta.
+
+Measured (`controls_comparison`, peak(1.0) + min_load(0.3) scenarios, ladder
+0-200%, v2.0.0 aggregation â€” the delta is measured against the **binding**
+scenario, `min_load`, whose clean prefix ends first):
+- `hc_with_controls_sg` = 50.0, `hc_without_controls_sg` = 25.0
+- `delta_sg` = +25.0, `delta_of` = 0.0
 - `regulator_present` = True, `capacitor_present` = True
 
-### `branched/Master.dss` — locational (per-bus) hosting capacity
+### `branched/Master.dss` ï¿½ locational (per-bus) hosting capacity
 
 Two laterals of unequal length off `mid` (`lat_a` 2 km, `lat_b` 12 km), so the
 far lateral's bus has strictly lower hosting capacity than the near one.
 
-Measured (`locational_hosting_capacity`): `end_a` ˜ 3032 kVA (near lateral)
-vs `end_b` ˜ 1000 kVA (far lateral), `lv_a`/`lv_b` ˜ 499/490 kVA, `mid` ˜
+Measured (`locational_hosting_capacity`): `end_a` ï¿½ 3032 kVA (near lateral)
+vs `end_b` ï¿½ 1000 kVA (far lateral), `lv_a`/`lv_b` ï¿½ 499/490 kVA, `mid` ï¿½
 6085 kVA, `src` = 10000 kVA (search ceiling). Per-bus HC is non-uniform and
 `end_b < end_a` as asserted.
 
-### `reactive/Master.dss` — smart-inverter (volt-var) uplift — ASM-004 gap
+### `reactive/Master.dss` â€” smart-inverter (volt-var) uplift (ASM-004 resolved)
 
-X/R-dominated (`R1=0.15, X1=1.20`, X/R=8) counterpart to `weak`, where a
-Q-only volt-var control *could* in principle arrest the voltage rise.
+Re-tuned for v2.1.0 (DEC-004): `Line.l1 R1=0.60 X1=0.90 normamps=800`,
+`Transformer.t1 kvas=[5000,5000]`. Volt-var needs BOTH an `RÂ·P`-driven voltage
+rise to arrest AND enough line `X` for absorbed `Q` to have leverage; the
+measured effective band is X/R â‰ˆ 0.7â€“2.2. The shipped v1.23 fixture was tuned
+to X/R = 8, where no export overvoltage forms at all (max p.u. voltage
+*falls* with penetration: 1.0067 at 300% â†’ 0.9953 at 800%) â€” so no volt-var
+control could ever show a delta there.
 
-**Measured finding (2026-08-18):** after exhaustively tuning source stiffness
-(25-150 MVA), line `R1`/`X1` (0.15-1.0 / 1.2-3.0), PV size (1000-3000 kVA),
-source `pu` (1.0-1.05), volt-var `Qmax` (0.25-0.44) and ramp start
-(1.02-1.10), with and without a raising capacitor, and load `pf` 0.95/1.0 —
-the OpenDSS `InvControl` either fails to converge ("Max Control Iterations
-Exceeded") once it starts absorbing reactive power on this X-dominated line,
-or (when absorption is too gentle to oscillate) produces no measurable delta.
-This is the same documented solver behavior the `weak` feeder exhibits. The
-strict `delta_sg > 0` assertion on this fixture is therefore marked
-`xfail(strict=True)` (ASM-004) in both `test_criteria_binding_matrix.py` and
-`test_feature_efficacy_matrix.py`; it will fail loudly the day a stable
-volt-var operating point is found. The `weak` fixture remains the documented
-R*P-driven counter-example where no uplift is fabricated.
+**Measured resolution (v2.1.0):** the earlier "InvControl fails to converge"
+finding was a controller-tuning artifact â€” the tuning campaign varied the
+circuit but never the controller. OpenDSS's default `deltaQ_factor=0.7`
+applies 70% of the computed Q correction per iteration and limit-cycles the
+control once it absorbs Q; damping it to **0.1** (+ VarChangeTolerance=0.005,
+VoltageChangeTolerance=0.0005, MaxControlIter=500) converges every previously-
+raising case, including on `weak`. Under the corrected conservative
+aggregation with the default ladder `[0,50,100,150,200,300,400]`:
+plain ICA-SG HC = 100.0, volt-var ICA-SG HC = 150.0, **`delta_sg` = +50.0**,
+stable across repeated runs; flicker still binds inside the ladder (200%
+peak under control), so the fixture keeps binding on some criterion. The
+strict uplift assertions in `test_criteria_binding_matrix.py` and
+`test_feature_efficacy_matrix.py` now pass unmarked.

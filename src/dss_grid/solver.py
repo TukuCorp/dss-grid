@@ -3,16 +3,18 @@
 The OpenDSS engine (``opendssdirect.py``) is a process-global singleton, so these
 functions operate on one active circuit at a time. Multi-feeder parallelism must
 therefore use *processes*, not threads (see :mod:`dss_grid.discover` /
-``solve_all``). In-process exclusivity is now enforced by
+``solve_all``). In-process exclusivity is enforced by
 :class:`dss_grid.engine.DssSession` — the single explicit owner of engine
-access — rather than by this docstring alone; callers that need a multi-step
-engine operation sequence (``hosting_capacity.sweep``, the private-wire
-builder, the MCP child) hold a session. As of v1.25.0 **every** engine entry in
-``src/dss_grid/`` goes through ``DssSession`` (enforced by
-``tests/test_engine_ownership.py``), so the process-wide lock provides full
-mutual exclusion rather than advisory protection. ``opendssdirect`` is imported
-lazily so that importing this module (and running the smoke tests) does not
-require the engine to be installed.
+access; callers that need a multi-step engine operation sequence
+(``hosting_capacity.sweep``, the private-wire builder, the MCP child) hold a
+session, and every engine entry in ``src/dss_grid/`` goes through it (enforced
+by ``tests/test_engine_ownership.py``). ``opendssdirect`` is imported lazily so
+that importing this module (and running the smoke tests) does not require the
+engine to be installed.
+
+Layering (v2.4.0): this module provides low-level engine primitives (solve,
+QSTS, fault study, bus voltages); criteria evaluation on a solved circuit lives
+in :mod:`dss_grid.evaluation`, which composes these primitives with the checks.
 """
 
 from __future__ import annotations
@@ -103,8 +105,8 @@ def solve_snapshot(
 def _solve_snapshot(dss: Any, master_file: Path, load_mult: float) -> SolveResult:
     _command(dss, "Clear")
     _command(dss, f'Redirect "{Path(master_file)}"')
-    if load_mult != 1.0:
-        _command(dss, f"Set LoadMult={load_mult}")
+    # Always set LoadMult: the option survives Clear/Redirect (v2.2.0 fix).
+    _command(dss, f"Set LoadMult={load_mult}")
     _command(dss, "Solve")
 
     converged = bool(dss.Solution.Converged())
@@ -466,25 +468,35 @@ def _evaluate_qsts_step(
 
     The per-step evaluation derives its criteria set from the single registry
     (``criteria.QSTS_CRITERIA``) rather than an inline four-check sequence, so
-    it cannot drift into a fifth independent criteria implementation. Returns
+    it cannot drift into a fifth independent criteria implementation. Each
+    underlying probe runs at most once per step regardless of how many keys
+    consume it — ``check_voltage_violations`` serves both ``overvoltage`` and
+    ``undervoltage`` (formerly called twice per step, v2.3.0). Returns
     ``{key: violation_count}`` for each QSTS criterion.
     """
     from dss_grid import checks, criteria
 
     counts: dict[str, int] = {}
+    voltage_probe: tuple[dict[str, float], dict[str, float]] | None = None
+    xfmr_probe: dict[str, dict[str, Any]] | None = None
+    line_probe: dict[str, dict[str, Any]] | None = None
     for key in criteria.QSTS_CRITERIA:
         if key == "overvoltage":
-            _, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-            counts[key] = len(over)
+            if voltage_probe is None:
+                voltage_probe = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+            counts[key] = len(voltage_probe[1])
         elif key == "undervoltage":
-            under, _ = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-            counts[key] = len(under)
+            if voltage_probe is None:
+                voltage_probe = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+            counts[key] = len(voltage_probe[0])
         elif key == "xfmr_overload":
-            xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-            counts[key] = len(xfmr)
+            if xfmr_probe is None:
+                xfmr_probe = checks.check_transformer_overloads(dss, transformer_max_pu)[0]
+            counts[key] = len(xfmr_probe)
         elif key == "line_overload":
-            line, _ = checks.check_line_overloads(dss, line_max_pu)
-            counts[key] = len(line)
+            if line_probe is None:
+                line_probe = checks.check_line_overloads(dss, line_max_pu)[0]
+            counts[key] = len(line_probe)
         elif key == "reverse_flow":
             counts[key] = 1 if checks.check_reverse_power_flow(dss) else 0
         else:  # pragma: no cover - QSTS_CRITERIA is a closed set

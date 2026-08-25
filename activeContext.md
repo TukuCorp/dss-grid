@@ -1,8 +1,57 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-08-18
+**Last updated:** 2026-08-26
 
 ## Current state
+
+**The 2026-08-26 hosting-capacity metric-fidelity plan is fully shipped (v2.0.0–v2.4.0).**
+`plans/2026-08-26-hosting-capacity-metric-fidelity-plan.md` implemented all five phases in one
+session:
+
+- **PHASE-01 (v2.0.0):** the headline hosting capacity is now aggregated conservatively —
+  per scenario, a monotone clean-prefix walk with an early stop; overall, the **minimum across
+  scenarios** (`criteria.hosting_capacity_by_scenario`/`_overall`, one shared implementation).
+  The old `max(clean)` formula reported the most permissive scenario: mini ICA-SG 200→150,
+  regulated 100→50, weak OF 50→0 (full table in CHANGELOG). `binding_criterion_sg`/`_of` split
+  the binding criterion by envelope; `dss-grid hca` prints the per-scenario breakdown + both
+  binding criteria; the study report's executive summary quotes overall numbers and names the
+  binding scenario. `regulated` re-tuned `pu=1.0→1.01` (DEC-003): controls delta is a real
+  **+25.0 pp** under the corrected metric.
+- **PHASE-02 (v2.1.0):** ASM-004 resolved — root cause was OpenDSS's default
+  `deltaQ_factor=0.7` limit-cycling the InvControl once it absorbs Q; damped defaults
+  (deltaQ_factor=0.1, tolerances 0.005/0.0005, MaxControlIter=500) converge everywhere. Both
+  strict xfails deleted. `reactive` re-tuned to X/R ≈ 0.67 (line R1=0.60/X1=0.90, xfmr 5 MVA):
+  volt-var uplift is a measured **+50.0 pp** (plain 100 → smart 150), stable and deterministic.
+- **PHASE-03 (v2.2.0):** locational parity — `LOCATIONAL_CRITERIA`, bounds/scenarios parameters
+  through the exact-HC search (`scenarios=None` = peak+min_load, so hca-map reports the binding
+  scenario; branched end_b 1000→891 kVA), provenance records criteria_evaluated+scenarios+bounds;
+  `--config <study.yaml>` on seven sweep commands (flag > config > default);
+  `StudyConfig.run_locational/run_controls/run_smart_inverter/run_stochastic` compose analyses.
+  **Fixed a real LoadMult state leak**: options survive Clear/Redirect and LoadMult was only set
+  when ≠1.0, so multi-bus locational results were scheduling-dependent; every entry point now
+  sets it unconditionally.
+- **PHASE-04 (v2.3.0):** in-place trial solves (`DssSession.trial`, S4 protocol) replace the
+  per-trial Clear+Redirect re-parse (measured 190→23 ms/trial on a 944-bus SMART-DS feeder,
+  8.1x); bounded non-monotonic fallback search; QSTS probe memoisation (48→24 voltage probes on
+  a 24-step run); SolveCache wired into every sweep command (`--cache-dir/--no-cache`,
+  `StudyConfig.cache_dir`). Value-neutrality proven by six pre-change goldens
+  (`tests/fixtures/golden/*_pre_inplace.json`) + solve-count regressions
+  (`tests/test_inplace_trials.py`).
+- **PHASE-05 (v2.4.0):** layering + agent parity — `src/dss_grid/evaluation.py`
+  (`SweepBaseline` + `evaluate_sample`) owns criteria evaluation; `DssSession` reduced to engine
+  primitives (load/place_pv/solve/trial/raw); all seven `type: ignore[attr-defined]` comments in
+  hosting_capacity.py deleted; agent registry 15 → 20 tools (run_study, batch_solve,
+  write_charts, runs_list, runs_diff) with schemas derived from signatures via
+  `_schema_from_signature`.
+
+**Latest release:** `v2.4.0`. Full-suite status after the plan: **475 tests green, 0 xfailed**
+(both ASM-004 xfails removed), ruff + mypy clean, coverage 88.53% TOTAL (gate 86).
+
+The 2026-08-16 shipping-integrity plan (v1.21.1–v1.25.0) remains complete as recorded below.
+
+**Suite history note:** pre-plan suite was 434 tests / 2 xfailed; post-plan 475 tests / 0 xfailed.
+
+## Current state (pre-2026-08-26 plan)
 
 **The 2026-08-16 shipping-integrity plan is in progress — PHASE-01 (v1.21.1), PHASE-02 (v1.22.0),
 PHASE-03 (v1.23.0), PHASE-04 (v1.24.0), and PHASE-05 (v1.25.0) shipped.** `plans/2026-08-16-shipping-integrity-and-falsifiability-plan.md`

@@ -164,29 +164,30 @@ def test_binding_criterion_breaks_ties_by_declaration_order() -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason="ASM-004 (2026-08-16 plan): the OpenDSS volt-var InvControl fails to "
-    "converge once it absorbs reactive power on the X-dominated reactive feeder, "
-    "and no tuning produced a stable nonzero uplift — see tests/fixtures/README.md",
-)
 def test_smart_inverter_uplift_is_nonzero_on_reactive_feeder() -> None:
-    """PHASE-03: the X-dominated reactive feeder must show a strict nonzero uplift.
+    """The re-tuned reactive fixture must show a strict measured volt-var uplift.
 
-    This is the fixture where a Q-only volt-var control *can* in principle move
-    the voltage, unlike `weak` (see the counter-example test below). The strict
-    assertion fails loudly the day a stable volt-var operating point is found.
+    ASM-004 is resolved (2026-08-26 plan, PHASE-02): the earlier "cannot
+    converge" finding was a controller-tuning artifact — the campaign varied
+    the circuit but never ``deltaQ_factor``. With the damped controller
+    (``deltaQ_factor=0.1`` et al.) and the fixture re-tuned to an X/R band
+    where volt-var has leverage (see the fixture header), the uplift is real:
+    plain ICA-SG HC = 100.0, volt-var ICA-SG HC = 150.0 on the default ladder.
     """
     from dss_grid.hosting_capacity import smart_inverter_comparison
 
+    ladder = [0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0]
     result = smart_inverter_comparison(
         Path("tests/fixtures/reactive/Master.dss"),
-        penetrations_pct=[0.0, 100.0, 200.0],
+        penetrations_pct=ladder,
         mode="volt-var",
     )
     for key in ("hc_plain_sg", "hc_smart_sg", "delta_sg"):
         assert key in result, f"smart_inverter_comparison result missing {key!r}"
-    assert result["delta_sg"] > 0.0
+    assert result["delta_sg"] >= 25.0
+    # RISK-02-02 guard: the fixture must still bind *some* criterion inside the
+    # ladder under control, or the uplift assertion becomes vacuous.
+    assert result["hc_smart_sg"] < max(ladder)
 
 
 @pytest.mark.slow

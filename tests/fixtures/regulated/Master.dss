@@ -3,10 +3,13 @@
 !   * a switched capacitor bank at `mid` (CapControl, voltage mode) that is ON
 !     at base load and switches OFF as PV export raises the voltage past its
 !     OFFsetting — with controls OFF the bank stays ON, so its Q injection
-!     pushes `mid` over 1.05 p.u. at a lower penetration (HC_sg = 50);
-!     with controls active the bank gets out of the way (HC_sg = 100). The
-!     bank also raises the base voltage enough that overvoltage binds before
-!     flicker. A wide ON/OFFsetting deadband stops the control from hunting.
+!     pushes `mid` over 1.05 p.u. at a lower penetration; with controls active
+!     the bank gets out of the way. The source `pu=1.01` (re-tuned for the
+!     corrected conservative HC aggregation, v2.0.0) lifts base voltages just
+!     enough that the cap-bank interaction produces a strict controls delta:
+!     controls-on ICA-SG HC 50.0, controls-off 25.0, delta +25.0 pp under the
+!     default ladder 0/25/50/100/150/200 with peak(1.0)+min_load(0.3)
+!     scenarios, measured against the *binding* scenario (min_load).
 !   * a step regulator (RegControl) at a high, wide-band setpoint so it sits
 !     essentially at neutral tap and does not fight the cap — present so
 !     `dss-grid controls` reports regulator_present=True.
@@ -14,7 +17,7 @@
 Clear
 Set DefaultBaseFrequency=50
 
-New Circuit.regulated basekv=22 pu=1.0 phases=3 bus1=src MVAsc3=150 MVAsc1=150 x1r1=4 x0r0=4
+New Circuit.regulated basekv=22 pu=1.01 phases=3 bus1=src MVAsc3=150 MVAsc1=150 x1r1=4 x0r0=4
 
 New Transformer.reg phases=3 windings=2 buses=[src, reg_out] conns=[wye, wye] kvs=[22, 22] kvas=[5000, 5000] xhl=1 %loadloss=0.01
 New RegControl.reg1 transformer=reg winding=2 vreg=127 band=6 ptratio=100 delay=3

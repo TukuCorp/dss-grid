@@ -5,32 +5,119 @@ docstring): only one circuit can be active at a time, and the engine must never
 be entered from more than one thread. Before this module existed that invariant
 was enforced only by a docstring; ``DssSession`` is the enforcement point — a
 context manager that holds a process-wide re-entrant lock for the duration of
-one engine operation sequence (load -> place PV -> solve -> sample).
+one engine operation sequence (load -> place PV / trial -> solve -> evaluate).
 
 As of v1.25.0 every engine entry in ``src/dss_grid/`` goes through ``DssSession``
 (no module calls ``_load_dss()`` directly except this one); the lock is no
 longer advisory. This is enforced by ``tests/test_engine_ownership.py``, which
 fails on any ``_load_dss(...)`` call outside ``engine.py``.
 
-The module stays importable without the OpenDSS engine: ``opendssdirect`` is
-imported lazily via ``solver._load_dss``, and every engine-consuming helper from
-``hosting_capacity`` is imported lazily inside the methods that use it (that
-module imports ``DssSession``, so a top-level import here would be circular).
+Layering (v2.4.0): the session exposes *engine primitives only* — ``load``,
+``place_pv``, ``solve``, ``trial``, and the ``raw()`` escape hatch. Criteria
+evaluation lives in :mod:`dss_grid.evaluation`, which takes a session; the
+engine module imports nothing from the criteria/hosting-capacity layer.
 """
 
 from __future__ import annotations
 
 import threading
-from dataclasses import asdict
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
-from dss_grid.solver import _command, _load_dss, bus_pu_voltages, fault_study_in_place
+from dss_grid.solver import _command, _load_dss
 
 # Process-wide engine lock: exclusivity is a property of the engine, not of a
 # single session object, so the lock lives at module scope and is re-entrant
 # (a session may call ``sample`` after ``solve`` without deadlocking).
 _ENGINE_LOCK = threading.RLock()
+
+
+class TrialHandle:
+    """One reusable trial PVSystem on the loaded circuit (S4 protocol).
+
+    The handle creates the PVSystem on first use and then only re-enables,
+    re-sizes, or disables it — the circuit is never re-parsed between trials.
+    A trial at ``kva <= 0`` disables the element instead of creating one
+    (OpenDSS rejects ``kVA=0``), which makes such a trial exactly the base
+    case. :meth:`solve` returns the converged flag.
+    """
+
+    def __init__(self, dss: Any, session: DssSession, *, bus: str, kv: float, phases: int,
+                 name: str = "dssgrid_trial") -> None:
+        self._dss = dss
+        self._session = session
+        self._bus = bus
+        self._kv = kv
+        self._phases = phases
+        self._name = name.replace(".", "_").replace(" ", "_")
+        self._created = False
+        self._enabled = False
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def set_kva(self, kva: float) -> None:
+        """Create / re-enable / re-size the trial PVSystem at the trial size."""
+        if kva <= 0:
+            # OpenDSS rejects kVA=0; a zero-kVA trial IS the base case.
+            self.disable()
+            return
+        if not self._created:
+            # A previous trial (earlier call, same engine) may have left an
+            # element of this name on the circuit — reuse it instead of
+            # re-issuing New (OpenDSS raises on duplicate definitions).
+            names = self._dss.PVsystems.AllNames()
+            existing = bool(names) and names != ["NONE"] and self._name in [
+                str(n) for n in names
+            ]
+            if not existing:
+                _command(
+                    self._dss,
+                    f"New PVSystem.{self._name} bus1={self._bus} phases={self._phases} "
+                    f"kV={self._kv} kVA={kva} Pmpp={kva} pf=1.0 irradiance=1 Model=1 "
+                    f"%Cutin=0.1 %Cutout=0.1",
+                )
+                self._created = True
+                self._enabled = True
+                return
+            self._created = True
+        _command(
+            self._dss,
+            f"Edit PVSystem.{self._name} enabled=yes bus1={self._bus} "
+            f"phases={self._phases} kV={self._kv} kVA={kva} Pmpp={kva}",
+        )
+        self._enabled = True
+
+    def disable(self) -> None:
+        """Disable the trial PVSystem without removing it."""
+        if self._created and self._enabled:
+            _command(self._dss, f"Edit PVSystem.{self._name} enabled=no")
+        self._enabled = False
+
+    def solve(self, *, load_mult: float = 1.0) -> bool:
+        """Solve with the trial element in its current state; return converged."""
+        result = self._session.solve(load_mult=load_mult)
+        return bool(result.converged)
+
+
+class _TrialContext(AbstractContextManager[TrialHandle]):
+    """Context manager yielding a :class:`TrialHandle`; disables on exit."""
+
+    def __init__(self, dss: Any, session: DssSession, *, bus: str, kv: float, phases: int,
+                 name: str) -> None:
+        self._handle = TrialHandle(dss, session, bus=bus, kv=kv, phases=phases, name=name)
+
+    def __enter__(self) -> TrialHandle:
+        return self._handle
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        # Guarantee the trial element never survives the trial.
+        try:
+            self._handle.disable()
+        except Exception:
+            pass
 
 
 class DssSession:
@@ -42,7 +129,7 @@ class DssSession:
             session.load(master_file)
             session.place_pv(0.5)
             result = session.solve()
-            sample = session.sample(...)
+            sample = evaluate_sample(session, ...)
 
     ``raw()`` exposes the underlying ``opendssdirect`` module for code not yet
     ported; it must only be used inside the ``with`` block.
@@ -50,16 +137,10 @@ class DssSession:
 
     def __init__(self) -> None:
         self._dss: Any = None
-        # Baselines captured at the minimum penetration level, consumed by the
-        # losses and protection criteria on subsequent levels.
-        self._last_losses_kw: float | None = None
-        self._last_faults: dict[str, float] | None = None
 
     def __enter__(self) -> DssSession:
         _ENGINE_LOCK.acquire()
         self._dss = _load_dss()
-        self._last_losses_kw = None
-        self._last_faults = None
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -92,8 +173,18 @@ class DssSession:
         *,
         synthesize_if_missing: bool = True,
         inverter_control: str = "none",
+        deltaq_factor: float = 0.1,
+        var_change_tolerance: float = 0.005,
+        voltage_change_tolerance: float = 0.0005,
+        max_control_iter: int = 500,
     ) -> None:
-        """Scale existing PVSystems or synthesize new ones at ``factor`` per load bus."""
+        """Scale existing PVSystems or synthesize new ones at ``factor`` per load bus.
+
+        When ``inverter_control`` is not ``"none"``, issues the damped IEEE
+        1547-2018 ``InvControl`` command set (see
+        :func:`dss_grid.hosting_capacity._issue_inverter_control_commands` for
+        the damping parameters' meaning and ASM-004 resolution).
+        """
         from dss_grid.hosting_capacity import (
             _existing_pv_names,
             _issue_inverter_control_commands,
@@ -106,14 +197,48 @@ class DssSession:
         elif synthesize_if_missing:
             _synthesize_pv(self._dss, factor)
         if inverter_control != "none":
-            _issue_inverter_control_commands(self._dss, inverter_control)
+            _issue_inverter_control_commands(
+                self._dss,
+                inverter_control,
+                deltaq_factor=deltaq_factor,
+                var_change_tolerance=var_change_tolerance,
+                voltage_change_tolerance=voltage_change_tolerance,
+                max_control_iter=max_control_iter,
+            )
+
+    def trial(
+        self, *, bus: str, kv: float, phases: int, name: str = "dssgrid_trial"
+    ) -> AbstractContextManager[TrialHandle]:
+        """Own one reusable trial PVSystem on the loaded circuit (S4 protocol).
+
+        Yields a :class:`TrialHandle` that places, re-sizes, solves, and
+        disables a single trial PVSystem *without reloading the circuit* —
+        replacing the per-trial ``Clear`` + ``Redirect`` that cost ~8x the
+        in-place solve time on large feeders. The element is guaranteed
+        disabled on exit. Use inside an active session after ``load``::
+
+            with session.trial(bus=bus, kv=kv, phases=phases) as pv:
+                for kva in trials:
+                    pv.set_kva(kva)
+                    if not pv.solve(load_mult=lm):
+                        ...
+                    pv.disable()   # e.g. for the flicker DER-off re-solve
+        """
+        return _TrialContext(self._dss, self, bus=bus, kv=kv, phases=phases, name=name)
 
     def solve(self, *, load_mult: float = 1.0) -> Any:
-        """Set ``LoadMult`` when not 1.0, solve, and return a ``SolveResult``."""
+        """Set ``LoadMult`` unconditionally, solve, and return a ``SolveResult``.
+
+        ``LoadMult`` is set even when 1.0: OpenDSS options survive ``Clear``/
+        ``Redirect`` (they are not circuit elements), so resetting only on
+        non-default values lets one scenario's multiplier leak into every
+        later scenario solved on the same engine — observed as
+        schedule-dependent locational HC values when several buses shared a
+        ``ProcessPoolExecutor`` worker (v2.2.0 fix).
+        """
         from dss_grid.solver import SolveResult
 
-        if load_mult != 1.0:
-            _command(self._dss, f"Set LoadMult={load_mult}")
+        _command(self._dss, f"Set LoadMult={load_mult}")
         _command(self._dss, "Solve")
         converged = bool(self._dss.Solution.Converged())
         losses_kw = self._dss.Circuit.Losses()[0] / 1000.0
@@ -123,113 +248,12 @@ class DssSession:
             pct_losses = -pct_losses
         return SolveResult(converged, total_power_kw, losses_kw, pct_losses)
 
-    def sample(
-        self,
-        *,
-        upper_pu: float,
-        lower_pu: float,
-        transformer_max_pu: float,
-        line_max_pu: float,
-        voltage_step_pct: float,
-        penetration_pct: float,
-        scenario: str,
-        interrupting_ratings: dict[str, float] | None,
-        protection_margin_pct: float | None,
-        losses_base_kw: float | None,
-        losses_max_increase_pct: float | None,
-        faults_base: dict[str, float] | None,
-    ) -> Any:
-        """Solve the loaded circuit and evaluate **every** criterion once.
-
-        Replicates the per-level body of :func:`dss_grid.hosting_capacity.sweep`
-        so the session produces identical ``HCSample`` values. The losses and
-        protection baselines (captured at the minimum penetration level) are
-        passed in; the fault study runs in-place (PV scaling intact) *before*
-        the flicker comparison zeroes PV irradiance, preserving protection's
-        view of DER fault contribution. The flicker DER-off re-solve happens
-        here, and the current level's losses/faults are stored on the session
-        for the caller to feed the next level.
-        """
-        from dss_grid import checks
-        from dss_grid.hosting_capacity import HCSample, _existing_pv_names
-        from dss_grid.protection import check_protection_impact
-
-        converged = bool(self._dss.Solution.Converged())
-        under, over = checks.check_voltage_violations(self._dss, upper_pu, lower_pu)
-        xfmr, _ = checks.check_transformer_overloads(self._dss, transformer_max_pu)
-        line, _ = checks.check_line_overloads(self._dss, line_max_pu)
-        rev_flow = checks.check_reverse_power_flow(self._dss)
-        bus_v, _, _ = bus_pu_voltages(self._dss)
-        min_v = bus_v[0][0] if bus_v else 0.0
-        max_v = bus_v[-1][0] if bus_v else 0.0
-        losses_kw = self._dss.Circuit.Losses()[0] / 1000.0
-        pv_kw = 0.0
-        for name in _existing_pv_names(self._dss):
-            self._dss.PVsystems.Name(name)
-            pv_kw += self._dss.PVsystems.Pmpp()
-
-        if losses_base_kw is None:
-            losses_base_kw = losses_kw
-        n_losses_violations = 0
-        if losses_max_increase_pct is not None:
-            if losses_base_kw > 0 and losses_kw > losses_base_kw * (
-                1 + losses_max_increase_pct / 100
-            ):
-                n_losses_violations = 1
-
-        der_on_v: dict[str, float] = {name: v for v, name in bus_v}
-
-        # Fault study runs in-place (PV scaling intact) before the flicker block
-        # below zeroes PV irradiance — otherwise protection would be blind to
-        # DER fault contribution.
-        faults_pen = fault_study_in_place(self._dss)
-        if faults_base is None:
-            faults_base = faults_pen
-        n_prot_violations = check_protection_impact(
-            faults_base,
-            faults_pen,
-            interrupting_ratings,
-            margin_pct=protection_margin_pct,
-        )
-
-        for name in _existing_pv_names(self._dss):
-            _command(self._dss, f"Edit PVSystem.{name} irradiance=0")
+        _command(self._dss, f"Set LoadMult={load_mult}")
         _command(self._dss, "Solve")
-        der_off_bus_v, _, _ = bus_pu_voltages(self._dss)
-        der_off_v: dict[str, float] = {name: v for v, name in der_off_bus_v}
-        n_flicker = len(
-            checks.check_voltage_fluctuation(
-                der_on_v,
-                der_off_v,
-                max_step=voltage_step_pct,
-            )
-        )
-
-        self._last_losses_kw = losses_kw
-        self._last_faults = faults_pen
-
-        return HCSample(
-            penetration_pct=penetration_pct,
-            scenario=scenario,
-            n_overvoltages=len(over),
-            n_undervoltages=len(under),
-            n_xfmr_overloads=len(xfmr),
-            n_line_overloads=len(line),
-            reverse_flow=bool(rev_flow),
-            min_pu_voltage=min_v,
-            max_pu_voltage=max_v,
-            converged=converged,
-            n_protection_violations=n_prot_violations,
-            n_flicker_violations=n_flicker,
-            n_losses_violations=n_losses_violations,
-            losses_kw=losses_kw,
-            pv_kw=pv_kw,
-        )
-
-    def sample_to_dict(self, **kwargs: Any) -> dict[str, Any]:
-        """Run :meth:`sample` and return ``dataclasses.asdict`` of the HCSample.
-
-        Cache-friendly form for :func:`dss_grid.hosting_capacity.sweep`'s
-        content-addressed cache (JSON-serializable).
-        """
-        return asdict(self.sample(**kwargs))
+        converged = bool(self._dss.Solution.Converged())
+        losses_kw = self._dss.Circuit.Losses()[0] / 1000.0
+        total_power_kw = self._dss.Circuit.TotalPower()[0] * -1
+        pct_losses = 100 * losses_kw / total_power_kw if total_power_kw != 0 else 0.0
+        if total_power_kw < 0:
+            pct_losses = -pct_losses
+        return SolveResult(converged, total_power_kw, losses_kw, pct_losses)

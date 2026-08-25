@@ -5,7 +5,10 @@
 ``_load_dss()`` calls from being added outside ``engine.py`` — the assertion is
 that the *call* count in every scanned file is 0 (a ``FunctionDef`` named
 ``_load_dss`` is not a ``Call``, so ``solver.py``'s definition site passes
-unmodified).
+unmodified). Since v2.4.0 the session exposes engine primitives only
+(load/place_pv/solve/trial/raw); criteria evaluation lives in
+``dss_grid.evaluation``, which the ownership scan treats like any other
+non-engine module.
 """
 
 from __future__ import annotations

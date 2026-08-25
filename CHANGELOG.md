@@ -5,6 +5,163 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-08-26
+
+### Added
+- **Agent/CLI tool parity: 15 → 20 tools.** New `run_study`, `batch_solve`,
+  `write_charts`, `runs_list`, and `runs_diff` tools close the gap between the
+  CLI surface and the agent/MCP registry.
+- **Schemas are now derived from the implementations.** Every tool input schema
+  is generated from its function's type annotations via
+  `agent._schema_from_signature` (str→string, int→integer, float→number,
+  bool→boolean, list[float]→array/number; no-default parameters are required),
+  so a schema can never drift from what the implementation accepts.
+  `_schema_from_signature` raises a `TypeError` naming the offending
+  function/parameter on an unresolvable annotation.
+
+### Changed
+- **Layering:** criteria evaluation moved out of the engine session into the new
+  `src/dss_grid/evaluation.py` (`SweepBaseline` + `evaluate_sample`). `DssSession`
+  is reduced to engine primitives (`load`, `place_pv`, `solve`, `trial`, `raw`);
+  `DssSession.sample`/`sample_to_dict`, the private baseline attributes, and the
+  lazy engine-layer imports are gone — as are all seven
+  `# type: ignore[attr-defined]` comments in `hosting_capacity.py`.
+
+## [2.3.0] - 2026-08-26
+
+### Added
+- **In-place trial solves** (`DssSession.trial`, S4 protocol): the locational
+  search's per-trial `Clear` + `Redirect` re-parse of the master file is
+  replaced by one trial PVSystem that is created once and then re-enabled,
+  re-sized, and disabled in place. Measured on a 944-bus SMART-DS feeder:
+  **190 → 23 ms per trial (8.1x)**; every bundled-fixture value is unchanged
+  (six pre-change goldens, `tests/fixtures/golden/*_pre_inplace.json`). A
+  `kva <= 0` trial disables the element instead of sizing it to zero (OpenDSS
+  rejects `kVA=0`) — such a trial *is* the base case.
+- **Bounded non-monotonic fallback**: the `transitions > 1` branch of the exact
+  HC search bisects between the highest all-clean coarse-grid prefix boundary
+  and the next grid point, capped at `ceil(log2(hi / tol_kva))` evaluations
+  (was an unconditional 200-step linear scan).
+- **QSTS probe memoisation**: `_evaluate_qsts_step` runs each violation check at
+  most once per step — measured on `mini`: `check_voltage_violations` called
+  **48 → 24** times for a 24-step run.
+- **`SolveCache` reachable from every sweep command**: `--cache-dir` /
+  `--no-cache` on `hca`, `hca-map`, `controls`, `smart-inverter`, and
+  `sensitivity`; `StudyConfig.cache_dir` + `run_study(cache=...)` forward into
+  the study sweep.
+- `tests/test_inplace_trials.py` — golden value-neutrality assertions plus
+  solve/Redirect-count regressions for everything above.
+
+## [2.2.0] - 2026-08-26
+
+### Added
+- **Locational analysis parity with the sweep** (v2.2.0):
+  - `criteria.LOCATIONAL_CRITERIA` = `(overvoltage, undervoltage, xfmr_overload,
+    line_overload, reverse_flow, flicker)` — the per-bus path's evaluated set,
+    recorded as `criteria_evaluated` in `dss-grid hca-map`'s provenance.
+  - `exact_hosting_capacity` / `locational_hosting_capacity` accept
+    `upper_pu`, `lower_pu`, `transformer_max_pu`, `line_max_pu`,
+    `voltage_step_pct` (previously hardcoded ANSI Range A literals at three
+    internal call sites) and a `scenarios` set; `scenarios=None` resolves to
+    peak(1.0) + min_load(0.3), matching `dss-grid hca`. Per-bus numbers now
+    reflect the **binding scenario**: measured on `branched`, `end_b` 1000 →
+    **891 kVA**, `lv_a` 499 → **428 kVA**, `lv_b` 490 → **421 kVA**
+    (`hi=10000, tol_kva=1`); peak-only values are preserved by passing a single
+    peak scenario.
+- `--config <study.yaml>` on `hca`, `hca-map`, `controls`, `smart-inverter`,
+  `sensitivity`, `stochastic`, and `timeseries` — taking voltage/loading bounds,
+  scenarios, ladder, and criterion thresholds from the study YAML. Precedence:
+  explicit flag > config file > built-in default.
+- `StudyConfig.run_locational` / `run_controls` / `run_smart_inverter` /
+  `run_stochastic` (+ `stochastic_trials`, `stochastic_seed`) compose the
+  remaining analyses into a study run's output directory.
+- The locational worker's positional tuple became the frozen, spawn-picklable
+  `LocationalJob` dataclass carrying bounds/scenarios/cache-dir.
+- `tests/test_locational_parity.py` pins all of the above.
+
+### Fixed
+- **`LoadMult` state leak across scenarios/jobs.** OpenDSS options survive
+  `Clear`/`Redirect`, and `Set LoadMult=` was only ever issued when the value
+  was ≠ 1.0 — so a min-load solve left 0.3 active for every later solve on the
+  same engine, making multi-bus locational results depend on process scheduling
+  (two runs of the same command could disagree). Every snapshot/QSTS entry point
+  now sets `LoadMult` unconditionally. This is also why the v1.23-era "measured"
+  per-bus branched values drifted between runs.
+
+## [2.1.0] - 2026-08-26
+
+### Fixed — ASM-004 resolved
+- **The IEEE 1547-2018 volt-var `InvControl` converges.** Root cause of the
+  v1.18-era `xfail(strict=True)` findings: OpenDSS's default
+  `deltaQ_factor=0.7` applies 70% of the computed Q correction per control
+  iteration and limit-cycles once the inverter absorbs Q. The earlier tuning
+  campaign varied the circuit but never the controller. The damped defaults
+  (`deltaQ_factor=0.1`, `VarChangeTolerance=0.005`,
+  `VoltageChangeTolerance=0.0005`, `MaxControlIter=500`, plus
+  `RefReactivePower=VARMAX`) converge every previously-raising case, including
+  on `weak`. All four are keyword parameters on `_issue_inverter_control_commands`,
+  `sweep`, `smart_inverter_comparison`, and `DssSession.place_pv` for per-feeder
+  overrides. Both strict xfails are deleted; the uplift tests pass with real
+  deltas.
+- **`tests/fixtures/reactive/Master.dss` re-tuned** (DEC-004): the shipped X/R=8
+  fixture produced no export overvoltage at any penetration (max p.u. voltage
+  *fell* 1.0067 → 0.9953 from 300% to 800%), so no volt-var control could ever
+  show a delta there. Volt-var needs both an R·P-driven rise and line-X leverage;
+  measured effective band X/R ≈ 0.7–2.2. New tuning (`Line.l1 R1=0.60 X1=0.90
+  normamps=800`, transformer kvas=[5000, 5000]) yields, under the corrected
+  aggregation with the default ladder `[0,50,100,150,200,300,400]`:
+  plain ICA-SG HC = 100.0, volt-var ICA-SG HC = **150.0**, `delta_sg = +50.0`,
+  stable across repeated runs, flicker still binding inside the ladder.
+- `smart_inverter_comparison`'s default ladder widened to
+  `[0, 50, 100, 150, 200, 300, 400]` (the shipped 3-point ladders could not
+  resolve the uplift).
+
+## [2.0.0] - 2026-08-26
+
+### Changed — breaking
+- **The headline hosting-capacity aggregation is corrected** (`hosting_capacity`,
+  `hosting_capacity_sg`, `hosting_capacity_of`, `runs_registry._hc_from_result_samples`,
+  and the study report all shared a `max(clean levels)` formula that aggregated across
+  *every* scenario, reporting the capacity of the **most permissive** scenario instead of
+  the binding one). The single shared implementation now lives in
+  `criteria.hosting_capacity_by_scenario` / `criteria.hosting_capacity_overall`: per
+  scenario, the largest evaluated penetration such that that level **and every lower
+  evaluated level** is converged and violation-free (an ascending walk with an early stop —
+  never extrapolated below the ladder, non-monotonic recovery never promoted); overall,
+  the **minimum across scenarios** — the conservative definition every cited standard uses
+  (CA Rule 21 ICA, EPRI DRIVE).
+- Shipped-vs-corrected hosting capacity on every bundled fixture
+  (ladder `0/25/50/100/150/200`, scenarios peak(1.0) + min_load(0.3)):
+
+  | Fixture | ICA-SG shipped → corrected | ICA-OF shipped → corrected |
+  |---|---|---|
+  | `mini` | 200.0 → **150.0** | 50.0 → **25.0** |
+  | `weak` | 50.0 → 50.0 | 50.0 → **0.0** |
+  | `constrained` | 200.0 → 200.0 | 100.0 → **25.0** |
+  | `lossy` | 25.0 → 25.0 | 25.0 → **0.0** |
+  | `regulated` (re-tuned, see below) | 100.0 → **50.0** | 25.0 → **0.0** |
+  | `branched` | 200.0 → 200.0 | 50.0 → **25.0** |
+  | `reactive` | 200.0 → 200.0 | 50.0 → **0.0** |
+
+- The ICA-SG binding criterion and the ICA-OF binding criterion are now reported
+  separately: new `binding_criterion_sg` / `binding_criterion_of`
+  (`binding_criterion` remains an alias for `_of`). Previously a single "Binding criterion"
+  could name `reverse_flow`, which is not in the ICA-SG envelope the same output's HC
+  measured. New `hosting_capacity_*_by_scenario` expose the per-scenario breakdown that
+  explains the overall number; `dss-grid hca` prints it plus both binding criteria.
+- The study report's executive summary quotes the overall numbers, names both binding
+  criteria, and states which scenario binds; the feeder-level table gains an Overall row.
+- **`tests/fixtures/regulated/Master.dss` re-tuned** (source `pu=1.0` → `1.01`): under the
+  corrected aggregation both control modes read identically on the old fixture (the
+  certified `+50.0` pp controls delta was an artifact of the aggregation bug). Measured
+  after re-tune: controls-on 50.0 vs controls-off 25.0, `delta_sg = +25.0`, stable across
+  repeated runs. `controls_regulated_pre_port.json` regenerated accordingly.
+- Golden literals legitimately moved by the corrected metric were updated with per-scenario
+  justifications: `test_golden_mini_feeder.py` ICA-OF 50→0 (`min_load` reverse-flows at
+  50%), `test_losses_criterion.py` likewise, and `tests/test_phase3_hca.py`'s ref-gated
+  477 assertion 100→0 (the feeder already overloads its transformer at 0% PV, so the
+  lowest evaluated level is not clean).
+
 ## [1.25.0] - 2026-08-18
 
 ### Changed

@@ -44,3 +44,12 @@ tea:
   analysis_years: 25
   discount_rate: 0.10
   fx_vnd_per_usd: 25000.0
+
+# Optional composed analyses (opt-in, each runs with this study's bounds and
+# scenarios into the study output directory):
+# run_locational: true       # per-bus locational HC map (locational_hca.csv)
+# run_controls: true         # controls on/off comparison (controls.csv)
+# run_smart_inverter: true   # volt-var comparison (smart_inverter.csv)
+# run_stochastic: true       # Monte-Carlo HC distribution (stochastic.csv)
+# stochastic_trials: 50
+# stochastic_seed: 0

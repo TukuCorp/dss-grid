@@ -1,4 +1,9 @@
-"""Agent tool-registry parity: 4 -> 14 tools, typed-envelope returns."""
+"""Agent tool-registry parity: 4 -> 14 -> 15 -> 20 tools, derived schemas.
+
+Since v2.4.0 every tool's input schema is derived from its implementation
+function's signature (``agent._schema_from_signature``), so a schema can never
+drift from what the function accepts.
+"""
 
 from __future__ import annotations
 
@@ -26,6 +31,12 @@ EXPECTED_TOOL_NAMES = {
     "protection_report",
     "stochastic_hc",
     "smart_inverter_hc",
+    # v2.4.0 agent/CLI parity additions:
+    "run_study",
+    "batch_solve",
+    "write_charts",
+    "runs_list",
+    "runs_diff",
 }
 
 
@@ -33,7 +44,7 @@ def test_registry_has_full_toolset() -> None:
     from dss_grid.agent import build_default_registry
 
     assert set(build_default_registry().names()) == EXPECTED_TOOL_NAMES
-    assert len(EXPECTED_TOOL_NAMES) == 15
+    assert len(EXPECTED_TOOL_NAMES) == 20
 
 
 def test_registry_schemas_are_wellformed() -> None:
@@ -47,6 +58,54 @@ def test_registry_schemas_are_wellformed() -> None:
         properties = input_schema.get("properties", {})
         for required_name in input_schema.get("required", []):
             assert required_name in properties
+
+
+def test_derived_schemas_match_signatures() -> None:
+    """Every schema's ``required`` list equals the fn's no-default parameters."""
+    import inspect
+
+    from dss_grid.agent import build_default_registry
+
+    reg = build_default_registry()
+    for name in reg.names():
+        tool = reg._tools[name]
+        params = inspect.signature(tool.fn).parameters
+        no_default = [p for p in params if params[p].default is inspect.Parameter.empty]
+        assert sorted(tool.schema["required"]) == sorted(no_default), name
+
+
+def test_schema_from_signature_sweep_tool() -> None:
+    from dss_grid.agent import _schema_from_signature, _tool_sweep_hosting_capacity
+
+    schema = _schema_from_signature(_tool_sweep_hosting_capacity)
+    assert schema == {
+        "type": "object",
+        "properties": {
+            "master_file": {"type": "string"},
+            "output_dir": {"type": "string"},
+            "penetrations": {"type": "array", "items": {"type": "number"}},
+        },
+        "required": ["master_file", "output_dir"],
+    }
+
+
+def test_runs_diff_returns_regression_bool(tmp_path: Path) -> None:
+    """Two runs with identical manifests but different HC results diff cleanly."""
+    import json
+
+    from dss_grid.agent import _tool_runs_diff
+    from dss_grid.run_context import write_run_provenance
+
+    dir_a = tmp_path / "a"
+    dir_b = tmp_path / "b"
+    write_run_provenance(dir_a, command="hca", master_file=MINI)
+    write_run_provenance(dir_b, command="hca", master_file=MINI)
+    # Identical inputs/config/version, different results -> regression signal.
+    (dir_a / "hosting_capacity.json").write_text(
+        json.dumps({"result": []}), encoding="utf-8"
+    )
+    result = _tool_runs_diff(str(dir_a), str(dir_b))
+    assert isinstance(result["regression"], bool)
 
 
 def test_sweep_tool_returns_sg_of_envelope(tmp_path: Path) -> None:

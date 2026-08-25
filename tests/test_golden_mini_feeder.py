@@ -15,9 +15,15 @@ flag every energized bus as a fault-current violation whenever interrupting
 ratings were unknown, which pinned this fixture's hosting capacity at 0%
 regardless of physics). With no ratings supplied, protection now defaults OFF
 (0 violations everywhere) and the mini feeder is violation-free through the
-whole swept ladder: hosting_capacity_sg binds at the top of the ladder (100%)
-and hosting_capacity_of binds at 50% (see the per-scenario min-voltage check
-below, unchanged, for confirmation this is not a physics regression).
+whole swept ladder.
+
+HC literals updated 2026-08-26 (v2.0.0, corrected conservative aggregation):
+hosting_capacity_sg stays at the top of the ladder (100%). hosting_capacity_of
+moves from 50% to **0.0** under the corrected S1 rule — on `min_load`
+(load_mult=0.3) reverse flow already occurs at 50%, so that scenario's clean
+prefix ends at 0 and the overall ICA-OF number is its value (the binding
+scenario decides). The old 50% was the *peak* scenario's value surfaced by the
+shipped max-across-scenarios bug; per-scenario: peak OF HC = 50, min_load = 0.
 """
 
 from __future__ import annotations
@@ -64,7 +70,9 @@ def test_golden_hosting_capacity_sweep() -> None:
     # Violation-free across the whole ladder now that protection defaults OFF
     # (no interrupting ratings supplied) instead of flagging every bus.
     assert hosting_capacity_sg(samples) == 100.0
-    assert hosting_capacity_of(samples) == 50.0
+    # Corrected conservative aggregation (v2.0.0): min_load reverse-flows at
+    # 50%, so its clean prefix ends at 0 and it binds the overall ICA-OF value.
+    assert hosting_capacity_of(samples) == 0.0
 
     peak = [s for s in samples if s.scenario == "peak"]
     assert [s.penetration_pct for s in peak] == [0.0, 50.0, 100.0]

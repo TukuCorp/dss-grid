@@ -17,7 +17,9 @@ This repository re-implements that workflow with a cleaner, modular, agent-frien
 > techno-economic analysis, measured replication validation against partner data, a run
 > registry, Plotly + markdown + study reporting, a client-ready slide deck builder, a
 > provider-agnostic agent with an MCP server, and an independent pandapower cross-check that
-> agrees with OpenDSS to <0.5%. See the [`plans/`](plans/) directory and the per-phase reports
+> agrees with OpenDSS to <0.5%. ICA-SG/ICA-OF hosting capacities are reported as the
+> **minimum across evaluated scenarios** — the binding operating scenario decides (the
+> conservative ICA convention). See the [`plans/`](plans/) directory and the per-phase reports
 > under [`reports/`](reports/); see [`docs/`](docs/) (`mkdocs serve`) for the CLI reference and
 > study-config schema.
 

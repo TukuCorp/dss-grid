@@ -85,7 +85,11 @@ def test_write_markdown_report(tmp_path: Path) -> None:
     text = out.read_text(encoding="utf-8")
     assert "Real losses | 1687.2 kW (9.45%)" in text
     assert "Undervoltage buses | 1" in text
-    assert "Hosting capacity: 100%" in text
+    # Corrected conservative aggregation (v2.0.0): the synthetic ladder's 0%
+    # row already violates (transformer overload), so the clean-prefix walk
+    # yields HC = 0 even though the 100% row is clean (the old max(clean)
+    # formula reported 100).
+    assert "Hosting capacity: 0%" in text
     assert "## Interpretation" in text
 
 

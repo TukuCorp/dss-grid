@@ -8,6 +8,7 @@ dict/list — see that module's docstring for why.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -99,29 +100,61 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     hca = data.get("hca")
     hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
     hc_sg_peak = hc_of_peak = hc_sg_min = hc_of_min = 0.0
-    binding = "none"
+    hc_sg_overall = hc_of_overall = 0.0
+    binding = binding_sg = binding_of = "none"
+    binding_scenario = "n/a"
     if hca_rows:
-        peak_rows = [r for r in hca_rows if r.get("Scenario") == "peak"]
-        min_rows = [r for r in hca_rows if r.get("Scenario") == "min_load"]
-        clean_peak = [
-            r["PV penetration (%)"] for r in peak_rows if r.get("Total violations", 1) == 0
-        ]
-        clean_min = [r["PV penetration (%)"] for r in min_rows if r.get("Total violations", 1) == 0]
-        hc_sg_peak = max(clean_peak) if clean_peak else 0.0
-        hc_sg_min = max(clean_min) if clean_min else 0.0
-        of_peak = [
-            r["PV penetration (%)"]
-            for r in peak_rows
-            if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)
-        ]
-        of_min = [
-            r["PV penetration (%)"]
-            for r in min_rows
-            if r.get("Total violations", 1) == 0 and not r.get("Reverse flow", False)
-        ]
-        hc_of_peak = max(of_peak) if of_peak else 0.0
-        hc_of_min = max(of_min) if of_min else 0.0
-        binding = _binding_from_rows(hca_rows)
+        def _scenario_entries(
+            rows: list[dict[str, Any]], of: bool
+        ) -> list[tuple[str, float, bool, int]]:
+            return [
+                (
+                    str(r.get("Scenario", "peak")),
+                    float(r["PV penetration (%)"]),
+                    True,
+                    _criteria.of_violation_count(r) if of else _criteria.sg_violation_count(r),
+                )
+                for r in rows
+            ]
+
+        sg_by_scenario = _criteria.hosting_capacity_by_scenario(
+            [
+                (
+                    str(r.get("Scenario", "peak")),
+                    float(r["PV penetration (%)"]),
+                    bool(r.get("Converged", True)),
+                    _criteria.sg_violation_count(r),
+                )
+                for r in hca_rows
+            ]
+        )
+        of_by_scenario = _criteria.hosting_capacity_by_scenario(
+            [
+                (
+                    str(r.get("Scenario", "peak")),
+                    float(r["PV penetration (%)"]),
+                    bool(r.get("Converged", True)),
+                    _criteria.of_violation_count(r),
+                )
+                for r in hca_rows
+            ]
+        )
+        hc_sg_peak = sg_by_scenario.get("peak", 0.0)
+        hc_sg_min = sg_by_scenario.get("min_load", 0.0)
+        hc_of_peak = of_by_scenario.get("peak", 0.0)
+        hc_of_min = of_by_scenario.get("min_load", 0.0)
+        hc_sg_overall = _criteria.hosting_capacity_overall(
+            _scenario_entries(hca_rows, of=False)
+        )
+        hc_of_overall = _criteria.hosting_capacity_overall(
+            _scenario_entries(hca_rows, of=True)
+        )
+        if sg_by_scenario:
+            binding_scenario = min(sg_by_scenario, key=lambda s: sg_by_scenario[s])
+        sg_keys = tuple(c.key for c in _criteria.sg_criteria())
+        binding_sg = _binding_from_rows(hca_rows, keys=sg_keys)
+        binding_of = _binding_from_rows(hca_rows)
+        binding = binding_of
 
     lhca = data.get("locational_hca")
     locational_table = []
@@ -308,9 +341,13 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         private_wire_text = "*Private wire scenario not yet computed for this run.*"
 
     executive_summary = _study_executive_summary(
+        hc_sg_overall=hc_sg_overall,
+        hc_of_overall=hc_of_overall,
         hc_sg_peak=hc_sg_peak,
         hc_of_peak=hc_of_peak,
-        binding=binding,
+        binding_sg=binding_sg,
+        binding_of=binding_of,
+        binding_scenario=binding_scenario,
         n_under=_count_col(hca_rows, "Undervoltages", "peak"),
         n_over=_count_col(hca_rows, "Overvoltages", "peak"),
         n_xfmr=_count_col(hca_rows, "Transformer overloads", "peak"),
@@ -319,8 +356,11 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         use_llm=use_llm,
     )
     recommendations = (
-        f"The feeder-level ICA-SG hosting capacity is {hc_sg_peak:g}% at peak load "
-        f"and {hc_sg_min:g}% at minimum load. The binding criterion is '{binding}'. "
+        f"The feeder-level ICA-SG hosting capacity is {hc_sg_overall:g}% overall "
+        f"(peak {hc_sg_peak:g}% / min-load {hc_sg_min:g}%; the binding scenario is "
+        f"'{binding_scenario}') and the ICA-OF hosting capacity is {hc_of_overall:g}% "
+        f"overall. The ICA-SG binding criterion is '{binding_sg}' and the ICA-OF "
+        "binding criterion is '" + binding_of + "'. "
         "Refer to the per-criterion sections and locational HC table for siting guidance."
     )
 
@@ -349,6 +389,8 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         hc_of_peak=hc_of_peak,
         hc_sg_min_load=hc_sg_min,
         hc_of_min_load=hc_of_min,
+        hc_sg_overall=hc_sg_overall,
+        hc_of_overall=hc_of_overall,
         binding_criterion=binding,
         locational_hc_table=locational_table,
         locational_baseline_infeasible_note=locational_baseline_infeasible_note,
@@ -536,9 +578,13 @@ def _count_rev(rows: list[dict[str, Any]], scenario: str) -> int:
 
 def _study_executive_summary(
     *,
+    hc_sg_overall: float,
+    hc_of_overall: float,
     hc_sg_peak: float,
     hc_of_peak: float,
-    binding: str,
+    binding_sg: str,
+    binding_of: str,
+    binding_scenario: str,
     n_under: int,
     n_over: int,
     n_xfmr: int,
@@ -546,7 +592,13 @@ def _study_executive_summary(
     n_rev: int,
     use_llm: bool,
 ) -> str:
-    """Build a coherent study-grade executive summary from HC facts."""
+    """Build a coherent study-grade executive summary from HC facts.
+
+    Quotes the *overall* ICA-SG/ICA-OF numbers (minimum across evaluated
+    scenarios — the binding scenario decides), names the SG- and OF-binding
+    criteria separately, and states which scenario binds. The per-scenario
+    peak values are kept for context.
+    """
     if use_llm:
         try:
             from dss_grid.agent import narrate_run
@@ -556,33 +608,39 @@ def _study_executive_summary(
             pass
     thermal_voltage = n_under + n_over + n_xfmr + n_line
     if thermal_voltage == 0 and n_rev == 0:
-        if hc_sg_peak > 0:
+        if hc_sg_overall > 0:
             return (
-                f"The feeder is clean at the base case and can host up to {hc_sg_peak:g}% "
-                "PV penetration before voltage or thermal limits bind."
+                f"The feeder is clean at the base case and can host up to {hc_sg_overall:g}% "
+                f"PV penetration overall (the binding scenario is '{binding_scenario}') before "
+                "voltage or thermal limits bind."
             )
         return (
             "The feeder meets all voltage and thermal limits at the analysed operating point, "
             "but the hosting capacity is 0% because no penetration levels were evaluated."
         )
-    if binding == "reverse_flow":
+    scenario_note = f" across all evaluated scenarios; the binding scenario is '{binding_scenario}'"
+    if binding_of == "reverse_flow" and binding_sg == "none":
         return (
             f"The feeder is electrically healthy from a voltage and thermal standpoint, but "
-            f"reverse power flow binds the ICA-OF hosting capacity at {hc_of_peak:g}%. "
-            f"The ICA-SG hosting capacity is {hc_sg_peak:g}%."
+            f"reverse power flow binds the ICA-OF hosting capacity at {hc_of_overall:g}%. "
+            f"The ICA-SG hosting capacity is {hc_sg_overall:g}%{scenario_note}."
         )
-    if binding != "none":
+    if binding_of != "none":
         return (
-            f"The binding criterion is {binding}. The feeder-level ICA-SG hosting capacity is "
-            f"{hc_sg_peak:g}% and the ICA-OF hosting capacity is {hc_of_peak:g}%."
+            f"The ICA-SG binding criterion is '{binding_sg}' and the ICA-OF binding criterion "
+            f"is '{binding_of}'. The overall ICA-SG hosting capacity is {hc_sg_overall:g}% "
+            f"(peak {hc_sg_peak:g}%) and the overall ICA-OF hosting capacity is "
+            f"{hc_of_overall:g}% (peak {hc_of_peak:g}%){scenario_note}."
         )
     return (
-        f"The feeder-level ICA-SG hosting capacity is {hc_sg_peak:g}% and the ICA-OF hosting "
-        f"capacity is {hc_of_peak:g}%."
+        f"The overall ICA-SG hosting capacity is {hc_sg_overall:g}% and the overall ICA-OF "
+        f"hosting capacity is {hc_of_overall:g}%{scenario_note}."
     )
 
 
-def _binding_from_rows(rows: list[dict[str, Any]]) -> str:
+def _binding_from_rows(
+    rows: list[dict[str, Any]], keys: Sequence[str] | None = None
+) -> str:
     """Infer the binding criterion from HCA CSV rows.
 
     Ranks by the lowest ``PV penetration (%)`` at which each criterion first
@@ -592,6 +650,8 @@ def _binding_from_rows(rows: list[dict[str, Any]]) -> str:
     :func:`dss_grid.criteria.binding_criterion_from_counts` with
     :func:`dss_grid.hosting_capacity.binding_criterion`, so both agree on tie
     order and on which criteria (including protection and losses) exist.
+    ``keys`` restricts the considered criteria (the ICA-SG envelope passes
+    its seven).
     """
     entries = [
         (
@@ -600,4 +660,4 @@ def _binding_from_rows(rows: list[dict[str, Any]]) -> str:
         )
         for r in rows
     ]
-    return _criteria.binding_criterion_from_counts(entries)
+    return _criteria.binding_criterion_from_counts(entries, keys=keys)

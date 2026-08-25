@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -11,6 +12,28 @@ app = typer.Typer(
     help="Agentic OpenDSS hosting-capacity & violations analyzer.",
     no_args_is_help=True,
 )
+
+# Precedence for every option that also exists in a ``--config`` study YAML
+# (RISK-03-03): an explicit command-line option beats the config file, which
+# beats the built-in default.
+
+
+def _load_config(config: Path | None) -> Any:
+    """Load a :class:`StudyConfig` from ``--config`` (or return ``None``)."""
+    if config is None:
+        return None
+    from dss_grid.config import load_study_config
+
+    return load_study_config(config)
+
+
+def _pick(cli_value: Any, cfg_value: Any, default: Any) -> Any:
+    """Resolve one option under the CLI > config > default precedence."""
+    if cli_value is not None:
+        return cli_value
+    if cfg_value is not None:
+        return cfg_value
+    return default
 
 
 @app.command()
@@ -195,39 +218,115 @@ def solve(master_file: Path, output_dir: Path = Path("runs/snapshot")) -> None:
 @app.command()
 def hca(
     master_file: Path,
-    sweep: str = typer.Option("0,25,50,100,150,200", help="Comma-separated PV penetration %s"),
+    sweep: str | None = typer.Option(
+        None, help="Comma-separated PV penetration %s (default: the --config ladder "
+        "or 0,25,50,100,150,200; explicit option beats config)"
+    ),
     output_dir: Path = Path("runs/hca"),
+    upper_pu: float | None = typer.Option(
+        None, "--upper-pu", help="Upper voltage limit (beats --config)"
+    ),
+    lower_pu: float | None = typer.Option(
+        None, "--lower-pu", help="Lower voltage limit (beats --config)"
+    ),
+    xfmr_max_pu: float | None = typer.Option(
+        None, "--xfmr-max-pu", help="Transformer loading limit (beats --config)"
+    ),
+    line_max_pu: float | None = typer.Option(
+        None, "--line-max-pu", help="Line loading limit (beats --config)"
+    ),
+    voltage_step_pct: float | None = typer.Option(
+        None, "--voltage-step-pct", help="Flicker step threshold, fraction (beats --config)"
+    ),
+    config: Path | None = typer.Option(
+        None, "--config", help="Study YAML supplying defaults for every option not given explicitly"
+    ),
+    cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
+    no_cache: bool = typer.Option(False, "--no-cache"),
 ) -> None:
     """PV hosting-capacity sweep across operating-envelope scenarios."""
     from rich.console import Console
     from rich.table import Table
 
     from dss_grid.hosting_capacity import (
-        binding_criterion,
+        binding_criterion_of,
+        binding_criterion_sg,
         hosting_capacity_of,
+        hosting_capacity_of_by_scenario,
         hosting_capacity_sg,
+        hosting_capacity_sg_by_scenario,
     )
     from dss_grid.hosting_capacity import sweep as run_sweep
     from dss_grid.reporter import write_hca_csv
     from dss_grid.run_context import write_run_provenance
+    from dss_grid.solve_cache import SolveCache
 
     console = Console()
-    try:
-        penetrations = [float(x) for x in sweep.split(",") if x.strip()]
-    except ValueError as exc:
-        console.print(f"[red]Invalid --sweep value {sweep!r}: {exc}[/red]")
-        raise typer.Exit(1) from exc
-    scenarios = [
-        {"name": "peak", "load_mult": 1.0},
-        {"name": "min_load", "load_mult": 0.3},
-    ]
-    samples = run_sweep(master_file, penetrations, scenarios=scenarios)
+    cfg = _load_config(config)
+    ladder_str = _pick(sweep, None, None)
+    if ladder_str is not None:
+        try:
+            penetrations = [float(x) for x in ladder_str.split(",") if x.strip()]
+        except ValueError as exc:
+            console.print(f"[red]Invalid --sweep value {sweep!r}: {exc}[/red]")
+            raise typer.Exit(1) from exc
+    else:
+        penetrations = (
+            list(cfg.hca_penetrations_pct)
+            if cfg is not None
+            else [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+        )
+    scenarios = (
+        [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
+        if cfg is not None
+        else [
+            {"name": "peak", "load_mult": 1.0},
+            {"name": "min_load", "load_mult": 0.3},
+        ]
+    )
+    resolved_upper = _pick(upper_pu, cfg.voltage.upper_pu if cfg else None, 1.05)
+    resolved_lower = _pick(lower_pu, cfg.voltage.lower_pu if cfg else None, 0.95)
+    resolved_xfmr = _pick(xfmr_max_pu, cfg.loading.transformer_max_pu if cfg else None, 1.0)
+    resolved_line = _pick(line_max_pu, cfg.loading.line_max_pu if cfg else None, 1.0)
+    resolved_step = _pick(
+        voltage_step_pct, cfg.voltage.voltage_step_pct if cfg else None, 0.03
+    )
+    resolved_ratings = dict(cfg.interrupting_ratings) if cfg else {}
+    resolved_margin = cfg.protection_margin_pct if cfg else None
+    resolved_losses = cfg.losses_max_increase_pct if cfg else None
+
+    samples = run_sweep(
+        master_file,
+        penetrations,
+        scenarios=scenarios,
+        upper_pu=resolved_upper,
+        lower_pu=resolved_lower,
+        transformer_max_pu=resolved_xfmr,
+        line_max_pu=resolved_line,
+        voltage_step_pct=resolved_step,
+        interrupting_ratings=resolved_ratings or None,
+        protection_margin_pct=resolved_margin,
+        losses_max_increase_pct=resolved_losses,
+        cache=None if no_cache else SolveCache(cache_dir),
+    )
     write_run_provenance(
         output_dir,
         command="hca",
         master_file=master_file,
         scenarios=scenarios,
-        config={"sweep": penetrations},
+        config={
+            "sweep": penetrations,
+            "upper_pu": resolved_upper,
+            "lower_pu": resolved_lower,
+            "transformer_max_pu": resolved_xfmr,
+            "line_max_pu": resolved_line,
+            "voltage_step_pct": resolved_step,
+            "interrupting_ratings": resolved_ratings,
+            "protection_margin_pct": resolved_margin,
+            "losses_max_increase_pct": resolved_losses,
+            "cache_enabled": not no_cache,
+            **({"study_config": str(config)} if config else {}),
+        },
     )
     csv_path = write_hca_csv(output_dir, samples)
     hc_sg = hosting_capacity_sg(samples)
@@ -256,30 +355,84 @@ def hca(
             f"{s.max_pu_voltage:.3f}",
         )
     console.print(table)
-    bc = binding_criterion(samples)
+    bc_sg = binding_criterion_sg(samples)
+    bc_of = binding_criterion_of(samples)
+    sg_by_scenario = hosting_capacity_sg_by_scenario(samples)
+    of_by_scenario = hosting_capacity_of_by_scenario(samples)
     console.print(f"[green]ICA-SG HC: {hc_sg:g}%[/green]")
     console.print(f"[green]ICA-OF HC: {hc_of:g}%[/green]")
-    console.print(f"[green]Binding criterion: {bc}[/green]")
+    if sg_by_scenario:
+        breakdown = ", ".join(
+            f"{sc}: {sg_by_scenario[sc]:g}% (OF {of_by_scenario.get(sc, 0.0):g}%)"
+            for sc in sorted(sg_by_scenario)
+        )
+        console.print(f"[cyan]Per-scenario: {breakdown}[/cyan]")
+        binding_scenario = min(sg_by_scenario, key=lambda s: sg_by_scenario[s])
+        console.print(f"[cyan]Binding scenario: {binding_scenario}[/cyan]")
+    console.print(f"[green]Binding criterion (ICA-SG): {bc_sg}[/green]")
+    console.print(f"[green]Binding criterion (ICA-OF): {bc_of}[/green]")
     console.print(f"[green]Wrote {csv_path}[/green]")
 
 
-@app.command()
+@app.command("hca-map")
 def hca_map(
     root: Path,
     output_dir: Path = Path("runs/hca-map"),
     workers: int = 0,
+    upper_pu: float | None = typer.Option(
+        None, "--upper-pu", help="Upper voltage limit (beats --config)"
+    ),
+    lower_pu: float | None = typer.Option(
+        None, "--lower-pu", help="Lower voltage limit (beats --config)"
+    ),
+    xfmr_max_pu: float | None = typer.Option(
+        None, "--xfmr-max-pu", help="Transformer loading limit (beats --config)"
+    ),
+    line_max_pu: float | None = typer.Option(
+        None, "--line-max-pu", help="Line loading limit (beats --config)"
+    ),
+    voltage_step_pct: float | None = typer.Option(
+        None, "--voltage-step-pct", help="Flicker step threshold, fraction (beats --config)"
+    ),
+    config: Path | None = typer.Option(
+        None, "--config", help="Study YAML supplying defaults for every option not given explicitly"
+    ),
+    cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
+    no_cache: bool = typer.Option(False, "--no-cache"),
 ) -> None:
     """Per-bus locational HC map across all discovered feeders (aggregated)."""
     from rich.console import Console
     from rich.progress import Progress
     from rich.table import Table
 
+    from dss_grid import criteria
     from dss_grid.discover import find_feeders
     from dss_grid.hosting_capacity import locational_hosting_capacity
     from dss_grid.reporter import write_locational_hca_csv
     from dss_grid.run_context import write_run_provenance
+    from dss_grid.solve_cache import SolveCache
 
     console = Console()
+    cfg = _load_config(config)
+    resolved_upper = _pick(upper_pu, cfg.voltage.upper_pu if cfg else None, 1.05)
+    resolved_lower = _pick(lower_pu, cfg.voltage.lower_pu if cfg else None, 0.95)
+    resolved_xfmr = _pick(xfmr_max_pu, cfg.loading.transformer_max_pu if cfg else None, 1.0)
+    resolved_line = _pick(line_max_pu, cfg.loading.line_max_pu if cfg else None, 1.0)
+    resolved_step = _pick(
+        voltage_step_pct, cfg.voltage.voltage_step_pct if cfg else None, 0.03
+    )
+    scenarios = (
+        [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
+        if cfg is not None
+        else [
+            {"name": "peak", "load_mult": 1.0},
+            {"name": "min_load", "load_mult": 0.3},
+        ]
+    )
+    cache: SolveCache | None = None
+    if not no_cache:
+        cache = SolveCache(cache_dir)
+
     feeders = find_feeders(root)
     if not feeders:
         console.print(f"[yellow]No leaf feeders found under {root}[/yellow]")
@@ -289,7 +442,18 @@ def hca_map(
         output_dir,
         command="hca-map",
         master_file=root,
-        config={"workers": workers, "feeder_count": len(feeders)},
+        config={
+            "workers": workers,
+            "feeder_count": len(feeders),
+            "criteria_evaluated": list(criteria.LOCATIONAL_CRITERIA),
+            "scenarios": scenarios,
+            "upper_pu": resolved_upper,
+            "lower_pu": resolved_lower,
+            "transformer_max_pu": resolved_xfmr,
+            "line_max_pu": resolved_line,
+            "voltage_step_pct": resolved_step,
+            "cache_enabled": not no_cache,
+        },
         extra={"feeder_count": len(feeders)},
     )
     all_results: list = []
@@ -302,6 +466,13 @@ def hca_map(
                     f.master_file,
                     max_workers=workers or None,
                     feeder_label=label,
+                    cache=cache,
+                    scenarios=scenarios,
+                    upper_pu=resolved_upper,
+                    lower_pu=resolved_lower,
+                    transformer_max_pu=resolved_xfmr,
+                    line_max_pu=resolved_line,
+                    voltage_step_pct=resolved_step,
                 )
                 for r in results:
                     r.feeder = label
@@ -476,6 +647,11 @@ def crosscheck(
 def controls(
     master_file: Path,
     output_dir: Path = Path("runs/controls"),
+    config: Path | None = typer.Option(
+        None, "--config", help="Study YAML supplying ladder/scenarios/criterion thresholds"
+    ),
+    cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
+    no_cache: bool = typer.Option(False, "--no-cache"),
 ) -> None:
     """Compare hosting capacity with voltage controls active vs disabled."""
     from rich.console import Console
@@ -484,10 +660,32 @@ def controls(
     from dss_grid.hosting_capacity import controls_comparison
     from dss_grid.reporter import write_controls_comparison_csv
     from dss_grid.run_context import write_run_provenance
+    from dss_grid.solve_cache import SolveCache
 
     console = Console()
-    result = controls_comparison(master_file)
-    write_run_provenance(output_dir, command="controls", master_file=master_file)
+    cfg = _load_config(config)
+    result = controls_comparison(
+        master_file,
+        penetrations_pct=list(cfg.hca_penetrations_pct) if cfg else None,
+        scenarios=(
+            [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
+            if cfg
+            else None
+        ),
+        interrupting_ratings=dict(cfg.interrupting_ratings) if cfg else None,
+        protection_margin_pct=cfg.protection_margin_pct if cfg else None,
+        losses_max_increase_pct=cfg.losses_max_increase_pct if cfg else None,
+        cache=None if no_cache else SolveCache(cache_dir),
+    )
+    write_run_provenance(
+        output_dir,
+        command="controls",
+        master_file=master_file,
+        config={
+            "cache_enabled": not no_cache,
+            **({"study_config": str(config)} if config else {}),
+        },
+    )
     csv_path = write_controls_comparison_csv(output_dir, result)
 
     table = Table(title=f"Voltage-control comparison: {master_file}")
@@ -511,6 +709,13 @@ def timeseries(
     n_steps: int = 24,
     penetration_pct: float = 100.0,
     output_dir: Path = Path("runs/timeseries"),
+    upper_pu: float | None = typer.Option(None, "--upper-pu", help="Beats --config"),
+    lower_pu: float | None = typer.Option(None, "--lower-pu", help="Beats --config"),
+    xfmr_max_pu: float | None = typer.Option(None, "--xfmr-max-pu", help="Beats --config"),
+    line_max_pu: float | None = typer.Option(None, "--line-max-pu", help="Beats --config"),
+    config: Path | None = typer.Option(
+        None, "--config", help="Study YAML supplying bounds for options not given explicitly"
+    ),
 ) -> None:
     """Run a 24-step QSTS with synthetic load/PV shapes and write per-step CSV."""
     from dataclasses import asdict
@@ -525,10 +730,15 @@ def timeseries(
     from dss_grid.solver import solve_timeseries
 
     console = Console()
+    cfg = _load_config(config)
     results = solve_timeseries(
         master_file,
         n_steps=n_steps,
         penetration_pct=penetration_pct,
+        upper_pu=_pick(upper_pu, cfg.voltage.upper_pu if cfg else None, 1.05),
+        lower_pu=_pick(lower_pu, cfg.voltage.lower_pu if cfg else None, 0.95),
+        transformer_max_pu=_pick(xfmr_max_pu, cfg.loading.transformer_max_pu if cfg else None, 1.0),
+        line_max_pu=_pick(line_max_pu, cfg.loading.line_max_pu if cfg else None, 1.0),
     )
     write_run_provenance(
         output_dir,
@@ -582,6 +792,11 @@ def timeseries(
 def sensitivity(
     master_file: Path,
     output_dir: Path = Path("runs/sensitivity"),
+    config: Path | None = typer.Option(
+        None, "--config", help="Study YAML supplying ladder/bounds/scenarios"
+    ),
+    cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
+    no_cache: bool = typer.Option(False, "--no-cache"),
 ) -> None:
     """Run a threshold/assumption sensitivity sweep and write CSV + study report."""
     from rich.console import Console
@@ -590,10 +805,36 @@ def sensitivity(
     from dss_grid.hosting_capacity import sensitivity_sweep
     from dss_grid.reporter import write_sensitivity_csv
     from dss_grid.run_context import write_run_provenance
+    from dss_grid.solve_cache import SolveCache
 
     console = Console()
-    rows = sensitivity_sweep(master_file)
-    write_run_provenance(output_dir, command="sensitivity", master_file=master_file)
+    cfg = _load_config(config)
+    base_params: dict | None = None
+    if cfg is not None:
+        base_params = {
+            "upper_pu": cfg.voltage.upper_pu,
+            "lower_pu": cfg.voltage.lower_pu,
+            "transformer_max_pu": cfg.loading.transformer_max_pu,
+            "line_max_pu": cfg.loading.line_max_pu,
+            "voltage_step_pct": cfg.voltage.voltage_step_pct,
+        }
+    rows = sensitivity_sweep(
+        master_file,
+        base_params=base_params,
+        penetrations_pct=list(cfg.hca_penetrations_pct) if cfg else None,
+        scenarios=(
+            [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
+            if cfg
+            else None
+        ),
+        cache=None if no_cache else SolveCache(cache_dir),
+    )
+    write_run_provenance(
+        output_dir,
+        command="sensitivity",
+        master_file=master_file,
+        config={"study_config": str(config)} if config else None,
+    )
     csv_path = write_sensitivity_csv(output_dir, rows)
 
     table = Table(title=f"Sensitivity sweep: {master_file}")
@@ -688,6 +929,11 @@ def smart_inverter(
     master_file: Path,
     mode: str = typer.Option("volt-var", help="volt-var|volt-watt"),
     output_dir: Path = typer.Option(Path("runs/smart-inverter"), "--output-dir"),
+    config: Path | None = typer.Option(
+        None, "--config", help="Study YAML supplying ladder/scenarios/criterion thresholds"
+    ),
+    cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
+    no_cache: bool = typer.Option(False, "--no-cache"),
 ) -> None:
     """Compare hosting capacity with plain PV vs IEEE 1547-2018 smart-inverter PV."""
     from rich.console import Console
@@ -696,12 +942,27 @@ def smart_inverter(
     from dss_grid.hosting_capacity import smart_inverter_comparison
     from dss_grid.reporter import write_smart_inverter_csv
     from dss_grid.run_context import write_run_provenance
+    from dss_grid.solve_cache import SolveCache
 
     if mode not in {"volt-var", "volt-watt"}:
         raise typer.BadParameter("--mode must be volt-var or volt-watt")
 
     console = Console()
-    result = smart_inverter_comparison(master_file, mode=mode)
+    cfg = _load_config(config)
+    result = smart_inverter_comparison(
+        master_file,
+        mode=mode,
+        penetrations_pct=list(cfg.hca_penetrations_pct) if cfg else None,
+        scenarios=(
+            [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
+            if cfg
+            else None
+        ),
+        interrupting_ratings=dict(cfg.interrupting_ratings) if cfg else None,
+        protection_margin_pct=cfg.protection_margin_pct if cfg else None,
+        losses_max_increase_pct=cfg.losses_max_increase_pct if cfg else None,
+        cache=None if no_cache else SolveCache(cache_dir),
+    )
     write_run_provenance(
         output_dir, command="smart-inverter", master_file=master_file, config={"mode": mode}
     )
@@ -723,11 +984,17 @@ def smart_inverter(
 @app.command()
 def stochastic(
     master_file: Path,
-    sweep: str = typer.Option("0,25,50,100", help="Comma-separated PV penetration %s"),
+    sweep: str | None = typer.Option(
+        None, help="Comma-separated PV penetration %s (default: the --config ladder "
+        "or 0,25,50,100; explicit option beats config)"
+    ),
     n_trials: int = typer.Option(50, "--n-trials"),
     seed: int = typer.Option(0, "--seed"),
     cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
     output_dir: Path = typer.Option(Path("runs/stochastic"), "--output-dir"),
+    config: Path | None = typer.Option(
+        None, "--config", help="Study YAML supplying the default penetration ladder"
+    ),
 ) -> None:
     """Monte-Carlo PV-siting hosting-capacity distribution (P10/P50/P90)."""
     from dataclasses import asdict
@@ -742,11 +1009,18 @@ def stochastic(
     from dss_grid.solve_cache import SolveCache
 
     console = Console()
-    try:
-        penetrations = [float(x) for x in sweep.split(",") if x.strip()]
-    except ValueError as exc:
-        console.print(f"[red]Invalid --sweep value {sweep!r}: {exc}[/red]")
-        raise typer.Exit(1) from exc
+    cfg = _load_config(config)
+    ladder_str = _pick(sweep, None, None)
+    if ladder_str is not None:
+        try:
+            penetrations = [float(x) for x in ladder_str.split(",") if x.strip()]
+        except ValueError as exc:
+            console.print(f"[red]Invalid --sweep value {sweep!r}: {exc}[/red]")
+            raise typer.Exit(1) from exc
+    else:
+        penetrations = (
+            list(cfg.hca_penetrations_pct) if cfg is not None else [0.0, 25.0, 50.0, 100.0]
+        )
 
     cache = SolveCache(cache_dir)
     result = stochastic_hosting_capacity(

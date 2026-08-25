@@ -298,256 +298,295 @@ def _tool_smart_inverter_hc(master_file: str, mode: str = "volt-var") -> dict:
     return smart_inverter_comparison(Path(master_file), mode=mode)
 
 
+def _tool_run_study(config_file: str) -> dict:
+    from dss_grid.config import load_study_config
+    from dss_grid.studies import run_study
+
+    cfg = load_study_config(Path(config_file))
+    report = run_study(cfg, config_path=Path(config_file))
+    hc_sg = hc_of = None
+    snapshot_path = Path(cfg.output_dir) / "snapshot.json"
+    if snapshot_path.exists():
+        payload = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        hc_sg = payload.get("hc_sg_pct")
+        hc_of = payload.get("hc_of_pct")
+    return {
+        "report": str(report),
+        "output_dir": str(cfg.output_dir),
+        "hosting_capacity_sg_pct": hc_sg,
+        "hosting_capacity_of_pct": hc_of,
+    }
+
+
+def _tool_batch_solve(root: str, output_dir: str = "runs/batch") -> list[dict[str, Any]]:
+    from dss_grid.discover import find_feeders
+    from dss_grid.reporter import write_snapshot_csvs
+    from dss_grid.solver import analyze_snapshot
+
+    rows: list[dict[str, Any]] = []
+    for f in find_feeders(Path(root)):
+        run_dir = Path(output_dir) / f.station / f.feeder
+        analysis = analyze_snapshot(f.master_file)
+        write_snapshot_csvs(run_dir, analysis)
+        r = analysis.result
+        rows.append(
+            {
+                "station": f.station,
+                "feeder": f.feeder,
+                "converged": r.converged,
+                "losses_kw": r.losses_kw,
+                "pct_losses": r.pct_losses,
+                "n_undervoltages": len(analysis.undervoltages),
+                "n_overvoltages": len(analysis.overvoltages),
+                "n_transformer_overloads": len(analysis.transformer_overloads),
+                "n_line_overloads": len(analysis.line_overloads),
+            }
+        )
+    return rows
+
+
+def _tool_write_charts(
+    run_dir: str, output_dir: str = "present/assets/charts"
+) -> dict:
+    from dss_grid.reporter import write_chart_pngs
+
+    pngs = write_chart_pngs(Path(run_dir), Path(output_dir))
+    return {"charts": [str(p) for p in pngs], "n_charts": len(pngs)}
+
+
+def _tool_runs_list(runs_root: str = "runs") -> list[dict[str, Any]]:
+    from dss_grid.runs_registry import scan_runs
+
+    records = scan_runs(Path(runs_root))
+    records.sort(key=lambda r: r.created_utc or "", reverse=True)
+    return [
+        {
+            "run_dir": r.path.name,
+            "command": r.command,
+            "created_utc": r.created_utc,
+            "dss_grid_version": r.dss_grid_version,
+            "hc_sg_pct": r.hc_sg_pct,
+            "hc_of_pct": r.hc_of_pct,
+            "validation_passed": r.validation_passed,
+            "stochastic_p50_pct": r.stochastic_p50_pct,
+        }
+        for r in records
+    ]
+
+
+def _tool_runs_diff(run_a: str, run_b: str) -> dict:
+    from dss_grid.runs_registry import diff_runs
+
+    diff = diff_runs(Path(run_a), Path(run_b))
+    return {
+        "input_changes": diff.input_changes,
+        "config_changes": diff.config_changes,
+        "version_change": diff.version_change,
+        "commit_change": diff.commit_change,
+        "result_deltas": {k: list(v) for k, v in diff.result_deltas.items()},
+        "regression": diff.same_inputs_different_results,
+    }
+
+
+def _schema_from_signature(fn: Callable[..., Any]) -> dict[str, Any]:
+    """Derive the tool JSON Schema from ``fn``'s type annotations (v2.4.0).
+
+    Maps ``str``→``string``, ``int``→``integer``, ``float``→``number``,
+    ``bool``→``boolean``, ``list[float]``→``{"type": "array", "items":
+    {"type": "number"}}``; ``X | None`` unwraps to ``X``. A parameter without
+    a default is listed in ``required``. Raises ``TypeError`` naming the
+    offending function and parameter when an annotation cannot be resolved —
+    an unresolvable annotation must fail loudly here rather than as a confusing
+    traceback inside the MCP child process later (RISK-05-01).
+    """
+    import inspect
+    import typing
+
+    hints: dict[str, Any]
+    try:
+        hints = typing.get_type_hints(fn)
+    except Exception as exc:
+        raise TypeError(
+            f"_schema_from_signature({fn.__name__}): cannot resolve type hints ({exc})"
+        ) from exc
+
+    properties: dict[str, Any] = {}
+    required: list[str] = []
+    for param_name, param in inspect.signature(fn).parameters.items():
+        if param_name in {"self", "cls"}:
+            continue
+        hint = hints.get(param_name)
+        if hint is None:
+            raise TypeError(
+                f"_schema_from_signature({fn.__name__}): parameter {param_name!r} "
+                "has no resolvable type annotation"
+            )
+        # Unwrap ``X | None`` / Optional[X].
+        args = typing.get_args(hint)
+        if typing.get_origin(hint) is not None and type(None) in args:
+            rest = [a for a in args if a is not type(None)]
+            hint = rest[0] if rest else hint
+        origin = typing.get_origin(hint)
+        if origin is list or origin is list:
+            items = typing.get_args(hint)
+            item_type = items[0] if items else None
+            item_schema = (
+                {"type": "number"}
+                if item_type is float or item_type is int
+                else {"type": "string"}
+                if item_type is str
+                else {"type": "object"}
+            )
+            properties[param_name] = {"type": "array", "items": item_schema}
+        elif hint is str:
+            properties[param_name] = {"type": "string"}
+        elif hint is int:
+            properties[param_name] = {"type": "integer"}
+        elif hint is float:
+            properties[param_name] = {"type": "number"}
+        elif hint is bool:
+            properties[param_name] = {"type": "boolean"}
+        elif hint is dict or dict in getattr(hint, "__mro__", []):
+            properties[param_name] = {"type": "object"}
+        else:
+            raise TypeError(
+                f"_schema_from_signature({fn.__name__}): parameter {param_name!r} "
+                f"has unsupported annotation {hint!r}"
+            )
+        if param.default is inspect.Parameter.empty:
+            required.append(param_name)
+    return {"type": "object", "properties": properties, "required": required}
+
+
 def build_default_registry() -> ToolRegistry:
-    """Register the analyzer functions as agent tools."""
+    """Register the analyzer functions as agent tools.
+
+    Every input schema is derived from the tool function's own signature via
+    :func:`_schema_from_signature`, so the schema can never drift from what
+    the implementation actually accepts (v2.4.0).
+    """
     reg = ToolRegistry()
-    reg.register(
-        Tool(
-            "discover_feeders",
-            "List every (station, feeder, master_file) under a model root directory.",
-            {
-                "type": "object",
-                "properties": {"root": {"type": "string"}},
-                "required": ["root"],
-            },
-            _tool_discover_feeders,
-        )
+
+    def _register(name: str, description: str, fn: Callable[..., Any]) -> None:
+        reg.register(Tool(name, description, _schema_from_signature(fn), fn))
+
+    _register(
+        "discover_feeders",
+        "List every (station, feeder, master_file) under a model root directory.",
+        _tool_discover_feeders,
     )
-    reg.register(
-        Tool(
-            "solve_snapshot",
-            "Solve one feeder snapshot and write partner-compatible CSVs; returns "
-            "loss and violation counts.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                },
-                "required": ["master_file", "output_dir"],
-            },
-            _tool_solve_snapshot,
-        )
+    _register(
+        "solve_snapshot",
+        "Solve one feeder snapshot and write partner-compatible CSVs; returns "
+        "loss and violation counts.",
+        _tool_solve_snapshot,
     )
-    reg.register(
-        Tool(
-            "sweep_hosting_capacity",
-            "Run a PV hosting-capacity sweep on one feeder; returns the hosting "
-            "capacity and per-level violation counts.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                    "penetrations": {"type": "array", "items": {"type": "number"}},
-                },
-                "required": ["master_file", "output_dir"],
-            },
-            _tool_sweep_hosting_capacity,
-        )
+    _register(
+        "sweep_hosting_capacity",
+        "Run a PV hosting-capacity sweep on one feeder; returns the hosting "
+        "capacity and per-level violation counts.",
+        _tool_sweep_hosting_capacity,
     )
-    reg.register(
-        Tool(
-            "write_report",
-            "Render the Plotly HTML + markdown report for a completed run directory.",
-            {
-                "type": "object",
-                "properties": {
-                    "run_dir": {"type": "string"},
-                    "use_llm": {"type": "boolean"},
-                },
-                "required": ["run_dir"],
-            },
-            _tool_write_report,
-        )
+    _register(
+        "write_report",
+        "Render the Plotly HTML + markdown report for a completed run directory.",
+        _tool_write_report,
     )
-    reg.register(
-        Tool(
-            "locational_hc_map",
-            "Compute per-bus locational hosting capacity across every candidate bus "
-            "on a feeder; slow (parallel solves per bus), use for LLM-driven runs only.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                    "hi": {"type": "number"},
-                },
-                "required": ["master_file", "output_dir"],
-            },
-            _tool_locational_hc_map,
-        )
+    _register(
+        "locational_hc_map",
+        "Compute per-bus locational hosting capacity across every candidate bus "
+        "on a feeder; slow (parallel solves per bus), use for LLM-driven runs only.",
+        _tool_locational_hc_map,
     )
-    reg.register(
-        Tool(
-            "controls_comparison",
-            "Compare hosting capacity with voltage controls (regulators/cap banks) "
-            "active vs disabled.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "penetrations": {"type": "array", "items": {"type": "number"}},
-                },
-                "required": ["master_file"],
-            },
-            _tool_controls_comparison,
-        )
+    _register(
+        "controls_comparison",
+        "Compare hosting capacity with voltage controls (regulators/cap banks) "
+        "active vs disabled.",
+        _tool_controls_comparison,
     )
-    reg.register(
-        Tool(
-            "sensitivity_sweep",
-            "Run a coarse hosting-capacity sensitivity sweep over threshold/assumption "
-            "variations (voltage bounds, flicker step, thermal limits).",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                },
-                "required": ["master_file", "output_dir"],
-            },
-            _tool_sensitivity_sweep,
-        )
+    _register(
+        "sensitivity_sweep",
+        "Run a coarse hosting-capacity sensitivity sweep over threshold/assumption "
+        "variations (voltage bounds, flicker step, thermal limits).",
+        _tool_sensitivity_sweep,
     )
-    reg.register(
-        Tool(
-            "run_timeseries",
-            "Run a 24-step (or custom) quasi-static time-series (QSTS) at a given PV "
-            "penetration and summarize voltage/violation extremes.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                    "n_steps": {"type": "integer"},
-                    "penetration_pct": {"type": "number"},
-                },
-                "required": ["master_file", "output_dir"],
-            },
-            _tool_run_timeseries,
-        )
+    _register(
+        "run_timeseries",
+        "Run a 24-step (or custom) quasi-static time-series (QSTS) at a given PV "
+        "penetration and summarize voltage/violation extremes.",
+        _tool_run_timeseries,
     )
-    reg.register(
-        Tool(
-            "crosscheck_powerflow",
-            "Independently validate an OpenDSS snapshot solve against a pandapower "
-            "Newton-Raphson power flow; returns bus-voltage agreement.",
-            {
-                "type": "object",
-                "properties": {"master_file": {"type": "string"}},
-                "required": ["master_file"],
-            },
-            _tool_crosscheck_powerflow,
-        )
+    _register(
+        "crosscheck_powerflow",
+        "Independently validate an OpenDSS snapshot solve against a pandapower "
+        "Newton-Raphson power flow; returns bus-voltage agreement.",
+        _tool_crosscheck_powerflow,
     )
-    reg.register(
-        Tool(
-            "private_wire_study",
-            "Run a private-wire (DPPA) grid-impact study: a new 22 kV line from a "
-            "point of connection to remote PV (+ optional BESS).",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "poc": {"type": "string"},
-                    "distance_km": {"type": "number"},
-                    "remote_pv_kw": {"type": "number"},
-                    "remote_bess_kw": {"type": "number"},
-                    "remote_bess_kwh": {"type": "number"},
-                    "scenario": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                },
-                "required": ["master_file", "poc"],
-            },
-            _tool_private_wire_study,
-        )
+    _register(
+        "private_wire_study",
+        "Run a private-wire (DPPA) grid-impact study: a new 22 kV line from a "
+        "point of connection to remote PV (+ optional BESS).",
+        _tool_private_wire_study,
     )
-    reg.register(
-        Tool(
-            "tea_study",
-            "Run fixture-replayed REopt techno-economic scenarios (EVN baseline, "
-            "rooftop PV+BESS, private-wire near/far) for a feeder.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "scenario": {"type": "string"},
-                    "from_run": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                },
-                "required": ["master_file"],
-            },
-            _tool_tea_study,
-        )
+    _register(
+        "tea_study",
+        "Run fixture-replayed REopt techno-economic scenarios (EVN baseline, "
+        "rooftop PV+BESS, private-wire near/far) for a feeder.",
+        _tool_tea_study,
     )
-    reg.register(
-        Tool(
-            "validate_replication",
-            "Measure replication agreement (voltage RMSE, violation-set Jaccard, "
-            "loading/loss error) against a partner snapshot directory.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "partner_dir": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                },
-                "required": ["master_file", "partner_dir"],
-            },
-            _tool_validate_replication,
-        )
+    _register(
+        "validate_replication",
+        "Measure replication agreement (voltage RMSE, violation-set Jaccard, "
+        "loading/loss error) against a partner snapshot directory.",
+        _tool_validate_replication,
     )
-    reg.register(
-        Tool(
-            "protection_report",
-            "Report per-bus fault-current impact of PV penetration (baseline vs "
-            "PV-scaled Isc, delta, rating, flagged) using an in-place fault study.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "output_dir": {"type": "string"},
-                    "penetrations": {"type": "array", "items": {"type": "number"}},
-                },
-                "required": ["master_file"],
-            },
-            _tool_protection_report,
-        )
+    _register(
+        "protection_report",
+        "Report per-bus fault-current impact of PV penetration (baseline vs "
+        "PV-scaled Isc, delta, rating, flagged) using an in-place fault study.",
+        _tool_protection_report,
     )
-    reg.register(
-        Tool(
-            "stochastic_hc",
-            "Quantify hosting-capacity uncertainty via Monte-Carlo PV siting; "
-            "returns the P10/P50/P90 distribution over random load-bus subsets.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "penetrations": {"type": "array", "items": {"type": "number"}},
-                    "n_trials": {"type": "integer"},
-                    "seed": {"type": "integer"},
-                },
-                "required": ["master_file"],
-            },
-            _tool_stochastic_hc,
-        )
+    _register(
+        "stochastic_hc",
+        "Quantify hosting-capacity uncertainty via Monte-Carlo PV siting; "
+        "returns the P10/P50/P90 distribution over random load-bus subsets.",
+        _tool_stochastic_hc,
     )
-    reg.register(
-        Tool(
-            "smart_inverter_hc",
-            "Compare hosting capacity with plain PV vs IEEE 1547-2018 smart-inverter "
-            "(volt-var or volt-watt) PV.",
-            {
-                "type": "object",
-                "properties": {
-                    "master_file": {"type": "string"},
-                    "mode": {"type": "string"},
-                },
-                "required": ["master_file"],
-            },
-            _tool_smart_inverter_hc,
-        )
+    _register(
+        "smart_inverter_hc",
+        "Compare hosting capacity with plain PV vs IEEE 1547-2018 smart-inverter "
+        "(volt-var or volt-watt) PV.",
+        _tool_smart_inverter_hc,
+    )
+    _register(
+        "run_study",
+        "Run a unified study from a YAML config path (HCA + private-wire + TEA "
+        "+ any enabled composed analyses); returns the report path and headline "
+        "hosting capacities.",
+        _tool_run_study,
+    )
+    _register(
+        "batch_solve",
+        "Discover every feeder under a model root and snapshot-solve each one; "
+        "returns one summary row per feeder.",
+        _tool_batch_solve,
+    )
+    _register(
+        "write_charts",
+        "Render a run directory's headline figures as slide-ready PNG charts.",
+        _tool_write_charts,
+    )
+    _register(
+        "runs_list",
+        "List every recorded run directory under a runs root from their "
+        "manifest.json provenance.",
+        _tool_runs_list,
+    )
+    _register(
+        "runs_diff",
+        "Diff two recorded run directories; flags regression=true when identical "
+        "inputs/config/version produced different results.",
+        _tool_runs_diff,
     )
     return reg
 

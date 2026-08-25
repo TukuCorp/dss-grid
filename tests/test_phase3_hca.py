@@ -127,6 +127,9 @@ def test_sweep_synthesizes_pv_and_reaches_capacity() -> None:
     assert by_pct[100].n_protection_violations == 0
     # ...but heavy over-build pushes voltage up past the 1.05 limit eventually.
     assert by_pct[400].max_pu_voltage > by_pct[100].max_pu_voltage
-    # With protection off by default (no ratings data) and 100% PV violation-free,
-    # 100 is now the highest clean penetration in this ladder (400% overvolts).
-    assert hosting_capacity(samples) == 100
+    # Corrected conservative aggregation (v2.0.0): the 477 feeder already
+    # overloads its transformer at 0% PV (see by_pct[0] above), so the lowest
+    # evaluated level is not clean and the overall HC is 0.0 — PV cannot be
+    # credited on a feeder that violates before any PV is added. (The shipped
+    # max-across-levels formula reported 100.)
+    assert hosting_capacity(samples) == 0.0

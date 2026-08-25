@@ -7,13 +7,12 @@ every committed feeder was the same three-bus radial chain, so controls
 comparison and smart-inverter uplift could never move). This matrix asserts each
 delta-producing feature moves on its designated fixture.
 
-The one exception is documented and deliberate (ASM-004 of the 2026-08-16
-shipping-integrity plan): the X-dominated `reactive` fixture's volt-var
-smart-inverter uplift is marked ``xfail(strict=True)`` because every tuning
-attempt made the OpenDSS InvControl either fail to converge once it absorbed
-reactive power, or (when absorption was too gentle to oscillate) produce no
-measurable delta. See tests/fixtures/README.md. ``strict=True`` means the case
-fails loudly the day a stable volt-var operating point is found here.
+ASM-004 resolution (2026-08-26 plan, PHASE-02): the volt-var smart-inverter
+uplift on the re-tuned `reactive` fixture is now a measured +50.0 pp (plain
+ICA-SG 100.0 vs volt-var 150.0). The earlier ``xfail(strict=True)`` was a
+controller-tuning artifact — OpenDSS's default ``deltaQ_factor=0.7`` limit-cycles
+the InvControl once it absorbs Q; damping it to 0.1 converges every case. See
+the fixture header and tests/fixtures/README.md.
 """
 
 from __future__ import annotations
@@ -55,7 +54,9 @@ def _smart_inverter_delta(master_file: Path) -> float:
 
     return abs(
         smart_inverter_comparison(
-            master_file, penetrations_pct=[0.0, 100.0, 200.0], mode="volt-var"
+            master_file,
+            penetrations_pct=[0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0],
+            mode="volt-var",
         )["delta_sg"]
     )
 
@@ -86,29 +87,17 @@ FEATURE_EFFICACY_CASES: tuple[FeatureCase, ...] = (
         "smart_inverter",
         REACTIVE,
         _smart_inverter_delta,
-        min_abs_delta=1.0,
+        min_abs_delta=25.0,
     ),
     FeatureCase("locational_spread", BRANCHED, _locational_spread, min_abs_delta=100.0),
     FeatureCase("sensitivity", WEAK, _sensitivity_spread, min_abs_delta=1.0),
-)
-
-# The volt-var uplift on the X-dominated reactive feeder is the ASM-004 measured
-# gap (see the module docstring and tests/fixtures/README.md).
-_REACTIVE_XFAIL = pytest.mark.xfail(
-    strict=True,
-    reason="OpenDSS volt-var InvControl fails to converge once it absorbs "
-    "reactive power on the X-dominated reactive feeder; no tuning produced a "
-    "stable nonzero delta (ASM-004) — see tests/fixtures/README.md",
 )
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
     "case",
-    [
-        pytest.param(c, marks=_REACTIVE_XFAIL if c.name == "smart_inverter" else ())
-        for c in FEATURE_EFFICACY_CASES
-    ],
+    FEATURE_EFFICACY_CASES,
     ids=[c.name for c in FEATURE_EFFICACY_CASES],
 )
 def test_every_feature_moves_its_own_number(case: FeatureCase) -> None:

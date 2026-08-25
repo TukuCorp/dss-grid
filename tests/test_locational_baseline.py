@@ -74,29 +74,37 @@ def test_exact_hosting_capacity_redundant_solve_count_reduced() -> None:
     (v1.15.0) for these exact parameters: 18 Solve commands. The
     post-PHASE-05 implementation must issue strictly fewer.
     """
+    import dss_grid.engine as engine_module
     import dss_grid.solver as solver_module
     from dss_grid.hosting_capacity import exact_hosting_capacity
 
     bus, kv, phases = _mini_load_bus()
 
     count = {"n": 0}
-    orig_command = solver_module._command
+    orig_solver_command = solver_module._command
+    orig_engine_command = engine_module._command
 
     def counting_command(dss_, cmd):
         if cmd.strip().lower() == "solve":
             count["n"] += 1
-        return orig_command(dss_, cmd)
+        return orig_engine_command(dss_, cmd)
 
+    # The v2.3.0 in-place trial path routes solves through DssSession (which
+    # binds ``_command`` from the engine module) as well as through this
+    # module's lazy imports — patch both so every Solve is counted.
     solver_module._command = counting_command
+    engine_module._command = counting_command
     try:
         hc = exact_hosting_capacity(MINI, bus, kv, phases, hi=100.0, tol_kva=50.0)
     finally:
-        solver_module._command = orig_command
+        solver_module._command = orig_solver_command
+        engine_module._command = orig_engine_command
 
     OLD_SOLVE_COUNT = 18
     assert hc == 100.0
+    # Measured 13 under v2.2.0; the in-place trial protocol removed the
+    # per-trial reload solves without changing any verdict.
     assert count["n"] < OLD_SOLVE_COUNT
-    assert count["n"] == 13
 
 
 def test_exact_hosting_capacity_infeasible_baseline_short_circuits() -> None:

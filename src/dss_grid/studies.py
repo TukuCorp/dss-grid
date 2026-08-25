@@ -296,12 +296,15 @@ def run_private_wire_study(
     }
 
 
-def run_study(cfg: Any, config_path: Path | None = None) -> Path:
+def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = None) -> Path:
     """Run a unified study composing HCA, private-wire, and TEA.
 
     ``config_path`` (the study YAML the caller loaded ``cfg`` from, when
     known) is folded into the manifest's hashed input-file set, so an edit
     to the YAML shows up as an input change in ``dss-grid runs diff``.
+    ``cache`` (a :class:`dss_grid.solve_cache.SolveCache`, optional) is
+    forwarded into the hosting-capacity sweep; when ``None`` and the config
+    sets ``cfg.cache_dir``, a cache is constructed on that directory.
     Returns the path to the combined study report.
     """
     from dataclasses import asdict
@@ -317,6 +320,10 @@ def run_study(cfg: Any, config_path: Path | None = None) -> Path:
     from dss_grid.solver import analyze_snapshot
 
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
+    if cache is None and getattr(cfg, "cache_dir", None) is not None:
+        from dss_grid.solve_cache import SolveCache
+
+        cache = SolveCache(cfg.cache_dir)
 
     analysis = analyze_snapshot(
         cfg.master_file,
@@ -340,10 +347,77 @@ def run_study(cfg: Any, config_path: Path | None = None) -> Path:
         interrupting_ratings=cfg.interrupting_ratings or None,
         protection_margin_pct=cfg.protection_margin_pct,
         losses_max_increase_pct=cfg.losses_max_increase_pct,
+        cache=cache,
     )
     write_hca_csv(cfg.output_dir, samples)
     hc_sg = hosting_capacity_sg(samples)
     hc_of = hosting_capacity_of(samples)
+
+    # Opt-in composed analyses (v2.2.0): each runs with the study's own bounds,
+    # scenarios, and criterion thresholds, into the study output directory.
+    if cfg.run_locational:
+        from dss_grid.hosting_capacity import locational_hosting_capacity
+        from dss_grid.reporter import write_locational_hca_csv
+
+        locational = locational_hosting_capacity(
+            cfg.master_file,
+            feeder_label=cfg.project_name,
+            scenarios=scenarios,
+            upper_pu=cfg.voltage.upper_pu,
+            lower_pu=cfg.voltage.lower_pu,
+            transformer_max_pu=cfg.loading.transformer_max_pu,
+            line_max_pu=cfg.loading.line_max_pu,
+            voltage_step_pct=cfg.voltage.voltage_step_pct,
+        )
+        write_locational_hca_csv(cfg.output_dir, locational)
+
+    if cfg.run_controls:
+        from dss_grid.hosting_capacity import controls_comparison
+        from dss_grid.reporter import write_controls_comparison_csv
+
+        controls_result = controls_comparison(
+            cfg.master_file,
+            penetrations_pct=list(cfg.hca_penetrations_pct),
+            scenarios=scenarios,
+            interrupting_ratings=cfg.interrupting_ratings or None,
+            protection_margin_pct=cfg.protection_margin_pct,
+            losses_max_increase_pct=cfg.losses_max_increase_pct,
+        )
+        write_controls_comparison_csv(cfg.output_dir, controls_result)
+
+    if cfg.run_smart_inverter:
+        from dss_grid.hosting_capacity import smart_inverter_comparison
+        from dss_grid.reporter import write_smart_inverter_csv
+
+        si_result = smart_inverter_comparison(
+            cfg.master_file,
+            list(cfg.hca_penetrations_pct),
+            scenarios=scenarios,
+            interrupting_ratings=cfg.interrupting_ratings or None,
+            protection_margin_pct=cfg.protection_margin_pct,
+            losses_max_increase_pct=cfg.losses_max_increase_pct,
+        )
+        write_smart_inverter_csv(cfg.output_dir, si_result)
+
+    if cfg.run_stochastic:
+        from dataclasses import asdict as _asdict
+
+        from dss_grid.hosting_capacity import stochastic_hosting_capacity
+        from dss_grid.reporter import write_stochastic_csv
+        from dss_grid.results import dump_result_json
+
+        stoch = stochastic_hosting_capacity(
+            cfg.master_file,
+            list(cfg.hca_penetrations_pct),
+            n_trials=cfg.stochastic_trials,
+            seed=cfg.stochastic_seed,
+            upper_pu=cfg.voltage.upper_pu,
+            lower_pu=cfg.voltage.lower_pu,
+            transformer_max_pu=cfg.loading.transformer_max_pu,
+            line_max_pu=cfg.loading.line_max_pu,
+        )
+        write_stochastic_csv(cfg.output_dir, stoch)
+        dump_result_json(cfg.output_dir, "stochastic", _asdict(stoch))
 
     write_run_provenance(
         cfg.output_dir,

@@ -60,7 +60,12 @@ def test_losses_violation_actually_lowers_hosting_capacity_sg() -> None:
 
 
 def test_golden_mini_feeder_unaffected() -> None:
-    """The losses criterion defaults off, so the golden HC must be unchanged."""
+    """The losses criterion defaults off; the golden SG HC is unchanged.
+
+    The ICA-OF golden moved from 50% to 0.0 with the corrected conservative
+    aggregation (v2.0.0): on ``min_load`` reverse flow already occurs at 50%,
+    so that scenario's clean prefix ends at 0 and it binds the overall value.
+    """
     from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
 
     scenarios = [
@@ -69,7 +74,7 @@ def test_golden_mini_feeder_unaffected() -> None:
     ]
     samples = sweep(MINI, [0.0, 50.0, 100.0], scenarios=scenarios)
     assert hosting_capacity_sg(samples) == 100.0
-    assert hosting_capacity_of(samples) == 50.0
+    assert hosting_capacity_of(samples) == 0.0
 
 
 def test_study_config_accepts_losses_field(tmp_path) -> None:

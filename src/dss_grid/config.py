@@ -164,6 +164,16 @@ class StudyConfig(BaseModel):
     protection_margin_pct: float | None = None
     # Optional losses-increase threshold (percent) for the losses criterion
     losses_max_increase_pct: float | None = None
+    # Optional additional analyses ``run_study`` composes into the study output
+    # directory (all opt-in — a study runs HCA + private-wire + TEA by default).
+    run_locational: bool = False
+    run_controls: bool = False
+    run_smart_inverter: bool = False
+    run_stochastic: bool = False
+    stochastic_trials: int = 50
+    stochastic_seed: int = 0
+    # Optional content-addressed solve cache shared by every sweep the study runs.
+    cache_dir: Path | None = None
 
 
 def load_study_config(path: Path) -> StudyConfig:

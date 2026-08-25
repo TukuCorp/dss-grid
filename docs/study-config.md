@@ -23,6 +23,27 @@ for complete working examples.
 | `interrupting_ratings` | `dict[str, float]` | `{}` | Bus/device name → kA. Enables the protection criterion; empty ⇒ criterion off. |
 | `protection_margin_pct` | `float` or `null` | `null` | Coordination-margin erosion threshold (percent) for the protection criterion; `null` disables margin checking (outright-exceedance checking still applies when ratings are set). |
 | `losses_max_increase_pct` | `float` or `null` | `null` | Losses-increase threshold (percent) above a scenario's minimum-penetration baseline; `null` disables the losses criterion. |
+| `run_locational` | `bool` | `false` | Also run the per-bus locational HC map into the study output directory (`locational_hca.csv`). |
+| `run_controls` | `bool` | `false` | Also run the controls on/off comparison (`controls.csv`). |
+| `run_smart_inverter` | `bool` | `false` | Also run the volt-var smart-inverter comparison (`smart_inverter.csv`). |
+| `run_stochastic` | `bool` | `false` | Also run the Monte-Carlo HC distribution (`stochastic.csv` + `stochastic.json`). |
+| `stochastic_trials` | `int` | `50` | Trial count for the stochastic analysis. |
+| `stochastic_seed` | `int` | `0` | RNG seed for the stochastic analysis. |
+
+Every composed analysis uses this study's own voltage/loading bounds, scenarios,
+and criterion thresholds.
+
+## Sweep commands and `--config`
+
+The sweep-running CLI commands (`hca`, `hca-map`, `controls`, `smart-inverter`,
+`sensitivity`, `stochastic`, `timeseries`) accept `--config <study.yaml>`.
+Precedence: an **explicit command-line option beats the config file, which
+beats the built-in default**. From the config they take `voltage`, `loading`,
+`scenarios`, `hca_penetrations_pct`, `interrupting_ratings`,
+`protection_margin_pct`, and `losses_max_increase_pct`. `hca-map` additionally
+records its evaluated criteria set (`criteria.LOCATIONAL_CRITERIA`), resolved
+scenarios, and bounds in the run provenance `config` block, and accepts
+`--cache-dir`/`--no-cache`.
 
 ## `VoltageBounds`
 

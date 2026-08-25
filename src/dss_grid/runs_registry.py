@@ -64,28 +64,31 @@ class RunDiff:
 def _hc_from_result_samples(samples: list[dict[str, Any]]) -> tuple[float | None, float | None]:
     """Recompute ICA-SG/ICA-OF HC from ``hosting_capacity.json``'s sample list.
 
-    Mirrors :func:`dss_grid.hosting_capacity.hosting_capacity_sg`/``_of`` by
-    sharing the same :mod:`dss_grid.criteria` registry, without importing
-    that (OpenDSS-touching) module.
+    Delegates to the shared :func:`dss_grid.criteria.hosting_capacity_overall`
+    aggregation (the single S1 definition) without importing the
+    OpenDSS-touching ``hosting_capacity`` module. Returns ``(None, None)``
+    for an empty sample list.
     """
     if not samples:
         return None, None
 
-    clean_sg = [
-        s["penetration_pct"]
+    sg_entries = [
+        (
+            str(s.get("scenario", "peak")),
+            float(s["penetration_pct"]),
+            bool(s.get("converged")),
+            criteria.sg_violation_count(s),
+        )
         for s in samples
-        if s.get("converged") and criteria.total_sg_violations(s) == 0
     ]
-    clean_of = [
-        s["penetration_pct"]
-        for s in samples
-        if s.get("converged")
-        and criteria.total_sg_violations(s) == 0
-        and not s.get("reverse_flow")
+    of_entries = [
+        (sc, pct, conv, criteria.of_violation_count(s))
+        for (sc, pct, conv, _), s in zip(sg_entries, samples, strict=True)
     ]
-    hc_sg = max(clean_sg) if clean_sg else 0.0
-    hc_of = max(clean_of) if clean_of else 0.0
-    return hc_sg, hc_of
+    return (
+        criteria.hosting_capacity_overall(sg_entries),
+        criteria.hosting_capacity_overall(of_entries),
+    )
 
 
 def _load_json(path: Path) -> dict[str, Any]:

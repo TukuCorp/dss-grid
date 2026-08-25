@@ -5,6 +5,12 @@ captured on the pre-port code (TASK-05-01) and must still match after every
 ``_load_dss()`` call site was ported to ``DssSession``. Continuous solver
 outputs compare with a tolerance (S1 field-kind split); discrete/ladder-quantized
 values compare exactly. No golden literal in this repository may move.
+
+Exception (v2.0.0, deliberate): ``controls_regulated_pre_port.json`` was
+regenerated after the ``regulated`` fixture's source ``pu`` moved 1.0 -> 1.01
+(DEC-003 of the 2026-08-26 plan) *and* the hosting-capacity aggregation was
+corrected — both changes move the controls-comparison values by design, not by
+refactor drift. The file name keeps its ``_pre_port`` suffix for history.
 """
 
 from __future__ import annotations
@@ -43,7 +49,12 @@ def test_locational_branched_matches_golden() -> None:
     from dss_grid.hosting_capacity import locational_hosting_capacity
 
     golden = _load("locational_branched_pre_port.json")
-    results = locational_hosting_capacity(BRANCHED, max_workers=2)
+    # The golden was captured peak-only; the v2.2.0 default scenario set added
+    # min_load (ASM-007), so pass the legacy scenario set explicitly to keep
+    # verifying engine-port value-neutrality of the same physical quantity.
+    results = locational_hosting_capacity(
+        BRANCHED, max_workers=2, scenarios=[{"name": "peak", "load_mult": 1.0}]
+    )
     assert len(results) == len(golden)
     for r, g in zip(results, golden, strict=True):
         assert r.bus == g["bus"]

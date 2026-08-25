@@ -25,6 +25,24 @@
 | `dss-grid smart-inverter` | Compare hosting capacity with plain PV vs IEEE 1547-2018 smart-inverter PV. |
 | `dss-grid stochastic` | Monte-Carlo PV-siting hosting-capacity distribution (P10/P50/P90). |
 
+### Sweep commands and `--config`
+
+The sweep-running commands (`hca`, `hca-map`, `controls`, `smart-inverter`,
+`sensitivity`, `stochastic`, `timeseries`) accept `--config <study.yaml>`.
+Precedence: an **explicit command-line option beats the config file, which
+beats the built-in default.** From the config they take `voltage`, `loading`,
+`scenarios`, `hca_penetrations_pct`, `interrupting_ratings`,
+`protection_margin_pct`, and `losses_max_increase_pct`.
+
+`hca-map` additionally accepts `--upper-pu`, `--lower-pu`, `--xfmr-max-pu`,
+`--line-max-pu`, and `--voltage-step-pct` (the criteria bounds its per-bus
+search evaluates — previously hardcoded at ANSI Range A), records
+`criteria_evaluated` (`criteria.LOCATIONAL_CRITERIA`), the resolved scenarios,
+and the bounds in its run provenance, and accepts `--cache-dir`/`--no-cache`.
+By default it evaluates peak(1.0) + min_load(0.3) per bus, so per-bus numbers
+reflect the *binding* scenario; pass a single-scenario config for legacy
+peak-only behaviour.
+
 ## Private wire (DPPA) & techno-economics
 
 | Command | Description |

@@ -150,6 +150,25 @@ QSTS_CRITERIA: tuple[str, ...] = validate_subset(
     ("overvoltage", "undervoltage", "xfmr_overload", "line_overload", "reverse_flow")
 )
 
+# The exact criteria the per-bus locational hosting-capacity path evaluates
+# (``exact_hosting_capacity`` / ``_evaluate_bus_pv_detail`` /
+# ``locational_hosting_capacity``). Protection and losses are excluded because
+# each needs a per-bus baseline the bisection cannot afford: protection needs a
+# fault study per candidate evaluation, losses a zero-PV baseline re-solve per
+# bus — each would multiply the ~20-evaluation search cost. Recorded in a run's
+# provenance ``config.criteria_evaluated`` so readers see what the per-bus
+# number is measured against.
+LOCATIONAL_CRITERIA: tuple[str, ...] = validate_subset(
+    (
+        "overvoltage",
+        "undervoltage",
+        "xfmr_overload",
+        "line_overload",
+        "reverse_flow",
+        "flicker",
+    )
+)
+
 
 def criterion_by_key(key: str) -> Criterion:
     """Return the criterion matching ``key``; raises ``KeyError`` if unknown."""
@@ -195,8 +214,28 @@ def total_sg_violations(source: Any) -> int:
     return sum(count_from(source, c) for c in sg_criteria())
 
 
+def sg_violation_count(source: Any) -> int:
+    """Return the summed ICA-SG violation count for one sample/row/mapping.
+
+    The sum of :func:`count_from` over :func:`sg_criteria` — the seven
+    criteria with ``in_sg_envelope=True``. ``reverse_flow`` is excluded.
+    """
+    return sum(count_from(source, c) for c in sg_criteria())
+
+
+def of_violation_count(source: Any) -> int:
+    """Return the summed ICA-OF violation count for one sample/row/mapping.
+
+    ``sg_violation_count`` plus 1 when the ``reverse_flow`` criterion counts
+    nonzero. Note ``total_violations`` on ``HCSample`` already excludes
+    reverse flow — do not assume it covers the OF envelope.
+    """
+    return sg_violation_count(source) + count_from(source, criterion_by_key("reverse_flow"))
+
+
 def binding_criterion_from_counts(
     entries: Sequence[tuple[float, Mapping[str, int]]],
+    keys: Sequence[str] | None = None,
 ) -> str:
     """Return the key of the criterion that first binds as penetration rises.
 
@@ -206,10 +245,18 @@ def binding_criterion_from_counts(
     caller). Ties at the same minimum penetration are broken by declaration
     order in :data:`CRITERIA`. Returns ``"none"`` when no criterion ever
     violates.
+
+    When ``keys`` is supplied, only criteria whose key appears in it are
+    considered (still in :data:`CRITERIA` declaration order) — this is how
+    the ICA-SG envelope restricts the binding-criterion search to its own
+    seven criteria.
     """
+    allowed = set(keys) if keys is not None else None
     first_violation_pct: dict[str, float] = {}
     for pct, counts in entries:
         for criterion in CRITERIA:
+            if allowed is not None and criterion.key not in allowed:
+                continue
             count = counts.get(criterion.key, 0)
             if count and count > 0:
                 existing = first_violation_pct.get(criterion.key)
@@ -228,3 +275,54 @@ def binding_criterion_from_counts(
     # Unreachable: every key in first_violation_pct is a CRITERIA key, so the
     # loop above always returns.
     return "none"
+
+
+def hosting_capacity_by_scenario(
+    entries: Sequence[tuple[str, float, bool, int]],
+) -> dict[str, float]:
+    """Aggregate sweep entries into a per-scenario hosting capacity.
+
+    ``entries`` is a sequence of ``(scenario, penetration_pct, converged,
+    violation_count)`` tuples spanning every scenario and level evaluated.
+    For each scenario, the hosting capacity is the largest evaluated
+    penetration such that that level *and every lower evaluated level* is
+    converged and violation-free — an ascending walk with an early stop, so
+    a clean level above a violating level is never promoted (the result is
+    monotone from the lowest evaluated level). Levels are never extrapolated
+    below the ladder: if a ladder starts at 25.0 and 25.0 is clean, the
+    scenario's HC is at least 25.0. A scenario whose lowest evaluated level
+    already fails yields 0.0. Duplicate ``(scenario, penetration_pct)``
+    entries are conjunctive — a level is clean only if *every* entry for it
+    is converged and violation-free. Returns ``{}`` for empty input.
+    """
+    levels: dict[str, dict[float, bool]] = {}
+    for scenario, pct, converged, violations in entries:
+        clean = bool(converged) and violations <= 0
+        per_level = levels.setdefault(scenario, {})
+        per_level[pct] = per_level.get(pct, True) and clean
+
+    result: dict[str, float] = {}
+    for scenario, per_level in levels.items():
+        hc = 0.0
+        for pct in sorted(per_level):
+            if not per_level[pct]:
+                break
+            hc = pct
+        result[scenario] = hc
+    return result
+
+
+def hosting_capacity_overall(
+    entries: Sequence[tuple[str, float, bool, int]],
+) -> float:
+    """The conservative overall hosting capacity: minimum across scenarios.
+
+    Implements the definition every cited standard uses (CA Rule 21 ICA,
+    EPRI DRIVE): the binding scenario decides. Returns ``0.0`` for empty
+    input. See :func:`hosting_capacity_by_scenario` for the per-scenario
+    rule.
+    """
+    per_scenario = hosting_capacity_by_scenario(entries)
+    if not per_scenario:
+        return 0.0
+    return min(per_scenario.values())

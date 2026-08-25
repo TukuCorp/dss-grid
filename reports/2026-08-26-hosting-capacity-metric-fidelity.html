@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dss-grid — Hosting-Capacity Metric Fidelity, Analysis Parity, and Scale (v2.0.0–v2.4.0)</title>
+<style>
+  :root {
+    --ink: #1a2332; --muted: #5b6b7f; --line: #dde4ec;
+    --accent: #0f6f5c; --accent-soft: #e6f3f0;
+    --warn: #a3541c; --warn-soft: #fdf1e7; --bad: #b3382e; --good: #177245;
+    --code: #f4f6f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink); background: #fbfcfd;
+    font: 16px/1.62 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 28px 80px; }
+  header.hero {
+    border-bottom: 3px solid var(--accent); padding-bottom: 22px; margin-bottom: 34px;
+  }
+  h1 { font-size: 1.72rem; line-height: 1.25; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 0.98rem; }
+  h2 { font-size: 1.22rem; margin: 42px 0 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.02rem; margin: 26px 0 8px; }
+  p { margin: 10px 0; }
+  ul { margin: 8px 0; padding-left: 24px; }
+  li { margin: 5px 0; }
+  code, .mono {
+    font-family: "Cascadia Code", Consolas, monospace; font-size: 0.86em;
+    background: var(--code); border-radius: 4px; padding: 1px 5px;
+  }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 8px;
+        padding: 12px 14px; overflow-x: auto; font-size: 0.85rem; }
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { background: #eef2f6; font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.total td { font-weight: 700; background: var(--accent-soft); }
+  .moved { color: var(--warn); font-weight: 600; }
+  .pill {
+    display: inline-block; border-radius: 999px; padding: 2px 11px;
+    font-size: 0.78rem; font-weight: 600; letter-spacing: .03em;
+  }
+  .pill.green { background: #e3f3ea; color: var(--good); }
+  .pill.amber { background: var(--warn-soft); color: var(--warn); }
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 20px; margin: 14px 0;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 18px 0; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat .v { font-size: 1.45rem; font-weight: 700; color: var(--accent); }
+  .stat .k { color: var(--muted); font-size: 0.83rem; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 0.84rem;
+           border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>Hosting-Capacity Metric Fidelity, Analysis Parity, and Scale</h1>
+  <div class="sub">dss-grid implementation report · plan of 2026-08-26 · versions
+  <span class="mono">v2.0.0 → v2.4.0</span> · all five phases shipped in one session</div>
+</header>
+
+<h2>Why this plan existed</h2>
+<p><code>dss-grid</code>'s single headline number — the ICA-SG hosting capacity quoted by every
+CSV, study report, deck, agent tool, and run-diff — was aggregated across operating scenarios
+with <code>max()</code>. It therefore reported the capacity of the <em>most permissive</em>
+scenario instead of the binding one. The bug also masked two downstream conclusions: a certified
+controls delta that was pure artifact, and a smart-inverter uplift falsely declared impossible
+(ASM-004). This plan replaced the aggregation with the conservative definition every cited
+standard uses, corrected the masked conclusions, closed the locational/sweep analysis gap,
+removed the per-trial model reload, and separated the engine from criteria evaluation.</p>
+
+<div class="grid">
+  <div class="stat"><div class="v">max() → min</div><div class="k">aggregation fixed across scenarios</div></div>
+  <div class="stat"><div class="v">+50.0 pp</div><div class="k">measured volt-var uplift (was xfail)</div></div>
+  <div class="stat"><div class="v">8.1×</div><div class="k">per-trial speedup on SMART-DS feeder</div></div>
+  <div class="stat"><div class="v">15 → 20</div><div class="k">agent tools at full CLI parity</div></div>
+</div>
+
+<h2>PHASE-01 — One correct hosting-capacity aggregation (v2.0.0)</h2>
+<ul>
+  <li>Single shared implementation in <code>criteria.hosting_capacity_by_scenario</code> /
+      <code>hosting_capacity_overall</code>: per scenario, the largest evaluated penetration such
+      that that level <em>and every lower level</em> is converged and violation-free (ascending
+      walk, early stop, no extrapolation below the ladder); overall, the <strong>minimum across
+      scenarios</strong>.</li>
+  <li>All four old copies routed through it — <code>hosting_capacity{,_sg,_of}</code>,
+      <code>runs_registry._hc_from_result_samples</code>, the study report, plus a fifth copy the
+      executor caught in <code>reporting/narrative.py</code>.</li>
+  <li>Binding criteria split by envelope: <code>binding_criterion_sg</code> /
+      <code>binding_criterion_of</code>; the CLI prints both plus the per-scenario breakdown.</li>
+  <li><code>regulated</code> fixture re-tuned (<code>pu=1.0 → 1.01</code>): controls delta is a real,
+      stable <strong>+25.0 pp</strong> under the corrected metric.</li>
+</ul>
+
+<table>
+<caption><strong>Shipped vs corrected ICA hosting capacity</strong> — bundled fixtures, ladder
+0/25/50/100/150/200 %, scenarios peak(1.0)+min_load(0.3). Amber = value moved.</caption>
+<tr><th>Fixture</th><th class="num">ICA-SG shipped</th><th class="num">ICA-SG corrected</th>
+    <th class="num">ICA-OF shipped</th><th class="num">ICA-OF corrected</th></tr>
+<tr><td><code>mini</code></td><td class="num">200.0</td><td class="num moved">150.0</td><td class="num">50.0</td><td class="num moved">25.0</td></tr>
+<tr><td><code>weak</code></td><td class="num">50.0</td><td class="num">50.0</td><td class="num">50.0</td><td class="num moved">0.0</td></tr>
+<tr><td><code>constrained</code></td><td class="num">200.0</td><td class="num">200.0</td><td class="num">100.0</td><td class="num moved">25.0</td></tr>
+<tr><td><code>lossy</code></td><td class="num">25.0</td><td class="num">25.0</td><td class="num">25.0</td><td class="num moved">0.0</td></tr>
+<tr><td><code>regulated</code> (re-tuned)</td><td class="num">100.0</td><td class="num moved">50.0</td><td class="num">25.0</td><td class="num moved">0.0</td></tr>
+<tr><td><code>branched</code></td><td class="num">200.0</td><td class="num">200.0</td><td class="num">50.0</td><td class="num moved">25.0</td></tr>
+<tr><td><code>reactive</code></td><td class="num">200.0</td><td class="num">200.0</td><td class="num">50.0</td><td class="num moved">0.0</td></tr>
+</table>
+<p>The OF moves to 0.0 wherever <code>min_load</code> reverse-flows early: under the binding-scenario
+rule a feeder whose light-load case back-feeds at the first non-zero level hosts nothing without an
+export screen. That is the conservative convention CA Rule 21 ICA and EPRI DRIVE codify.</p>
+
+<h2>PHASE-02 — ASM-004 resolved: damped volt-var (v2.1.0)</h2>
+<p>Root cause found: OpenDSS's default <code>deltaQ_factor=0.7</code> applies 70% of the computed
+reactive-power correction per control iteration and limit-cycles once the inverter absorbs Q.
+The v1.18 tuning campaign varied the circuit but never the controller. Damped defaults
+(<code>deltaQ_factor=0.1</code>, <code>VarChangeTolerance=0.005</code>,
+<code>VoltageChangeTolerance=0.0005</code>, <code>MaxControlIter=500</code>,
+<code>RefReactivePower=VARMAX</code>) converge every previously-raising case. Both
+<code>xfail(strict=True)</code> markers are gone — suite reports <span class="pill green">0 xfailed</span>.</p>
+<p>The <code>reactive</code> fixture was re-tuned to a feeder where volt-var has leverage
+(X/R ≈ 0.67 after re-tune; the effective band is ≈ 0.7–2.2 — the shipped X/R = 8 produced no
+export overvoltage at any penetration). Measured result:</p>
+<pre>$ uv run python -c "...smart_inverter_comparison(Path('tests/fixtures/reactive/Master.dss'),
+     [0,50,100,150,200,300,400],'volt-var')..."
+hc_plain_sg=100.0   hc_smart_sg=150.0   delta_sg=+50.0   (deterministic across calls)</pre>
+
+<h2>PHASE-03 — Locational parity + one config (v2.2.0)</h2>
+<ul>
+  <li><code>criteria.LOCATIONAL_CRITERIA</code> recorded in <code>hca-map</code> provenance;
+      bounds parameters (<code>--upper-pu/--lower-pu/--xfmr-max-pu/--line-max-pu/
+      --voltage-step-pct</code>) replace three hardcoded ANSI-A literal sites inside the search.</li>
+  <li><code>scenarios=None</code> resolves to peak + min_load, so per-bus HC now reflects the
+      <em>binding</em> scenario. Measured on <code>branched</code>:
+      end_b 1000 → <strong>891 kVA</strong>, lv_a 499 → <strong>428 kVA</strong>,
+      lv_b 490 → <strong>421 kVA</strong> (peak-only values preserved via explicit scenario set).</li>
+  <li><code>--config &lt;study.yaml&gt;</code> on seven sweep commands; precedence documented and
+      tested: explicit flag &gt; config file &gt; built-in default.</li>
+  <li><code>StudyConfig.run_locational / run_controls / run_smart_inverter / run_stochastic</code>
+      compose the remaining analyses into a study run.</li>
+  <li>Worker payload became the frozen, spawn-picklable <code>LocationalJob</code>.</li>
+</ul>
+<div class="card"><strong>Bonus fix — a real nondeterminism bug.</strong> OpenDSS options survive
+<code>Clear</code>/<code>Redirect</code>, and <code>Set LoadMult</code> was only issued when ≠ 1.0 —
+so one min-load solve leaked 0.3 into every later solve on the same engine, making multi-bus
+locational results depend on process scheduling. Every entry point now sets <code>LoadMult</code>
+unconditionally; identical commands now produce bit-stable results regardless of worker scheduling.</div>
+
+<h2>PHASE-04 — Scale: in-place trials + cache wiring (v2.3.0)</h2>
+<ul>
+  <li><code>DssSession.trial()</code> implements the S4 protocol: one trial PVSystem created once,
+      then re-enabled/re-sized/disabled by <code>Edit</code> — no per-trial re-parse. Measured
+      <strong>190 → 23 ms/trial (8.1×)</strong> on a 944-bus SMART-DS feeder. A <code>kva ≤ 0</code>
+      trial disables rather than sizes (OpenDSS rejects kVA=0) and equals the base case.</li>
+  <li>Flicker DER-off re-solve keeps authored PVSystems' irradiance zeroed transiently and restores
+      it — required now that circuits are not reloaded between trials.</li>
+  <li>Non-monotonic fallback bounded: highest all-clean coarse prefix boundary + bisection capped at
+      <code>ceil(log₂(hi/tol_kva))</code> evaluations (was an unconditional 200-step scan).</li>
+  <li>QSTS probe memoisation: voltage probe runs once per step instead of twice
+      (48 → 24 calls on a 24-step mini run).</li>
+  <li><code>SolveCache</code> reachable everywhere: <code>--cache-dir/--no-cache</code> on five
+      commands, <code>StudyConfig.cache_dir</code> → <code>run_study</code> → <code>sweep</code>.</li>
+  <li>Value-neutrality proven by six goldens captured <em>before</em> the refactor
+      (<code>*_pre_inplace.json</code>) asserted with the S1 field-kind split, plus Redirect-count
+      regressions.</li>
+</ul>
+
+<h2>PHASE-05 — Layering + agent parity (v2.4.0)</h2>
+<ul>
+  <li>New <code>src/dss_grid/evaluation.py</code>: <code>SweepBaseline</code> +
+      <code>evaluate_sample(session, …)</code>. Criteria evaluation no longer lives on the engine
+      session; <code>DssSession.sample</code>/<code>sample_to_dict</code> and the private baseline
+      attributes are deleted, as are all seven <code># type: ignore[attr-defined]</code> comments
+      in <code>hosting_capacity.py</code>.</li>
+  <li><code>DssSession</code> reduced to engine primitives: load / place_pv / solve / trial / raw —
+      still the only door into the engine (<code>test_engine_ownership.py</code> AST scan unmodified).</li>
+  <li>Agent registry 15 → 20 tools: <code>run_study</code>, <code>batch_solve</code>,
+      <code>write_charts</code>, <code>runs_list</code>, <code>runs_diff</code>.</li>
+  <li>Every tool schema is now derived from its function signature via
+      <code>_schema_from_signature</code> (raises loudly on unresolvable annotations), so schemas
+      cannot drift from implementations.</li>
+</ul>
+
+<h2>Verification</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td><code>uv run python -m pytest -q</code></td><td><span class="pill green">475 passed, 0 xfailed</span> (pre-plan: 434 passed, 2 xfailed)</td></tr>
+<tr><td>Coverage gate <code>--cov-fail-under=86</code></td><td><span class="pill green">88.53% TOTAL</span></td></tr>
+<tr><td><code>ruff check src tests</code></td><td><span class="pill green">All checks passed</span></td></tr>
+<tr><td><code>mypy</code> (32 source files)</td><td><span class="pill green">no issues</span></td></tr>
+<tr><td>TEST-006 mini sweep</td><td class="mono">150.0 {'peak': 200.0, 'min_load': 150.0}</td></tr>
+<tr><td>TEST-007 regulated controls delta</td><td class="mono">delta_sg = 25.0</td></tr>
+<tr><td>TEST-008 reactive volt-var uplift</td><td class="mono">100.0 150.0 50.0</td></tr>
+<tr><td>TEST-010 hca-map provenance</td><td class="mono">criteria_evaluated == LOCATIONAL_CRITERIA</td></tr>
+<tr><td>TEST-012 agent registry size</td><td class="mono">20</td></tr>
+<tr><td><code>grep "max(clean" src/</code></td><td><span class="pill green">no matches</span></td></tr>
+</table>
+
+<h2>Deliverables</h2>
+<ul>
+  <li><code>src/dss_grid/</code>: <code>criteria.py</code>, <code>hosting_capacity.py</code>,
+      <code>evaluation.py</code> (new), <code>engine.py</code>, <code>solver.py</code>,
+      <code>cli.py</code>, <code>config.py</code>, <code>studies.py</code>,
+      <code>runs_registry.py</code>, <code>reporting/study.py</code>,
+      <code>reporting/narrative.py</code>, <code>agent.py</code>,
+      <code>templates/report.md.j2</code>.</li>
+  <li>Fixtures: <code>regulated</code> pu re-tune, <code>reactive</code> re-tune,
+      regenerated <code>controls_regulated_pre_port.json</code>, six new
+      <code>*_pre_inplace.json</code> goldens; README inventory rewritten.</li>
+  <li>Tests: <code>test_hc_aggregation.py</code>, <code>test_locational_parity.py</code>,
+      <code>test_inplace_trials.py</code> (new); aggregation/binding/envelope updates across nine
+      existing modules; both strict xfails removed.</li>
+  <li>Docs: CHANGELOG 2.0.0–2.4.0, README status note, <code>docs/cli.md</code>,
+      <code>docs/study-config.md</code>, commented example keys in both example YAMLs.</li>
+</ul>
+
+<footer>
+dss-grid · plan: <span class="mono">plans/2026-08-26-hosting-capacity-metric-fidelity-plan.md</span>
+· research input: <span class="mono">research/2026-08-26-dss-grid-metric-fidelity-and-scale-brainstorm.md</span>
+· executed 2026-08-26 · every number in this report measured on Windows / Python 3.11 via
+<code>uv run</code> against <code>tests/fixtures/</code>.
+</footer>
+
+</div>
+</body>
+</html>

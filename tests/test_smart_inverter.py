@@ -46,6 +46,72 @@ def test_sweep_rejects_unknown_inverter_control() -> None:
         sweep(MINI, [0.0], inverter_control="bogus")
 
 
+class _RecordingFakeDss:
+    """Minimal stand-in capturing every command string passed to ``_command``."""
+
+    def __init__(self) -> None:
+        self.commands: list[str] = []
+
+
+@pytest.fixture()
+def _recorded_commands(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    recorded: list[str] = []
+
+    def _record(dss: object, cmd: str) -> None:
+        recorded.append(cmd)
+
+    monkeypatch.setattr("dss_grid.solver._command", _record)
+    return recorded
+
+
+def test_invcontrol_commands_carry_damping_tokens(_recorded_commands: list[str]) -> None:
+    """The damped controller defaults must reach the emitted InvControl line.
+
+    Guards the ASM-004 resolution (v2.1.0): a future edit silently dropping
+    ``deltaQ_factor``/tolerance tokens would reintroduce the limit cycle.
+    """
+    from dss_grid.hosting_capacity import _issue_inverter_control_commands
+
+    _issue_inverter_control_commands(_RecordingFakeDss(), "volt-var")
+    inv_line = next(c for c in _recorded_commands if "InvControl.dssgrid_vv" in c)
+    for token in (
+        "deltaQ_factor=0.1",
+        "VarChangeTolerance=0.005",
+        "VoltageChangeTolerance=0.0005",
+        "RefReactivePower=VARMAX",
+    ):
+        assert token in inv_line, f"missing damping token {token!r} in {inv_line!r}"
+    assert any(c.startswith("Set MaxControlIter=500") for c in _recorded_commands)
+
+
+def test_invcontrol_commands_forward_overrides(_recorded_commands: list[str]) -> None:
+    from dss_grid.hosting_capacity import _issue_inverter_control_commands
+
+    _issue_inverter_control_commands(
+        _RecordingFakeDss(), "volt-var", deltaq_factor=0.3
+    )
+    inv_line = next(c for c in _recorded_commands if "InvControl.dssgrid_vv" in c)
+    assert "deltaQ_factor=0.3" in inv_line
+
+
+def test_invcontrol_commands_voltwatt_carry_damping_tokens(
+    _recorded_commands: list[str],
+) -> None:
+    from dss_grid.hosting_capacity import _issue_inverter_control_commands
+
+    _issue_inverter_control_commands(_RecordingFakeDss(), "volt-watt")
+    inv_line = next(c for c in _recorded_commands if "InvControl.dssgrid_vw" in c)
+    assert "deltaQ_factor=0.1" in inv_line
+    assert any(c.startswith("Set MaxControlIter=500") for c in _recorded_commands)
+
+
+def test_invcontrol_rejects_unknown_mode() -> None:
+    from dss_grid.hosting_capacity import _issue_inverter_control_commands
+
+    with pytest.raises(ValueError, match="not-a-mode"):
+        _issue_inverter_control_commands(_RecordingFakeDss(), "not-a-mode")
+
+
 def test_sweep_none_issues_no_invcontrol(monkeypatch: pytest.MonkeyPatch) -> None:
     recorded: list[str] = []
     from dss_grid import solver
