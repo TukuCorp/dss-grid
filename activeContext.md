@@ -46,6 +46,10 @@ session:
 
 **Latest release:** `v2.4.0`. Full-suite status after the plan: **475 tests green, 0 xfailed**
 (both ASM-004 xfails removed), ruff + mypy clean, coverage 88.53% TOTAL (gate 86).
+**CI:** run 32912592656 — 7/8 jobs success (`version-tag` red by design between the bump push
+and its tag; `scripts/check_version_tag.py` exits 0 with the `v2.4.0` tag reachable from HEAD);
+the Release run 32913024725 — success — published the `v2.4.0` GitHub Release with sdist + wheel.
+Report: `reports/2026-08-26-hosting-capacity-metric-fidelity.html`.
 
 The 2026-08-16 shipping-integrity plan (v1.21.1–v1.25.0) remains complete as recorded below.
 
