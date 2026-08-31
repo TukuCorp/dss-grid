@@ -1,6 +1,6 @@
 [project]
 name = "dss-grid"
-version = "2.4.0"
+version = "3.0.0"
 description = "Agentic OpenDSS-based hosting-capacity & violations analyzer for distribution feeders (replicating UDICO 22 kV partner work with more open-source tooling)."
 readme = "README.md"
 requires-python = ">=3.11,<3.13"  # bounded to what CI actually tests (3.11 + 3.12; ASM-006)
@@ -89,8 +89,7 @@ extend-immutable-calls = ["typer.Option", "typer.Argument"]
 # pytest fixtures are frequently requested for their side effects only, and
 # fake/mock stand-ins (e.g. a fake REoptClient or requests.Session) commonly
 # match a real interface's signature without using every argument.
-"tests/*" = ["ARG001", "ARG002"]
-
+"tests/*" = ["ARG001", "ARG002", "E501"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"

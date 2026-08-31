@@ -20,9 +20,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 Provider = Literal["none", "anthropic", "openai-compatible"]
+
+PathArg = Annotated[str, "dss-grid:path"]
 
 # Default models, overridable via the ``DSS_GRID_MODEL`` environment variable.
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5"
@@ -51,6 +53,7 @@ class Tool:
     description: str
     schema: dict
     fn: Callable
+    path_args: tuple[str, ...] = ()
 
 
 class ToolRegistry:
@@ -78,7 +81,7 @@ class ToolRegistry:
 # --------------------------------------------------------------------------- #
 # Tool implementations (JSON-serializable in/out so an LLM can drive them)
 # --------------------------------------------------------------------------- #
-def _tool_discover_feeders(root: str) -> list[dict[str, Any]]:
+def _tool_discover_feeders(root: PathArg) -> list[dict[str, Any]]:
     from dss_grid.discover import find_feeders
 
     return [
@@ -87,7 +90,7 @@ def _tool_discover_feeders(root: str) -> list[dict[str, Any]]:
     ]
 
 
-def _tool_solve_snapshot(master_file: str, output_dir: str) -> dict:
+def _tool_solve_snapshot(master_file: PathArg, output_dir: PathArg) -> dict:
     from dss_grid.reporter import write_snapshot_csvs
     from dss_grid.solver import analyze_snapshot
 
@@ -109,7 +112,7 @@ def _tool_solve_snapshot(master_file: str, output_dir: str) -> dict:
 
 
 def _tool_sweep_hosting_capacity(
-    master_file: str, output_dir: str, penetrations: list[float] | None = None
+    master_file: PathArg, output_dir: PathArg, penetrations: list[float] | None = None
 ) -> dict:
     from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
     from dss_grid.reporter import write_hca_csv
@@ -136,7 +139,7 @@ def _tool_sweep_hosting_capacity(
     }
 
 
-def _tool_write_report(run_dir: str, use_llm: bool = False) -> dict:
+def _tool_write_report(run_dir: PathArg, use_llm: bool = False) -> dict:
     from dss_grid.reporter import write_html_report, write_markdown_report
 
     html = write_html_report(Path(run_dir))
@@ -144,7 +147,7 @@ def _tool_write_report(run_dir: str, use_llm: bool = False) -> dict:
     return {"html": str(html), "markdown": str(md)}
 
 
-def _tool_locational_hc_map(master_file: str, output_dir: str, hi: float = 10000.0) -> dict:
+def _tool_locational_hc_map(master_file: PathArg, output_dir: PathArg, hi: float = 10000.0) -> dict:
     from dss_grid.hosting_capacity import locational_hosting_capacity
     from dss_grid.reporter import write_locational_hca_csv
 
@@ -159,13 +162,14 @@ def _tool_locational_hc_map(master_file: str, output_dir: str, hi: float = 10000
     }
 
 
-def _tool_controls_comparison(master_file: str, penetrations: list[float] | None = None) -> dict:
+def _tool_controls_comparison(
+    master_file: PathArg, penetrations: list[float] | None = None
+) -> dict:
     from dss_grid.hosting_capacity import controls_comparison
-
     return controls_comparison(Path(master_file), penetrations_pct=penetrations)
 
 
-def _tool_sensitivity_sweep(master_file: str, output_dir: str) -> dict:
+def _tool_sensitivity_sweep(master_file: PathArg, output_dir: PathArg) -> dict:
     from dss_grid.hosting_capacity import sensitivity_sweep
     from dss_grid.reporter import write_sensitivity_csv
 
@@ -175,7 +179,7 @@ def _tool_sensitivity_sweep(master_file: str, output_dir: str) -> dict:
 
 
 def _tool_run_timeseries(
-    master_file: str, output_dir: str, n_steps: int = 24, penetration_pct: float = 100.0
+    master_file: PathArg, output_dir: PathArg, n_steps: int = 24, penetration_pct: float = 100.0
 ) -> dict:
     from dss_grid.reporter import write_timeseries_csv
     from dss_grid.solver import solve_timeseries
@@ -197,7 +201,7 @@ def _tool_run_timeseries(
     }
 
 
-def _tool_crosscheck_powerflow(master_file: str) -> dict:
+def _tool_crosscheck_powerflow(master_file: PathArg) -> dict:
     from dss_grid.crosscheck import solve_pandapower
 
     result = solve_pandapower(Path(master_file))
@@ -208,7 +212,7 @@ def _tool_crosscheck_powerflow(master_file: str) -> dict:
 
 
 def _tool_private_wire_study(
-    master_file: str,
+    master_file: PathArg,
     poc: str,
     distance_km: float = 10.0,
     remote_pv_kw: float = 0.0,
@@ -216,7 +220,7 @@ def _tool_private_wire_study(
     remote_bess_kwh: float = 0.0,
     scenario: str = "near",
     bess_dispatch: str = "charging",
-    output_dir: str = "runs/agent/private-wire",
+    output_dir: PathArg = "runs/agent/private-wire",
 ) -> dict:
     from dss_grid.config import PrivateWireConfig
     from dss_grid.studies import run_private_wire_study
@@ -234,10 +238,10 @@ def _tool_private_wire_study(
 
 
 def _tool_tea_study(
-    master_file: str,
+    master_file: PathArg,
     scenario: str = "all",
-    from_run: str | None = None,
-    output_dir: str = "runs/agent/tea",
+    from_run: PathArg | None = None,
+    output_dir: PathArg = "runs/agent/tea",
 ) -> dict:
     from dss_grid.config import load_tea_config
     from dss_grid.studies import run_tea_study
@@ -253,7 +257,7 @@ def _tool_tea_study(
 
 
 def _tool_validate_replication(
-    master_file: str, partner_dir: str, output_dir: str = "runs/agent/validate"
+    master_file: PathArg, partner_dir: PathArg, output_dir: PathArg = "runs/agent/validate"
 ) -> dict:
     from dss_grid.validation import validate
 
@@ -261,8 +265,8 @@ def _tool_validate_replication(
 
 
 def _tool_protection_report(
-    master_file: str,
-    output_dir: str = "runs/agent/protection",
+    master_file: PathArg,
+    output_dir: PathArg = "runs/agent/protection",
     penetrations: list[float] | None = None,
 ) -> dict:
     from dss_grid.hosting_capacity import protection_report
@@ -278,7 +282,7 @@ def _tool_protection_report(
 
 
 def _tool_stochastic_hc(
-    master_file: str,
+    master_file: PathArg,
     penetrations: list[float] | None = None,
     n_trials: int = 20,
     seed: int = 0,
@@ -292,13 +296,13 @@ def _tool_stochastic_hc(
     return asdict(result)
 
 
-def _tool_smart_inverter_hc(master_file: str, mode: str = "volt-var") -> dict:
+def _tool_smart_inverter_hc(master_file: PathArg, mode: str = "volt-var") -> dict:
     from dss_grid.hosting_capacity import smart_inverter_comparison
 
     return smart_inverter_comparison(Path(master_file), mode=mode)
 
 
-def _tool_run_study(config_file: str) -> dict:
+def _tool_run_study(config_file: PathArg) -> dict:
     from dss_grid.config import load_study_config
     from dss_grid.studies import run_study
 
@@ -318,7 +322,7 @@ def _tool_run_study(config_file: str) -> dict:
     }
 
 
-def _tool_batch_solve(root: str, output_dir: str = "runs/batch") -> list[dict[str, Any]]:
+def _tool_batch_solve(root: PathArg, output_dir: PathArg = "runs/batch") -> list[dict[str, Any]]:
     from dss_grid.discover import find_feeders
     from dss_grid.reporter import write_snapshot_csvs
     from dss_grid.solver import analyze_snapshot
@@ -346,7 +350,7 @@ def _tool_batch_solve(root: str, output_dir: str = "runs/batch") -> list[dict[st
 
 
 def _tool_write_charts(
-    run_dir: str, output_dir: str = "present/assets/charts"
+    run_dir: PathArg, output_dir: PathArg = "present/assets/charts"
 ) -> dict:
     from dss_grid.reporter import write_chart_pngs
 
@@ -354,7 +358,7 @@ def _tool_write_charts(
     return {"charts": [str(p) for p in pngs], "n_charts": len(pngs)}
 
 
-def _tool_runs_list(runs_root: str = "runs") -> list[dict[str, Any]]:
+def _tool_runs_list(runs_root: PathArg = "runs") -> list[dict[str, Any]]:
     from dss_grid.runs_registry import scan_runs
 
     records = scan_runs(Path(runs_root))
@@ -374,7 +378,7 @@ def _tool_runs_list(runs_root: str = "runs") -> list[dict[str, Any]]:
     ]
 
 
-def _tool_runs_diff(run_a: str, run_b: str) -> dict:
+def _tool_runs_diff(run_a: PathArg, run_b: PathArg) -> dict:
     from dss_grid.runs_registry import diff_runs
 
     diff = diff_runs(Path(run_a), Path(run_b))
@@ -458,6 +462,47 @@ def _schema_from_signature(fn: Callable[..., Any]) -> dict[str, Any]:
     return {"type": "object", "properties": properties, "required": required}
 
 
+def _path_args_from_signature(fn: Callable[..., Any]) -> tuple[str, ...]:
+    """Return the ordered parameter names of ``fn`` annotated ``PathArg``.
+
+    Uses ``typing.get_type_hints(fn, include_extras=True)`` so the
+    ``Annotated[str, "dss-grid:path"]`` marker is preserved (plain
+    ``get_type_hints(fn)`` unwraps it to ``str``).  Raises ``TypeError``
+    naming the function when hints cannot be resolved — matching
+    :func:`_schema_from_signature`'s loud-failure contract.
+    """
+
+    import inspect
+    import types
+    import typing
+
+    try:
+        hints = typing.get_type_hints(fn, include_extras=True)
+    except Exception as exc:  # pragma: no cover - exercised via TypeError path
+        raise TypeError(
+            f"_path_args_from_signature({fn.__name__}): cannot resolve type hints ({exc})"
+        ) from exc
+
+    def _is_path_annotated(hint: Any) -> bool:
+        if typing.get_origin(hint) is Annotated:
+            return "dss-grid:path" in typing.get_args(hint)[1:]
+        origin = typing.get_origin(hint)
+        if origin is typing.Union or origin is types.UnionType:
+            return any(_is_path_annotated(a) for a in typing.get_args(hint))
+        return False
+
+    result: list[str] = []
+    for param_name, _param in inspect.signature(fn).parameters.items():
+        if param_name in {"self", "cls"}:
+            continue
+        hint = hints.get(param_name)
+        if hint is None:
+            continue
+        if _is_path_annotated(hint):
+            result.append(param_name)
+    return tuple(result)
+
+
 def build_default_registry() -> ToolRegistry:
     """Register the analyzer functions as agent tools.
 
@@ -468,8 +513,7 @@ def build_default_registry() -> ToolRegistry:
     reg = ToolRegistry()
 
     def _register(name: str, description: str, fn: Callable[..., Any]) -> None:
-        reg.register(Tool(name, description, _schema_from_signature(fn), fn))
-
+        reg.register(Tool(name, description, _schema_from_signature(fn), fn, _path_args_from_signature(fn)))  # noqa: E501
     _register(
         "discover_feeders",
         "List every (station, feeder, master_file) under a model root directory.",

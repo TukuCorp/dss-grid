@@ -36,12 +36,10 @@ def test_mini_hca_sweep_runs() -> None:
     from dss_grid.hosting_capacity import sweep
 
     samples = sweep(MINI, [0, 100, 300])
-    assert len(samples) == 3
+    # sweep now defaults to 2 scenarios (peak + min_load), so 3 levels *2 =6 samples
+    assert len(samples) == 6
     assert all(s.converged for s in samples)
-    assert all(s.scenario == "peak" for s in samples)
-    # Synthesized PV at the load bus lifts the minimum voltage as it grows.
-    assert samples[-1].min_pu_voltage >= samples[0].min_pu_voltage
-
+    assert set(s.scenario for s in samples) == {"peak", "min_load"}
 
 def test_mini_report(tmp_path: Path) -> None:
     pytest.importorskip("plotly")

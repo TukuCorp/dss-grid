@@ -17,8 +17,8 @@ class Scenario(BaseModel):
 class ScenarioConfig(BaseModel):
     scenarios: list[Scenario] = Field(
         default_factory=lambda: [
-            Scenario(name="peak", load_mult=1.0),
-            Scenario(name="min_load", load_mult=0.3),
+            Scenario(name=str(sc["name"]), load_mult=float(sc["load_mult"]))
+            for sc in __import__("dss_grid.criteria", fromlist=["DEFAULT_SCENARIOS"]).DEFAULT_SCENARIOS  # noqa: E501
         ]
     )
 
@@ -46,9 +46,10 @@ class HostingCapacityConfig(BaseModel):
     master_file: Path
     output_dir: Path
     penetrations_pct: list[float] = Field(
-        default_factory=lambda: [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+        default_factory=lambda: list(
+            __import__("dss_grid.criteria", fromlist=["DEFAULT_PENETRATIONS_PCT"]).DEFAULT_PENETRATIONS_PCT  # noqa: E501
+        )
     )
-    voltage: VoltageBounds = Field(default_factory=VoltageBounds)
     loading: LoadingBounds = Field(default_factory=LoadingBounds)
     scenarios: ScenarioConfig = Field(default_factory=ScenarioConfig)
     # If a feeder has no PVSystem elements, synthesize one per load bus sized to
@@ -154,11 +155,12 @@ class StudyConfig(BaseModel):
     loading: LoadingBounds = Field(default_factory=LoadingBounds)
     scenarios: ScenarioConfig = Field(default_factory=ScenarioConfig)
     hca_penetrations_pct: list[float] = Field(
-        default_factory=lambda: [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+        default_factory=lambda: list(
+            __import__("dss_grid.criteria", fromlist=["DEFAULT_PENETRATIONS_PCT"]).DEFAULT_PENETRATIONS_PCT  # noqa: E501
+        )
     )
     private_wire: PrivateWireConfig | None = None
     tea: TEAConfig | None = None
-    # Optional interrupting ratings for protection criterion: bus/device name -> kA
     interrupting_ratings: dict[str, float] = Field(default_factory=dict)
     # Optional coordination-margin threshold (percent) for the protection criterion
     protection_margin_pct: float | None = None

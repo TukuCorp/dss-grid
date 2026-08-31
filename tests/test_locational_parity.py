@@ -168,7 +168,7 @@ def test_cli_config_flag_beats_builtin_default(tmp_path: Path) -> None:
     runner = CliRunner()
     result = runner.invoke(
         app,
-        ["hca", str(MINI), "--config", str(study_yaml), "--output-dir", str(tmp_path)],
+        ["hca", str(MINI), "--config", str(study_yaml), "--output-dir", str(tmp_path), "--no-cache"],
     )
     assert result.exit_code == 0, result.output
     import csv
@@ -181,7 +181,7 @@ def test_cli_config_flag_beats_builtin_default(tmp_path: Path) -> None:
     result2 = runner.invoke(
         app,
         ["hca", str(MINI), "--config", str(study_yaml), "--sweep", "0,50",
-         "--output-dir", str(tmp_path)],
+         "--output-dir", str(tmp_path), "--no-cache"],
     )
     assert result2.exit_code == 0, result2.output
     manifest = _json.loads((tmp_path / "manifest.json").read_text())

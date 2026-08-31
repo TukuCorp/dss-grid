@@ -9,6 +9,7 @@ The hosting capacity is the highest penetration at which every check passes.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -60,7 +61,7 @@ class StochasticHCResult:
     criteria_evaluated: list[str] = field(
         default_factory=lambda: list(STOCHASTIC_CRITERIA)
     )
-
+    scenarios: list[dict[str, Any]] = field(default_factory=list)
 
 def _existing_pv_names(dss: Any) -> list[str]:
     names = dss.PVsystems.AllNames()
@@ -325,10 +326,8 @@ def sweep(
     from dss_grid.evaluation import SweepBaseline, evaluate_sample
 
     master_file = Path(master_file)
-
     if scenarios is None:
-        scenarios = [{"name": "peak", "load_mult": 1.0}]
-
+        scenarios = criteria.default_scenarios()
     penetrations_pct = sorted(penetrations_pct)
     samples: list[HCSample] = []
 
@@ -340,14 +339,13 @@ def sweep(
 
     with DssSession() as session:
         for sc in scenarios:
-            load_mult = sc.get("load_mult", 1.0)
+            load_mult = float(sc.get("load_mult", 1.0))
+            pv_mult = float(sc.get("pv_mult", 1.0))
             scenario_name = str(sc["name"])
-            # Baselines are per-scenario, captured at the minimum level.
             baseline = SweepBaseline()
             for p in penetrations_pct:
-                factor = p / 100.0
+                factor = p / 100.0 * pv_mult
                 params = {
-                    "penetration_pct": p,
                     "scenario": scenario_name,
                     "load_mult": load_mult,
                     "upper_pu": upper_pu,
@@ -1272,10 +1270,7 @@ def locational_hosting_capacity(
         buses = candidate_buses(master_file)
 
     if scenarios is None:
-        resolved_scenarios: list[dict[str, Any]] = [
-            {"name": "peak", "load_mult": 1.0},
-            {"name": "min_load", "load_mult": 0.3},
-        ]
+        resolved_scenarios = criteria.default_scenarios()
     else:
         resolved_scenarios = scenarios
 
@@ -1355,11 +1350,7 @@ def hosting_capacity_of(samples: list[HCSample]) -> float:
 
 
 def hosting_capacity_sg_by_scenario(samples: list[HCSample]) -> dict[str, float]:
-    """Per-scenario ICA-SG hosting capacity in percent.
-
-    The breakdown that explains :func:`hosting_capacity_sg`: the overall
-    number is the minimum of this dict's values.
-    """
+    """Per-scenario ICA-SG hosting capacity in percent."""
     return criteria.hosting_capacity_by_scenario(_sg_entries(samples))
 
 
@@ -1368,13 +1359,30 @@ def hosting_capacity_of_by_scenario(samples: list[HCSample]) -> dict[str, float]
     return criteria.hosting_capacity_by_scenario(_of_entries(samples))
 
 
-def _percentiles_10_50_90(values: list[float]) -> tuple[float, float, float]:
-    """P10/P50/P90 of ``values`` via ``statistics.quantiles(n=10, method="inclusive")``.
+def hosting_capacity_kw(samples: list[HCSample]) -> float:
+    """PV nameplate in kW placed at the overall ICA-SG level in the binding scenario."""
+    if not samples:
+        return 0.0
+    hc_pct = hosting_capacity_sg(samples)
+    binding = binding_scenario(samples)
+    candidates = [s.pv_kw for s in samples if s.scenario == binding and s.penetration_pct == hc_pct]
+    return max(candidates) if candidates else 0.0
 
-    Pinned to this one method (Specification §3 of the 2026-07-17 execution
-    plan) for cross-platform determinism. With fewer than 2 values, all three
-    percentiles equal the single value (or 0.0 if ``values`` is empty).
-    """
+
+def binding_scenario(samples: list[HCSample]) -> str:
+    """Scenario whose per-scenario ICA-SG equals the overall value; ties broken by sorted name."""
+    if not samples:
+        return "n/a"
+    per = hosting_capacity_sg_by_scenario(samples)
+    if not per:
+        return "n/a"
+    overall = min(per.values())
+    tied = [k for k, v in per.items() if v == overall]
+    return sorted(tied)[0]
+
+
+def _percentiles_10_50_90(values: list[float]) -> tuple[float, float, float]:
+
     import statistics
 
     if len(values) < 2:
@@ -1382,6 +1390,66 @@ def _percentiles_10_50_90(values: list[float]) -> tuple[float, float, float]:
         return v, v, v
     cuts = statistics.quantiles(values, n=10, method="inclusive")
     return cuts[0], cuts[4], cuts[8]
+
+
+@dataclass
+class HourlyHCResult:
+    samples: list[HCSample]
+    n_steps: int
+    by_hour_sg: dict[str, float]
+    by_hour_of: dict[str, float]
+    hc_sg_pct: float
+    hc_of_pct: float
+    binding_hour: str
+    scenarios: list[dict[str, Any]]
+
+
+def hosting_capacity_hourly(
+    master_file: Path,
+    penetrations_pct: list[float] | None = None,
+    *,
+    n_steps: int = 24,
+    load_shape: Sequence[float] | None = None,
+    pv_shape: Sequence[float] | None = None,
+    upper_pu: float = 1.05,
+    lower_pu: float = 0.95,
+    transformer_max_pu: float = 1.0,
+    line_max_pu: float = 1.0,
+    voltage_step_pct: float = 0.03,
+    cache: Any | None = None,
+) -> HourlyHCResult:
+    from dss_grid.profiles import hourly_scenarios
+
+    if penetrations_pct is None:
+        penetrations_pct = criteria.default_penetrations_pct()
+    scenarios = hourly_scenarios(n_steps=n_steps, load_shape=load_shape, pv_shape=pv_shape)
+    samples = sweep(
+        master_file,
+        penetrations_pct,
+        scenarios=scenarios,
+        upper_pu=upper_pu,
+        lower_pu=lower_pu,
+        transformer_max_pu=transformer_max_pu,
+        line_max_pu=line_max_pu,
+        voltage_step_pct=voltage_step_pct,
+        cache=cache,
+    )
+    by_sg = hosting_capacity_sg_by_scenario(samples)
+    by_of = hosting_capacity_of_by_scenario(samples)
+    overall_sg = hosting_capacity_sg(samples)
+    overall_of = hosting_capacity_of(samples)
+    # binding hour: lowest HC, ties by lowest index
+    binding = min(by_sg, key=lambda k: (by_sg[k], k)) if by_sg else "n/a"
+    return HourlyHCResult(
+        samples=samples,
+        n_steps=n_steps,
+        by_hour_sg=by_sg,
+        by_hour_of=by_of,
+        hc_sg_pct=overall_sg,
+        hc_of_pct=overall_of,
+        binding_hour=binding,
+        scenarios=scenarios,
+    )
 
 
 def _stochastic_trial_violation_free(
@@ -1394,6 +1462,9 @@ def _stochastic_trial_violation_free(
     lower_pu: float,
     transformer_max_pu: float,
     line_max_pu: float,
+    *,
+    scenario: str = "peak",
+    load_mult: float = 1.0,
 ) -> bool:
     """Rebuild the circuit, site synthesized PV across ``subset``, solve, and
     report whether the result is free of the stochastic criteria set.
@@ -1425,6 +1496,7 @@ def _stochastic_trial_violation_free(
         if per_bus_kva > 0:
             for name, bus1, kv, phases, _ in subset:
                 place_pv_at_bus(dss, bus1, per_bus_kva, float(kv), phases, suffix=f"_{name}")
+        _command(dss, f"Set LoadMult={load_mult}")
         _command(dss, "Solve")
         if not dss.Solution.Converged():
             return False
@@ -1434,7 +1506,7 @@ def _stochastic_trial_violation_free(
         rev_flow = bool(checks.check_reverse_power_flow(dss))
         sample = HCSample(
             penetration_pct=penetration_pct,
-            scenario="peak",
+            scenario=scenario,
             n_overvoltages=len(over),
             n_undervoltages=len(under),
             n_xfmr_overloads=len(xfmr),
@@ -1446,7 +1518,6 @@ def _stochastic_trial_violation_free(
         )
         return criteria.total_sg_violations(sample) == 0 and not sample.reverse_flow
 
-
 def stochastic_hosting_capacity(
     master_file: Path,
     penetrations_pct: list[float],
@@ -1454,6 +1525,7 @@ def stochastic_hosting_capacity(
     n_trials: int = 50,
     seed: int = 0,
     cache: Any | None = None,
+    scenarios: list[dict[str, Any]] | None = None,
     upper_pu: float = 1.05,
     lower_pu: float = 0.95,
     transformer_max_pu: float = 1.0,
@@ -1483,6 +1555,9 @@ def stochastic_hosting_capacity(
     master_file = Path(master_file)
     ladder = sorted(penetrations_pct)
     rng = _random.Random(seed)
+    if scenarios is None:
+        scenarios = criteria.default_scenarios()
+    resolved_scenarios = [(str(sc["name"]), float(sc.get("load_mult", 1.0))) for sc in scenarios]
 
     with DssSession() as session:
         dss = session.raw()
@@ -1503,37 +1578,43 @@ def stochastic_hosting_capacity(
         subset = rng.sample(loads, k) if k else []
         subset_names = sorted(name for name, *_ in subset)
 
-        violation_free_levels: list[float] = []
-        for p in ladder:
-            params = {
-                "penetration_pct": p,
-                "subset": subset_names,
-                "upper_pu": upper_pu,
-                "lower_pu": lower_pu,
-                "transformer_max_pu": transformer_max_pu,
-                "line_max_pu": line_max_pu,
-            }
-            cache_key = cache.key(input_hashes, params) if cache is not None else None
-            cached = cache.get(cache_key) if cache is not None and cache_key else None
-            if cached is not None:
-                violation_free = bool(cached["violation_free"])
-            else:
-                violation_free = _stochastic_trial_violation_free(
-                    None,
-                    master_file,
-                    subset,
-                    p,
-                    total_kva,
-                    upper_pu,
-                    lower_pu,
-                    transformer_max_pu,
-                    line_max_pu,
-                )
-                if cache is not None and cache_key:
-                    cache.put(cache_key, {"violation_free": violation_free})
-            if violation_free:
-                violation_free_levels.append(p)
-        trial_hc_pct.append(max(violation_free_levels) if violation_free_levels else 0.0)
+        entries: list[tuple[str, float, bool, int]] = []
+        for sc_name, load_mult in resolved_scenarios:
+            for p in ladder:
+                params = {
+                    "penetration_pct": p,
+                    "subset": subset_names,
+                    "scenario": sc_name,
+                    "load_mult": load_mult,
+                    "upper_pu": upper_pu,
+                    "lower_pu": lower_pu,
+                    "transformer_max_pu": transformer_max_pu,
+                    "line_max_pu": line_max_pu,
+                }
+                cache_key = cache.key(input_hashes, params) if cache is not None else None
+                cached = cache.get(cache_key) if cache is not None and cache_key else None
+                if cached is not None:
+                    violation_free = bool(cached["violation_free"])
+                else:
+                    violation_free = _stochastic_trial_violation_free(
+                        None,
+                        master_file,
+                        subset,
+                        p,
+                        total_kva,
+                        upper_pu,
+                        lower_pu,
+                        transformer_max_pu,
+                        line_max_pu,
+                        scenario=sc_name,
+                        load_mult=load_mult,
+                    )
+                    if cache is not None and cache_key:
+                        cache.put(cache_key, {"violation_free": violation_free})
+                # violation_free means converged and no STOCHASTIC_CRITERIA violations
+                entries.append((sc_name, p, violation_free, 0 if violation_free else 1))
+        hc = criteria.hosting_capacity_overall(entries)
+        trial_hc_pct.append(hc)
 
     p10, p50, p90 = _percentiles_10_50_90(trial_hc_pct)
     return StochasticHCResult(
@@ -1544,8 +1625,8 @@ def stochastic_hosting_capacity(
         p50_pct=p50,
         p90_pct=p90,
         trial_hc_pct=trial_hc_pct,
+        scenarios=[{"name": n, "load_mult": lm} for n, lm in resolved_scenarios],
     )
-
 
 def _synthesize_load(dss: Any, factor: float) -> None:
     """Add incremental load at each load bus, sized ``factor`` * existing kVA."""
@@ -1771,12 +1852,9 @@ def controls_comparison(
     from dss_grid.engine import DssSession
 
     if penetrations_pct is None:
-        penetrations_pct = [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+        penetrations_pct = criteria.default_penetrations_pct()
     if scenarios is None:
-        scenarios = [
-            {"name": "peak", "load_mult": 1.0},
-            {"name": "min_load", "load_mult": 0.3},
-        ]
+        scenarios = criteria.default_scenarios()
 
     def _sweep(control_mode: str) -> list[HCSample]:
         return sweep(
@@ -1850,13 +1928,10 @@ def smart_inverter_comparison(
     damping keyword parameters forward to the InvControl command set.
     """
     if penetrations_pct is None:
+        # Deliberately wider ladder so volt-var uplift is resolvable (DEC-004 v2.1.0)
         penetrations_pct = [0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0]
     if scenarios is None:
-        scenarios = [
-            {"name": "peak", "load_mult": 1.0},
-            {"name": "min_load", "load_mult": 0.3},
-        ]
-
+        scenarios = criteria.default_scenarios()
     plain = sweep(
         master_file,
         penetrations_pct,
@@ -1921,13 +1996,11 @@ def sensitivity_sweep(
             "voltage_step_pct": 0.03,
         }
     if penetrations_pct is None:
+        # Deliberately narrower ladder for speed (sensitivity is coarse)
         penetrations_pct = [0.0, 50.0, 100.0, 150.0, 200.0]
 
     if scenarios is None:
-        scenarios = [
-            {"name": "peak", "load_mult": 1.0},
-            {"name": "min_load", "load_mult": 0.3},
-        ]
+        scenarios = criteria.default_scenarios()
 
     variations: list[tuple[str, str, float]] = [
         ("base", "base", 0.0),

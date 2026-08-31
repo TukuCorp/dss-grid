@@ -12,9 +12,10 @@ script it contains (``Redirect``-ed ``.dss`` files can run arbitrary
 OpenDSS commands). Treat models from untrusted sources as untrusted input,
 the same way you would treat any "point this tool at a file" utility.
 Passing ``root`` to :func:`build_server`/:func:`serve_stdio` (or
-``dss-grid mcp --root``) confines every path-shaped tool argument to that
-directory tree, rejecting any that resolve outside it — this does not make
-solving an arbitrary supplied model safe, only file *access* bounded.
+``dss-grid mcp --root``) confines every declared path argument (those
+annotated ``PathArg`` in :mod:`dss_grid.agent``) to that directory tree,
+rejecting any that resolve outside it — this does not make solving an
+arbitrary supplied model safe, only file *access* bounded.
 
 **Process isolation:** ``opendssdirect`` is a process-global singleton
 (see ``solver.py``'s module docstring) — engine access from more than one
@@ -34,9 +35,6 @@ if TYPE_CHECKING:
     from mcp.server import Server
 
     from dss_grid.agent import ToolRegistry
-
-# Argument keys treated as filesystem paths for --root confinement.
-_PATH_ARG_SUFFIXES = ("_file", "_dir")
 
 # Module-global registry cache, built once per child process (see
 # _call_tool_in_child). Each ProcessPoolExecutor worker is a separate
@@ -59,10 +57,6 @@ def shutdown_all_executors() -> None:
     while _all_executors:
         executor = _all_executors.pop()
         executor.shutdown(wait=True, cancel_futures=True)
-
-
-def _path_arg_keys(arguments: dict[str, Any]) -> list[str]:
-    return [k for k in arguments if k.endswith(_PATH_ARG_SUFFIXES)]
 
 
 def _escapes_root(value: Any, root: Path) -> bool:
@@ -109,10 +103,11 @@ def build_server(registry: ToolRegistry | None = None, root: Path | None = None)
     """Return a configured MCP ``Server`` exposing ``registry``'s tools.
 
     ``registry=None`` uses :func:`dss_grid.agent.build_default_registry`.
-    ``root``, when given, confines every ``*_file``/``*_dir`` tool argument
-    to that directory tree — an argument resolving outside it is rejected
-    with an error result rather than reaching the tool. ``root=None``
-    (the default) preserves the original unconfined behavior.
+    ``root``, when given, confines every declared path argument
+    (``PathArg`` in :mod:`dss_grid.agent``) to that directory tree — an
+    argument resolving outside it is rejected with an error result rather
+    than reaching the tool. ``root=None`` (the default) preserves the
+    original unconfined behavior.
     """
     import asyncio
     from concurrent.futures import ProcessPoolExecutor
@@ -145,8 +140,12 @@ def build_server(registry: ToolRegistry | None = None, root: Path | None = None)
     ) -> list[types.TextContent]:
         args = arguments or {}
         if root_resolved is not None:
-            for key in _path_arg_keys(args):
-                if _escapes_root(args[key], root_resolved):
+            tool = reg._tools.get(name)
+            if tool is None:
+                text = json.dumps({"error": f"unknown tool {name!r}"})
+                return [types.TextContent(type="text", text=text)]
+            for key in tool.path_args:
+                if key in args and _escapes_root(args[key], root_resolved):
                     text = json.dumps(
                         {
                             "error": (

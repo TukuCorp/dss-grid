@@ -161,9 +161,12 @@ def test_no_confinement_when_root_is_none(tmp_path: Path) -> None:
 
 
 def test_non_path_arguments_never_confinement_checked() -> None:
-    from dss_grid.mcp_server import _path_arg_keys
+    from dss_grid.agent import build_default_registry
 
-    assert _path_arg_keys({"poc": "bus1", "n_trials": 5}) == []
+    reg = build_default_registry()
+    # poc and n_trials are non-path params of private_wire_study / stochastic_hc
+    assert "poc" not in reg._tools["private_wire_study"].path_args
+    assert "n_trials" not in reg._tools["stochastic_hc"].path_args
 
 
 # --------------------------------------------------------------------------- #

@@ -82,6 +82,21 @@ def shape_daily_load(load_kw: float, shape_24: Sequence[float]) -> list[float]:
     return [load_kw * m / mean_m for m in shape_24]
 
 
+def hourly_scenarios(
+    n_steps: int = 24,
+    load_shape: Sequence[float] | None = None,
+    pv_shape: Sequence[float] | None = None,
+) -> list[dict[str, float | str]]:
+    """Build S4 hourly scenario list with optional PV multiplier."""
+    from dss_grid.solver import synthetic_load_shape, synthetic_pv_shape
+
+    if load_shape is not None and len(load_shape) != n_steps:
+        raise ValueError(f"load_shape length {len(load_shape)} != n_steps {n_steps}")
+    if pv_shape is not None and len(pv_shape) != n_steps:
+        raise ValueError(f"pv_shape length {len(pv_shape)} != n_steps {n_steps}")
+    load = list(load_shape) if load_shape is not None else synthetic_load_shape(n_steps)
+    pv = list(pv_shape) if pv_shape is not None else synthetic_pv_shape(n_steps)
+    return [{"name": f"h{i:02d}", "load_mult": float(load[i]), "pv_mult": float(pv[i])} for i in range(n_steps)]  # noqa: E501
 def _pvwatts_cache_path(cache_dir: Path, lat: float, lon: float, year: int) -> Path:
     return Path(cache_dir) / f"pvwatts_{lat}_{lon}_{year}.json"
 

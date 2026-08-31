@@ -4,9 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [3.0.0] - 2026-09-01
+
+### Changed — breaking
+- **One operating envelope, one headline number.** `hosting_capacity.sweep()` now defaults to `peak(1.0) + min_load(0.3)` (was peak-only), single-sourced in `dss_grid.criteria.DEFAULT_SCENARIOS`/`DEFAULT_PENETRATIONS_PCT`. CLI (`hca`, `hca-map`), `config.ScenarioConfig`, and the agent/MCP `sweep_hosting_capacity` tool now share those defaults; surface-parity test guarantees equality. Measured on `mini` with ladder 0/25/50/100/150/200: agent/MCP 200→150 ICA-SG, 50→25 ICA-OF (the fix).
+- **Stochastic now binds on the minimum scenario.** `stochastic_hosting_capacity` accepts `scenarios` (defaults to peak+min_load), evaluates every (scenario, level) pair, aggregates via `criteria.hosting_capacity_overall` (clean-prefix walk, never `max()`), and records `scenarios` in `StochasticHCResult`. Cache keys include scenario. `max(violation_free_levels)` eliminated.
+
+### Added
+- `criteria.default_scenarios()` / `default_penetrations_pct()` fresh-copy accessors, structural guard `tests/test_default_envelope.py`, surface-parity test `tests/test_surface_parity.py`.
+- Declared path confinement: `agent.PathArg`, `Tool.path_args`, `mcp_server` confinement via declared `path_args` (was suffix heuristic), completeness test `tests/test_path_confinement.py`; README now says 20 tools and test-enforced confinement.
+- `hosting_capacity_kw` / `binding_scenario`, `profiles.hourly_scenarios`, `HourlyHCResult` / `hosting_capacity_hourly` with `pv_mult` support, `tests/fixtures/ieee13/` placeholder (BSD-3 provenance).
 
 ## [2.4.0] - 2026-08-26
-
 ### Added
 - **Agent/CLI tool parity: 15 → 20 tools.** New `run_study`, `batch_solve`,
   `write_charts`, `runs_list`, and `runs_diff` tools close the gap between the

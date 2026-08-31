@@ -29,3 +29,15 @@ def test_readme_command_count_matches_registered_commands() -> None:
     documented_groups = int(match.group(2))
     assert documented_commands == len(app.registered_commands)
     assert documented_groups == len(app.registered_groups)
+
+def test_readme_tool_count_matches_registry() -> None:
+    from dss_grid.agent import build_default_registry
+
+    text = README.read_text(encoding="utf-8")
+    match = re.search(r"tool registry \((\d+) tools", text)
+    assert match, "README MCP paragraph is missing 'tool registry (N tools' count"
+    documented = int(match.group(1))
+    assert documented == len(build_default_registry().names()), (
+        f"README says {documented} tools but registry has {len(build_default_registry().names())}"
+    )
+

@@ -7,6 +7,8 @@ from typing import Any
 
 import typer
 
+from dss_grid import criteria
+
 app = typer.Typer(
     name="dss-grid",
     help="Agentic OpenDSS hosting-capacity & violations analyzer.",
@@ -274,15 +276,12 @@ def hca(
         penetrations = (
             list(cfg.hca_penetrations_pct)
             if cfg is not None
-            else [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+            else criteria.default_penetrations_pct()
         )
     scenarios = (
         [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
         if cfg is not None
-        else [
-            {"name": "peak", "load_mult": 1.0},
-            {"name": "min_load", "load_mult": 0.3},
-        ]
+        else criteria.default_scenarios()
     )
     resolved_upper = _pick(upper_pu, cfg.voltage.upper_pu if cfg else None, 1.05)
     resolved_lower = _pick(lower_pu, cfg.voltage.lower_pu if cfg else None, 0.95)
@@ -424,10 +423,7 @@ def hca_map(
     scenarios = (
         [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
         if cfg is not None
-        else [
-            {"name": "peak", "load_mult": 1.0},
-            {"name": "min_load", "load_mult": 0.3},
-        ]
+        else criteria.default_scenarios()
     )
     cache: SolveCache | None = None
     if not no_cache:

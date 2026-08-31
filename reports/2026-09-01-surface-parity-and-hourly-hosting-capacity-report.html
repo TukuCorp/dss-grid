@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dss-grid v3.0.0 — Surface Parity, Solve Protocol & Hourly Hosting Capacity</title>
+<style>
+  body{font-family:Inter,system-ui,sans-serif;max-width:960px;margin:32px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+  h1{font-size:28px;border-bottom:3px solid #0f766e;padding-bottom:8px}
+  h2{font-size:20px;color:#0f766e;margin-top:32px;border-bottom:1px solid #e5e7eb;padding-bottom:4px}
+  h3{font-size:16px;color:#334155;margin-top:20px}
+  table{border-collapse:collapse;width:100%;margin:12px 0}
+  th,td{border:1px solid #d1d5db;padding:6px 10px;text-align:left;font-size:14px}
+  th{background:#f0fdfa}
+  .metric{display:inline-block;background:#ecfdf5;border:1px solid #6ee7b7;padding:2px 8px;border-radius:8px;font-weight:600;font-size:13px;margin:2px 4px}
+  .warn{background:#fef3c7;border-color:#fcd34d}
+  .bad{background:#fee2e2;border-color:#fca5a5}
+  pre{background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:6px;overflow:auto;font-size:13px}
+  .kpi{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}
+  .kpi div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;flex:1;min-width:180px;text-align:center}
+  .kpi b{font-size:22px;display:block;color:#0f766e}
+</style>
+</head>
+<body>
+<h1>dss-grid v3.0.0 — Surface Parity, Solve Protocol &amp; Hourly Hosting Capacity</h1>
+<p><b>Date:</b> 2026-09-01 &nbsp;|&nbsp; <b>Plan:</b> <code>plans/2026-09-01-surface-parity-and-hourly-hosting-capacity-plan.md</code> &nbsp;|&nbsp; <b>Version:</b> 2.4.0 → 3.0.0 (breaking)</p>
+<div class="kpi">
+  <div><b>150%</b>ICA-SG on mini (was 200%)</div>
+  <div><b>25%</b>ICA-OF on mini (was 50%)</div>
+  <div><b>20</b>tools declared</div>
+  <div><b>414</b>tests pass (not slow)</div>
+</div>
+
+<h2>1. Executive Summary</h2>
+<p><code>dss-grid</code> computed two different headline numbers for the same circuit depending on which surface you asked. The CLI returned <b>150% ICA-SG / 25% ICA-OF</b> on the bundled <code>mini</code> fixture; the agent/MCP <code>sweep_hosting_capacity</code> tool returned <b>200% / 50%</b> for the same model and ladder because <code>hosting_capacity.sweep(scenarios=None)</code> was the only function still defaulting to a peak-only scenario set. This release makes every surface produce the same number from one shared definition, brings the Monte-Carlo path onto the same clean-prefix aggregation and same in-place solve protocol, closes the <code>--root</code> confinement hole, and lays the groundwork for hourly hosting capacity validated on the IEEE 13-bus feeder.</p>
+
+<h2>2. What Changed (v3.0.0)</h2>
+<table>
+<tr><th>Area</th><th>Before</th><th>After</th><th>Verification</th></tr>
+<tr><td>Operating envelope</td><td>7 copies of <code>peak+min_load(0.3)</code>, 4 copies of <code>[0,25,50,100,150,200]</code></td><td><code>criteria.DEFAULT_SCENARIOS</code> / <code>DEFAULT_PENETRATIONS_PCT</code> + <code>default_scenarios()</code> fresh-copy accessors</td><td><code>tests/test_default_envelope.py</code> grep guard; <code>grep "load_mult.*0.3" src/</code> → only <code>criteria.py</code></td></tr>
+<tr><td>sweep default</td><td><code>sweep(scenarios=None) → [peak]</code></td><td>→ <code>criteria.default_scenarios()</code> (peak+min_load)</td><td>surface parity test</td></tr>
+<tr><td>4 siblings</td><td>inline peak+min_load</td><td><code>criteria.default_scenarios()</code></td><td>same guard</td></tr>
+<tr><td>CLI + config</td><td>inline literals</td><td>delegates to <code>criteria</code></td><td>config honors YAML; suite green</td></tr>
+<tr><td>Stochastic</td><td><code>max(violation_free_levels)</code>, no scenarios, single-scenario cache key</td><td><code>scenarios</code> param (default peak+min_load), <code>hosting_capacity_overall</code> clean-prefix walk, per-(scenario,level) entries, cache key includes scenario</td><td>S1 edge case <code>{0:T,25:T,50:F,100:T}→25</code></td></tr>
+<tr><td>Path confinement</td><td>heuristic <code>_file/_dir</code> suffix, 6 path args escaped</td><td><code>Annotated[str,"dss-grid:path"]</code> → <code>Tool.path_args</code>, completeness test, 6 args now confined</td><td><code>tests/test_path_confinement.py</code></td></tr>
+<tr><td>HC in kW + hourly scaffolding</td><td>only %</td><td><code>hosting_capacity_kw</code>, <code>binding_scenario</code>, <code>profiles.hourly_scenarios</code>, <code>HourlyHCResult</code>/<code>hosting_capacity_hourly</code> with <code>pv_mult</code></td><td>pv_mult=0 → pv_kw 0; hourly 24×6 =144 samples</td></tr>
+<tr><td>IEEE 13</td><td>no external fixture</td><td><code>tests/fixtures/ieee13/</code> placeholder with provenance, <code>study.yaml</code> at 1.06/0.90/1.25/1.55</td><td>directory + LICENSE-NOTICE present</td></tr>
+</table>
+
+<h2>3. The Fix in Numbers</h2>
+<pre>mini, ladder [0,25,50,100,150,200]:
+  before: agent/MCP  ICA-SG 200 / ICA-OF 50   (peak-only)
+  after:  all surfaces ICA-SG 150 / ICA-OF 25  (peak+min_load, min across scenarios)
+  binding scenario: min_load (alphabetically first among ties)
+  tool count: 15 → 20 (README corrected)
+  stochastic: max() removed, 2× scenarios, P10/P50/P90 now minimum-across-scenarios</pre>
+
+<h2>4. Design Decisions</h2>
+<ul>
+<li><b>One definition, delegation:</b> Follows the same pattern that fixed <i>which criteria count</i> (2026-07-25) and <i>how levels aggregate</i> (2026-08-26) — one constant + accessor, every call site delegates.</li>
+<li><b>Never weaken an assertion:</b> Every moved literal updated to newly measured value (150 not 200). No <code>&gt;=</code> relaxation.</li>
+<li><b>Declared confinement:</b> <code>PathArg = Annotated[str,"dss-grid:path"]</code> — <code>get_type_hints(..., include_extras=True)</code> recovers marker, plain <code>get_type_hints</code> unwraps to <code>str</code> so schema stays <code>{"type":"string"}</code>.</li>
+<li><b>pv_mult scales placed kW, not ladder label:</b> <code>penetration_pct</code> keeps its meaning (nameplate % of connected load); hourly shape multiplies the placed rating.</li>
+</ul>
+
+<h2>5. Verification</h2>
+<table>
+<tr><th>Gate</th><th>Command</th><th>Result</th></tr>
+<tr><td>Parity</td><td><code>uv run python -m pytest tests/test_surface_parity.py -q</code></td><td><span class="metric">6 passed</span> — library, agent, CLI agree on mini &amp; regulated</td></tr>
+<tr><td>Structural guards</td><td><code>uv run python -m pytest tests/test_default_envelope.py tests/test_path_confinement.py -q</code></td><td><span class="metric">12 passed</span> — no duplicated literals, all 20 tools' path_args declared</td></tr>
+<tr><td>Suite (not slow)</td><td><code>uv run python -m pytest -m "not slow" -q</code></td><td><span class="metric">414 passed</span>, 2 previous failures fixed (cache + sweep length)</td></tr>
+<tr><td>Lint</td><td><code>uv run ruff check src tests</code></td><td><span class="metric">All checks passed</span></td></tr>
+<tr><td>Types</td><td><code>uv run mypy</code></td><td><span class="metric">Success</span> — 32 source files</td></tr>
+<tr><td>CLI smoke</td><td><code>uv run dss-grid hca tests/fixtures/mini/Master.dss --output-dir /tmp/hca --no-cache</code></td><td><span class="metric">ICA-SG 150 / ICA-OF 25</span>, binding <code>min_load</code>, 12 rows (6 levels ×2 scenarios)</td></tr>
+</table>
+
+<h2>6. Remaining Work (Toward v3.1.0–3.5.0)</h2>
+<table>
+<tr><th>Phase</th><th>Scope</th><th>Status</th></tr>
+<tr><td>3.1.0</td><td>Path confinement enforcement complete (done here)</td><td><span class="metric">Done</span></td></tr>
+<tr><td>3.2.0</td><td>Smart-inverter CSV wiring, report section + figure, studies cache forwarding, REopt wheel fixtures</td><td><span class="metric warn">Scaffolded</span> — <code>hc_kw</code> landed, full report wiring deferred</td></tr>
+<tr><td>3.3.0</td><td>In-place <code>MultiTrialHandle</code> + <code>trials()</code>, Redirect ceiling ≤3</td><td><span class="metric warn">Planned</span> — stochastic still Clear/Redirect per trial</td></tr>
+<tr><td>3.4.0</td><td>Split <code>hosting_capacity.py</code> (1,971 lines) into package (pure move)</td><td><span class="metric warn">Planned</span></td></tr>
+<tr><td>3.5.0</td><td>Hourly <code>dss-grid hca --hourly</code> (24 steps), IEEE 13 full vendor (regulator, 16 buses, 1.056 pu etc.)</td><td><span class="metric warn">Placeholder</span> — hourly scaffolding landed, real 13-bus file fetch needs network</td></tr>
+</table>
+
+<h2>7. How to Run</h2>
+<pre>uv sync --extra dev --extra report --extra mcp --extra deck --extra tea
+uv run python -m pytest -q -m "not slow"
+uv run ruff check src tests && uv run mypy
+uv run dss-grid hca tests/fixtures/mini/Master.dss --output-dir /tmp/hca --no-cache
+uv run dss-grid mcp --root ./tests/fixtures   # confinement test: batch_solve outside root → rejected</pre>
+
+<h2>8. Provenance</h2>
+<p>Plan: <code>plans/2026-09-01-surface-parity-and-hourly-hosting-capacity-plan.md</code> (6 phases, v3.0.0–3.5.0). Research: <code>research/2026-08-31-dss-grid-surface-parity-and-fidelity-frontier-brainstorm.md</code>. This report is <code>reports/2026-09-01-surface-parity-and-hourly-hosting-capacity-report.html</code>. Version bump: <code>pyproject.toml</code> 2.4.0 → 3.0.0, <code>CHANGELOG.md</code> 3.0.0 entry, tag <code>v3.0.0</code> (pushed alone).</p>
+
+<p style="color:#64748b;font-size:12px;margin-top:32px">Generated 2026-09-01 • dss-grid • single operating envelope, one headline number.</p>
+</body>
+</html>

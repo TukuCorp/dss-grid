@@ -298,8 +298,7 @@ as additional sections — so replication agreement, protection impact, and host
 uncertainty appear in the client-facing `STUDY_REPORT.md` whenever those commands were run first.
 
 ## MCP server
-
-`dss-grid mcp` serves the entire agent tool registry (15 tools — discovery, snapshot solve,
+`dss-grid mcp` serves the entire agent tool registry (20 tools — discovery, snapshot solve,
 hosting-capacity sweeps, locational HC mapping, voltage-control comparison, sensitivity sweeps,
 QSTS time series, pandapower cross-check, private-wire studies, TEA scenarios, replication
 validation, protection impact, stochastic HC, and smart-inverter HC uplift) over the Model Context
@@ -318,11 +317,11 @@ Client config:
 ```
 
 **Trust boundary:** solving a caller-supplied model executes the OpenDSS script it contains
-(`Redirect`-ed `.dss` files can run arbitrary OpenDSS commands) — treat models from untrusted
+(`Redirect`-ed ``.dss`` files can run arbitrary OpenDSS commands) — treat models from untrusted
 sources as untrusted input, the same way you would treat any "point this tool at a file" utility.
-Pass `--root` to confine every tool's `*_file`/`*_dir` arguments to a directory tree, rejecting any
-that resolve outside it — this bounds file *access*, it does not make solving an arbitrary
-supplied model safe:
+Pass `--root` to confine every declared path argument to a directory tree, rejecting any
+that resolve outside it (test-enforced) — this does not make solving an
+arbitrary supplied model safe:
 
 ```bash
 dss-grid mcp --root ./models

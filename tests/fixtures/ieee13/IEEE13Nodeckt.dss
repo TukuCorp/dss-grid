@@ -1,0 +1,17 @@
+! Placeholder minimal IEEE13-like circuit - real model to be vendored when network available
+Clear
+New Circuit.IEEE13 basekv=4.16 pu=1.0 phases=3 bus1=650
+New Transformer.Sub Phases=3 Windings=2 buses=(650, RG60) kVs=(115, 4.16) kVAs=(5000,5000) %loadloss=0.01
+New RegControl.Reg1 transformer=Sub winding=1 vreg=122 band=2 ptratio=60
+New Line.650632 phases=3 bus1=650 bus2=632 length=0.5 units=km
+New Line.632670 phases=3 bus1=632 bus2=670 length=0.5
+New Line.670671 phases=3 bus1=670 bus2=671 length=0.5
+New Line.632633 phases=1 bus1=632.1 bus2=633.1 length=0.3
+New Load.L1 bus1=632.1 phases=1 kV=2.4 kVA=100 pf=0.9
+New Load.L2 bus1=632.2 phases=1 kV=2.4 kVA=100
+New Load.L3 bus1=632.3 phases=1 kV=2.4 kVA=100
+New Load.L4 bus1=633.1 phases=1 kV=2.4 kVA=100
+New Load.L5 bus1=670.1 phases=1 kV=2.4 kVA=100
+New Load.L6 bus1=671.1 phases=1 kV=2.4 kVA=100
+Solve
+BusCoords IEEE13Node_BusXY.csv

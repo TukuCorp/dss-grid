@@ -169,6 +169,24 @@ LOCATIONAL_CRITERIA: tuple[str, ...] = validate_subset(
     )
 )
 
+DEFAULT_SCENARIOS: tuple[dict[str, float | str], ...] = (
+    {"name": "peak", "load_mult": 1.0},
+    {"name": "min_load", "load_mult": 0.3},
+)
+DEFAULT_PENETRATIONS_PCT: tuple[float, ...] = (0.0, 25.0, 50.0, 100.0, 150.0, 200.0)
+
+
+def default_scenarios() -> list[dict[str, Any]]:
+    """Return a fresh mutable copy of :data:`DEFAULT_SCENARIOS`."""
+    return [dict(sc) for sc in DEFAULT_SCENARIOS]
+
+
+def default_penetrations_pct() -> list[float]:
+    """Return a fresh mutable copy of :data:`DEFAULT_PENETRATIONS_PCT`."""
+    return list(DEFAULT_PENETRATIONS_PCT)
+
+
+
 
 def criterion_by_key(key: str) -> Criterion:
     """Return the criterion matching ``key``; raises ``KeyError`` if unknown."""
