@@ -1,7 +1,7 @@
 ---
 title: "Hosting-Capacity Metric Fidelity, Analysis Parity, and Scale"
 date: "2026-08-26"
-status: "draft"
+status: "complete — all five phases verified in the codebase at v2.4.0 (criteria.hosting_capacity_overall, damped volt-var with both strict xfails gone, LOCATIONAL_CRITERIA/--config parity, DssSession.trial + pre_inplace goldens, evaluation.py and 20 agent tools); suite re-run 475 passed / 0 xfailed. The four per-phase release tasks stay unticked: shipped as one squashed commit with only the v2.4.0 tag, so tags v2.0.0–v2.3.0 were never pushed."
 request: "Turn research/2026-08-26-dss-grid-metric-fidelity-and-scale-brainstorm.md into a multi-phase implementation plan: fix the hosting-capacity aggregation, close the ASM-004 volt-var gap, bring the locational path to parity, cut the per-trial model reload, and separate the engine from criteria evaluation"
 plan_type: "multi-phase"
 research_inputs:
@@ -483,59 +483,59 @@ criterion by envelope, and re-tune `tests/fixtures/regulated/Master.dss` so the
 controls delta survives the correction.
 
 **Tasks**
-- [ ] TASK-01-01: Add `hosting_capacity_by_scenario` and `hosting_capacity_overall`
+- [x] TASK-01-01: Add `hosting_capacity_by_scenario` and `hosting_capacity_overall`
       to `src/dss_grid/criteria.py`, implementing S1 exactly, using only the
       standard library (CON-001).
-- [ ] TASK-01-02: Add `sg_violation_count(source)` and `of_violation_count(source)`
+- [x] TASK-01-02: Add `sg_violation_count(source)` and `of_violation_count(source)`
       to `src/dss_grid/criteria.py` so every caller derives `v` the same way.
       `of_violation_count` is `total_sg_violations(source)` plus `1` when the
       `reverse_flow` criterion counts nonzero.
-- [ ] TASK-01-03: Add a `keys: Sequence[str] | None = None` keyword parameter to
+- [x] TASK-01-03: Add a `keys: Sequence[str] | None = None` keyword parameter to
       `criteria.binding_criterion_from_counts`; when supplied, only criteria whose
       key is in `keys` are considered, in `CRITERIA` declaration order.
-- [ ] TASK-01-04: Rewrite `hosting_capacity`, `hosting_capacity_sg`, and
+- [x] TASK-01-04: Rewrite `hosting_capacity`, `hosting_capacity_sg`, and
       `hosting_capacity_of` in `src/dss_grid/hosting_capacity.py` to build the S1
       entry list from the sample list and delegate to
       `criteria.hosting_capacity_overall`. Keep the three names and signatures
       (DEC-001). `hosting_capacity` stays an alias for the ICA-SG value, matching
       today's behaviour asserted by `tests/test_agent_registry_parity.py:59`.
-- [ ] TASK-01-05: Add `hosting_capacity_sg_by_scenario(samples)` and
+- [x] TASK-01-05: Add `hosting_capacity_sg_by_scenario(samples)` and
       `hosting_capacity_of_by_scenario(samples)` to
       `src/dss_grid/hosting_capacity.py`, returning the per-scenario dict, so the
       CLI and the study report can show the breakdown that explains the overall
       number.
-- [ ] TASK-01-06: Add `binding_criterion_sg(samples)` and
+- [x] TASK-01-06: Add `binding_criterion_sg(samples)` and
       `binding_criterion_of(samples)` to `src/dss_grid/hosting_capacity.py` per S2;
       leave `binding_criterion` as an alias for `binding_criterion_of` (DEC-002).
-- [ ] TASK-01-07: Replace `_hc_from_result_samples` in
+- [x] TASK-01-07: Replace `_hc_from_result_samples` in
       `src/dss_grid/runs_registry.py` with a delegation to
       `criteria.hosting_capacity_overall`, preserving its
       `tuple[float | None, float | None]` return type and its `None, None` result
       for an empty sample list.
-- [ ] TASK-01-08: Replace the inline aggregation block in
+- [x] TASK-01-08: Replace the inline aggregation block in
       `src/dss_grid/reporting/study.py` (the `hc_sg_peak` / `hc_sg_min` /
       `hc_of_peak` / `hc_of_min` computation) with
       `criteria.hosting_capacity_by_scenario`, and add `hc_sg_overall` /
       `hc_of_overall` values taken from `criteria.hosting_capacity_overall`.
-- [ ] TASK-01-09: Change `_study_executive_summary` in
+- [x] TASK-01-09: Change `_study_executive_summary` in
       `src/dss_grid/reporting/study.py` to quote the **overall** ICA-SG and ICA-OF
       numbers, to name the SG-binding and OF-binding criteria separately, and to
       state which scenario binds. Add `binding_sg`, `binding_of`, and
       `binding_scenario` parameters; keep `hc_sg_peak` / `hc_of_peak` parameters so
       the per-scenario table keeps rendering.
-- [ ] TASK-01-10: Update `dss-grid hca` in `src/dss_grid/cli.py` to print the
+- [x] TASK-01-10: Update `dss-grid hca` in `src/dss_grid/cli.py` to print the
       per-scenario breakdown and both binding criteria, replacing the single
       `Binding criterion:` line.
-- [ ] TASK-01-11: Re-tune `tests/fixtures/regulated/Master.dss` per DEC-003 —
+- [x] TASK-01-11: Re-tune `tests/fixtures/regulated/Master.dss` per DEC-003 —
       change `pu=1.0` to `pu=1.01` on the `New Circuit.regulated` line and update the
       fixture's header comment to record the new measured numbers.
-- [ ] TASK-01-12: Update the `regulated` section of `tests/fixtures/README.md` with
+- [x] TASK-01-12: Update the `regulated` section of `tests/fixtures/README.md` with
       the DEC-003 measured numbers and add a short paragraph explaining that the
       controls delta is measured against the **binding** scenario.
-- [ ] TASK-01-13: Add `tests/test_hc_aggregation.py` covering the S1 rules with
+- [x] TASK-01-13: Add `tests/test_hc_aggregation.py` covering the S1 rules with
       hand-constructed `HCSample` lists (no engine required beyond the dataclass
       import) plus one engine-backed regression on `tests/fixtures/mini/Master.dss`.
-- [ ] TASK-01-14: Run the full suite. Record which existing tests changed value and
+- [x] TASK-01-14: Run the full suite. Record which existing tests changed value and
       update only those whose literals the corrected metric legitimately moves; do
       not weaken any assertion.
 - [ ] TASK-01-15: Bump `pyproject.toml` to `2.0.0`, add a `## [2.0.0]` CHANGELOG
@@ -697,43 +697,43 @@ arrest a voltage rise, and replace both `xfail(strict=True)` markers with passin
 assertions backed by a measured uplift.
 
 **Tasks**
-- [ ] TASK-02-01: Add the four damping keyword parameters to
+- [x] TASK-02-01: Add the four damping keyword parameters to
       `_issue_inverter_control_commands` in `src/dss_grid/hosting_capacity.py` and
       emit the S3 command set. Defaults: `deltaq_factor=0.1`,
       `var_change_tolerance=0.005`, `voltage_change_tolerance=0.0005`,
       `max_control_iter=500`.
-- [ ] TASK-02-02: Thread the same four parameters through
+- [x] TASK-02-02: Thread the same four parameters through
       `DssSession.place_pv` (`src/dss_grid/engine.py`), `hosting_capacity.sweep`,
       and `hosting_capacity.smart_inverter_comparison`, defaulting to the S3 values
       at every level (ASM-006).
-- [ ] TASK-02-03: Re-tune `tests/fixtures/reactive/Master.dss` per DEC-004:
+- [x] TASK-02-03: Re-tune `tests/fixtures/reactive/Master.dss` per DEC-004:
       `New Line.l1 … R1=0.60 X1=0.90 C1=3.0 length=15 units=km normamps=800` and
       `New Transformer.t1 … kvas=[5000, 5000]`. Replace the entire ASM-004 header
       comment block with the new measured numbers and the explanation that volt-var
       needs both an `R·P` rise and `X` leverage.
-- [ ] TASK-02-04: Change `smart_inverter_comparison`'s default
+- [x] TASK-02-04: Change `smart_inverter_comparison`'s default
       `penetrations_pct` from `[0.0, 25.0, 50.0, 100.0, 150.0, 200.0]` to
       `[0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0]` so the default ladder can
       resolve the uplift (DEC-004).
-- [ ] TASK-02-05: Delete the `@pytest.mark.xfail(strict=True, …)` decorator on
+- [x] TASK-02-05: Delete the `@pytest.mark.xfail(strict=True, …)` decorator on
       `test_smart_inverter_uplift_is_nonzero_on_reactive_feeder` in
       `tests/test_criteria_binding_matrix.py` (line ~167) and change its ladder from
       `[0.0, 100.0, 200.0]` to `[0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0]`.
       Tighten the assertion to `result["delta_sg"] >= 25.0`.
-- [ ] TASK-02-06: Delete `_REACTIVE_XFAIL` and its use in the `parametrize` list in
+- [x] TASK-02-06: Delete `_REACTIVE_XFAIL` and its use in the `parametrize` list in
       `tests/test_feature_efficacy_matrix.py`; change `_smart_inverter_delta`'s
       ladder to the DEC-004 ladder; raise the `smart_inverter` case's
       `min_abs_delta` from `1.0` to `25.0`.
-- [ ] TASK-02-07: Update the module docstring of
+- [x] TASK-02-07: Update the module docstring of
       `tests/test_feature_efficacy_matrix.py` — it currently states the ASM-004
       exception as fact. Replace it with the measured resolution.
-- [ ] TASK-02-08: Rewrite the "Measured finding: smart-inverter (volt-var)
+- [x] TASK-02-08: Rewrite the "Measured finding: smart-inverter (volt-var)
       comparison" and "`reactive/Master.dss`" sections of
       `tests/fixtures/README.md` with the new numbers and root cause. Keep the
       `weak` fixture's `R·P` counter-example paragraph but correct its conclusion:
       the rise is arrested only partially, and the previous
       "cannot converge" claim was a controller-tuning artifact.
-- [ ] TASK-02-09: Add a unit test asserting the emitted command strings contain the
+- [x] TASK-02-09: Add a unit test asserting the emitted command strings contain the
       damping tokens, so a future edit cannot silently drop them.
 - [ ] TASK-02-10: Bump `pyproject.toml` to `2.1.0`, add the `## [2.1.0]` CHANGELOG
       entry recording the root cause and the measured uplift, push, verify CI green,
@@ -829,46 +829,46 @@ sweep-running command a `--config` flag, and let `run_study` compose the analyse
 currently omits.
 
 **Tasks**
-- [ ] TASK-03-01: Add `LOCATIONAL_CRITERIA` to `src/dss_grid/criteria.py`, validated
+- [x] TASK-03-01: Add `LOCATIONAL_CRITERIA` to `src/dss_grid/criteria.py`, validated
       at import via `validate_subset`, with value
       `("overvoltage", "undervoltage", "xfmr_overload", "line_overload",
       "reverse_flow", "flicker")`, and a docstring recording that protection and
       losses are excluded because each needs a per-bus baseline the bisection cannot
       afford.
-- [ ] TASK-03-02: Add `upper_pu`, `lower_pu`, `transformer_max_pu`, `line_max_pu`,
+- [x] TASK-03-02: Add `upper_pu`, `lower_pu`, `transformer_max_pu`, `line_max_pu`,
       and `voltage_step_pct` keyword parameters to `exact_hosting_capacity` and
       `_exact_hosting_capacity` in `src/dss_grid/hosting_capacity.py`, and forward
       them to `_coarse_scan` and to both `_evaluate_bus_pv_cached` call sites inside
       `_exact_hosting_capacity`. Remove the hardcoded `1.05` / `0.95` / `1.0` /
       `1.0` / `0.03` literals from those three call sites.
-- [ ] TASK-03-03: Replace `_locational_hc_one`'s positional `args: tuple` with a
+- [x] TASK-03-03: Replace `_locational_hc_one`'s positional `args: tuple` with a
       frozen dataclass `LocationalJob` so the growing parameter set stays readable
       and picklable under the Windows `spawn` start method.
-- [ ] TASK-03-04: Add `scenarios`, `upper_pu`, `lower_pu`, `transformer_max_pu`,
+- [x] TASK-03-04: Add `scenarios`, `upper_pu`, `lower_pu`, `transformer_max_pu`,
       `line_max_pu`, and `voltage_step_pct` to `locational_hosting_capacity`, with
       `scenarios=None` resolving to the ASM-007 default pair, and forward them into
       every `LocationalJob`.
-- [ ] TASK-03-05: Add `--upper-pu`, `--lower-pu`, `--xfmr-max-pu`, `--line-max-pu`,
+- [x] TASK-03-05: Add `--upper-pu`, `--lower-pu`, `--xfmr-max-pu`, `--line-max-pu`,
       `--voltage-step-pct`, `--config`, `--cache-dir`, and `--no-cache` options to
       `hca_map` in `src/dss_grid/cli.py`, and record `criteria_evaluated` (from
       `LOCATIONAL_CRITERIA`) plus the resolved scenarios and bounds in the run
       provenance `config` block.
-- [ ] TASK-03-06: Add a `--config <path>` option to `hca`, `controls`,
+- [x] TASK-03-06: Add a `--config <path>` option to `hca`, `controls`,
       `smart_inverter`, `sensitivity`, `stochastic`, and `timeseries` in
       `src/dss_grid/cli.py`. When supplied, load it with
       `config.load_study_config` and take `voltage`, `loading`, `scenarios`,
       `hca_penetrations_pct`, `interrupting_ratings`, `protection_margin_pct`, and
       `losses_max_increase_pct` from it; explicit command-line options still win.
-- [ ] TASK-03-07: Add `run_locational`, `run_controls`, `run_smart_inverter`, and
+- [x] TASK-03-07: Add `run_locational`, `run_controls`, `run_smart_inverter`, and
       `run_stochastic` boolean fields (all defaulting to `False`) plus
       `stochastic_trials: int = 50` and `stochastic_seed: int = 0` to `StudyConfig`
       in `src/dss_grid/config.py`, and extend `run_study` in
       `src/dss_grid/studies.py` to run each enabled analysis into the study output
       directory using the study's own bounds and scenarios.
-- [ ] TASK-03-08: Update `examples/study.yaml` and `examples/study-4160.yaml` with
+- [x] TASK-03-08: Update `examples/study.yaml` and `examples/study-4160.yaml` with
       the new optional keys, commented out, and update `docs/study-config.md` and
       `docs/cli.md` to document every new flag and field.
-- [ ] TASK-03-09: Add `tests/test_locational_parity.py` asserting the locational
+- [x] TASK-03-09: Add `tests/test_locational_parity.py` asserting the locational
       path honours bounds and scenarios.
 - [ ] TASK-03-10: Bump `pyproject.toml` to `2.2.0`, add the `## [2.2.0]` CHANGELOG
       entry — including a `### Changed` note that `dss-grid hca-map` numbers now
@@ -981,15 +981,15 @@ probe in the QSTS step evaluator, and make the existing `SolveCache` reachable f
 every command that runs a sweep — all without moving a single analysis value.
 
 **Tasks**
-- [ ] TASK-04-01: Before changing any behaviour, capture pre-change golden JSON for
+- [x] TASK-04-01: Before changing any behaviour, capture pre-change golden JSON for
       every path this phase touches (ASM-008): `sweep` on `mini` and `regulated`,
       `exact_hosting_capacity` on `branched`, `locational_hosting_capacity` on
       `branched`, `solve_timeseries` on `mini`, and `controls_comparison` on
       `regulated`. Write them to `tests/fixtures/golden/*_pre_inplace.json`.
-- [ ] TASK-04-02: Add a `trial` context manager to `DssSession` implementing S4 —
+- [x] TASK-04-02: Add a `trial` context manager to `DssSession` implementing S4 —
       it yields a handle that places, re-sizes, solves, and disables a single
       trial PVSystem without reloading the circuit.
-- [ ] TASK-04-03: Rewrite `_evaluate_bus_pv_detail` in
+- [x] TASK-04-03: Rewrite `_evaluate_bus_pv_detail` in
       `src/dss_grid/hosting_capacity.py` to load the circuit once per scenario and
       use the trial handle for the PV-on solve, the flicker DER-off re-solve, and
       the base case. Preserve the existing early-return order exactly:
@@ -997,25 +997,25 @@ every command that runs a sweep — all without moving a single analysis value.
       `line_overload`, `reverse_flow` for the base case, then `no_convergence`,
       `overvoltage`, `undervoltage`, `xfmr_overload`, `line_overload`, `flicker`
       for the PV case.
-- [ ] TASK-04-04: Replace the 200-step linear scan in the `transitions > 1` branch
+- [x] TASK-04-04: Replace the 200-step linear scan in the `transitions > 1` branch
       of `_exact_hosting_capacity` with a bounded search: scan the coarse grid for
       the **highest** index whose prefix is all-clean, then bisect between that
       index and the next, capped at `ceil(log2(hi / tol_kva))` evaluations.
-- [ ] TASK-04-05: Memoise the per-step probes in `_evaluate_qsts_step`
+- [x] TASK-04-05: Memoise the per-step probes in `_evaluate_qsts_step`
       (`src/dss_grid/solver.py`) so `check_voltage_violations`,
       `check_transformer_overloads`, and `check_line_overloads` each run at most
       once per step regardless of how many criteria consume them.
-- [ ] TASK-04-06: Add `--cache-dir` (default `runs/.solve-cache`) and `--no-cache`
+- [x] TASK-04-06: Add `--cache-dir` (default `runs/.solve-cache`) and `--no-cache`
       options to `hca`, `hca_map`, `controls`, `smart_inverter`, and `sensitivity`
       in `src/dss_grid/cli.py`, matching the existing `stochastic` command's option
       names exactly, and forward a `SolveCache` into the underlying call.
-- [ ] TASK-04-07: Add a `cache` parameter to `run_study` in
+- [x] TASK-04-07: Add a `cache` parameter to `run_study` in
       `src/dss_grid/studies.py` and a `cache_dir: Path | None = None` field to
       `StudyConfig`, forwarding into `sweep`.
-- [ ] TASK-04-08: Add a solve-count regression test module using a counting wrapper
+- [x] TASK-04-08: Add a solve-count regression test module using a counting wrapper
       around `dss_grid.solver._command`, pinning the number of `Solve` commands for
       a fixed workload before and after a warm cache.
-- [ ] TASK-04-09: Add the pre-change goldens as assertions via
+- [x] TASK-04-09: Add the pre-change goldens as assertions via
       `tests/_golden.py::assert_hcsamples_match` and
       `assert_timeseries_match`, proving the refactor is value-neutral.
 - [ ] TASK-04-10: Bump `pyproject.toml` to `2.3.0`, add the `## [2.3.0]` CHANGELOG
@@ -1124,39 +1124,39 @@ private-attribute baseline passing with an explicit object, and close the gap
 between the 20 CLI commands and the 15 agent tools.
 
 **Tasks**
-- [ ] TASK-05-01: Create `src/dss_grid/evaluation.py` holding a `SweepBaseline`
+- [x] TASK-05-01: Create `src/dss_grid/evaluation.py` holding a `SweepBaseline`
       dataclass and an `evaluate_sample` function that takes a `DssSession` plus the
       criteria bounds and returns an `HCSample`. Move the body of
       `DssSession.sample` there verbatim before changing anything else.
-- [ ] TASK-05-02: Reduce `DssSession` to engine primitives — `load`, `place_pv`,
+- [x] TASK-05-02: Reduce `DssSession` to engine primitives — `load`, `place_pv`,
       `solve`, `trial`, `raw` — deleting `sample`, `sample_to_dict`,
       `_last_losses_kw`, and `_last_faults`. Remove the now-unnecessary lazy
       imports of `hosting_capacity`, `checks`, and `protection` from
       `src/dss_grid/engine.py`.
-- [ ] TASK-05-03: Update `hosting_capacity.sweep` to hold a `SweepBaseline` local
+- [x] TASK-05-03: Update `hosting_capacity.sweep` to hold a `SweepBaseline` local
       and pass it into `evaluate_sample`, deleting all seven
       `# type: ignore[attr-defined]` comments in that file. Leave the single
       `# type: ignore[index]` on `base_der_on_v[idx]` alone — it is unrelated.
-- [ ] TASK-05-04: Update `src/dss_grid/mcp_server.py`'s child-process worker and any
+- [x] TASK-05-04: Update `src/dss_grid/mcp_server.py`'s child-process worker and any
       other `sample`/`sample_to_dict` caller to use `evaluate_sample`.
-- [ ] TASK-05-05: Derive agent tool JSON schemas from the `_tool_*` function
+- [x] TASK-05-05: Derive agent tool JSON schemas from the `_tool_*` function
       signatures using `inspect.signature` and `typing.get_type_hints`, replacing
       the hand-written schema literals in `build_default_registry`
       (`src/dss_grid/agent.py:301-554`). Map `str`→`"string"`, `int`→`"integer"`,
       `float`→`"number"`, `bool`→`"boolean"`, `list[float]`→
       `{"type": "array", "items": {"type": "number"}}`; a parameter without a
       default is `required`.
-- [ ] TASK-05-06: Register five new agent tools wrapping the existing library
+- [x] TASK-05-06: Register five new agent tools wrapping the existing library
       functions: `run_study`, `batch_solve`, `write_charts`, `runs_list`, and
       `runs_diff`.
-- [ ] TASK-05-07: Update `EXPECTED_TOOL_NAMES` and the `len(...) == 15` assertion in
+- [x] TASK-05-07: Update `EXPECTED_TOOL_NAMES` and the `len(...) == 15` assertion in
       `tests/test_agent_registry_parity.py` to 20, and add a test asserting every
       derived schema's `required` list matches the wrapped function's
       no-default parameters.
-- [ ] TASK-05-08: Update the module docstrings of `src/dss_grid/engine.py` and
+- [x] TASK-05-08: Update the module docstrings of `src/dss_grid/engine.py` and
       `src/dss_grid/solver.py` to describe the new layering, and update
       `tests/test_engine_ownership.py`'s docstring. Do not weaken its AST scan.
-- [ ] TASK-05-09: Bump `pyproject.toml` to `2.4.0`, add the `## [2.4.0]` CHANGELOG
+- [x] TASK-05-09: Bump `pyproject.toml` to `2.4.0`, add the `## [2.4.0]` CHANGELOG
       entry, push, verify CI green, then push the tag `v2.4.0` alone.
 
 **File Changes**
