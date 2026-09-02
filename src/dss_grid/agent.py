@@ -269,13 +269,18 @@ def _tool_protection_report(
     output_dir: PathArg = "runs/agent/protection",
     penetrations: list[float] | None = None,
 ) -> dict:
+    from dss_grid.criteria import Screen
     from dss_grid.hosting_capacity import protection_report
     from dss_grid.protection import parse_interrupting_ratings
     from dss_grid.reporter import write_protection_csv
 
     pens = penetrations or [0.0, 50.0, 100.0]
     ratings = parse_interrupting_ratings(Path(master_file))
-    rows = protection_report(Path(master_file), pens, interrupting_ratings=ratings or None)
+    rows = protection_report(
+        Path(master_file),
+        pens,
+        screen=Screen.defaults().merged(interrupting_ratings=ratings or None),
+    )
     csv_path = write_protection_csv(Path(output_dir), rows)
     n_flagged = sum(1 for r in rows if r["Flagged"])
     return {"n_buses": len(rows), "n_flagged": n_flagged, "csv": str(csv_path)}

@@ -28,7 +28,7 @@ deliberately not entries in :data:`CRITERIA`.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 
@@ -186,6 +186,94 @@ def default_penetrations_pct() -> list[float]:
     return list(DEFAULT_PENETRATIONS_PCT)
 
 
+
+
+@dataclass(frozen=True)
+class Screen:
+    """Every criterion threshold a hosting-capacity evaluation needs, as one module.
+
+    Before this existed, the eight thresholds below were separate keyword
+    parameters threaded individually through five call frames — ``sweep`` ->
+    ``_evaluate_bus_pv_cached`` -> ``_coarse_scan`` -> ``_exact_hosting_capacity``
+    -> ``evaluate_sample`` — and each caller re-derived its own defaults.
+    ``cli.py`` did that seventeen times through ``_pick()``; ``agent.py`` did not
+    do it at all, so every agent- and MCP-driven sweep silently ran on library
+    defaults regardless of the study config. The thresholds and the rules for
+    defaulting them now live in one place.
+
+    A ``Screen`` is frozen and compares by value, which is what lets a caller
+    assert that two run paths evaluated the same criteria.
+    """
+
+    upper_pu: float = 1.05
+    lower_pu: float = 0.95
+    transformer_max_pu: float = 1.0
+    line_max_pu: float = 1.0
+    voltage_step_pct: float = 0.03
+    interrupting_ratings: Mapping[str, float] = field(default_factory=dict)
+    protection_margin_pct: float | None = None
+    losses_max_increase_pct: float | None = None
+
+    @classmethod
+    def defaults(cls) -> Screen:
+        """The library defaults — the screen used when nothing else is supplied."""
+        return cls()
+
+    @classmethod
+    def from_config(cls, cfg: Any | None) -> Screen:
+        """Build a screen from a ``StudyConfig``-shaped object (``None`` = defaults).
+
+        Reads the same fields ``cli.py`` and ``studies.py`` used to unpack by
+        hand. Anything the config omits falls back to the library default, so a
+        partially-specified study still produces a complete screen.
+        """
+        if cfg is None:
+            return cls.defaults()
+        d = cls.defaults()
+        voltage = getattr(cfg, "voltage", None)
+        loading = getattr(cfg, "loading", None)
+        return cls(
+            upper_pu=getattr(voltage, "upper_pu", d.upper_pu),
+            lower_pu=getattr(voltage, "lower_pu", d.lower_pu),
+            voltage_step_pct=getattr(voltage, "voltage_step_pct", d.voltage_step_pct),
+            transformer_max_pu=getattr(loading, "transformer_max_pu", d.transformer_max_pu),
+            line_max_pu=getattr(loading, "line_max_pu", d.line_max_pu),
+            interrupting_ratings=dict(getattr(cfg, "interrupting_ratings", None) or {}),
+            protection_margin_pct=getattr(cfg, "protection_margin_pct", None),
+            losses_max_increase_pct=getattr(cfg, "losses_max_increase_pct", None),
+        )
+
+    def merged(self, **overrides: Any) -> Screen:
+        """Return a copy with the non-``None`` ``overrides`` applied.
+
+        ``None`` means "not supplied", which is exactly what an unset CLI
+        option looks like — so this expresses the flag > config > default
+        precedence that ``cli._pick`` used to re-implement per option.
+        Unknown threshold names raise ``TypeError`` rather than being ignored.
+        """
+        unknown = set(overrides) - {f.name for f in fields(self)}
+        if unknown:
+            raise TypeError(f"Screen has no threshold(s): {', '.join(sorted(unknown))}")
+        applied = {k: v for k, v in overrides.items() if v is not None}
+        return replace(self, **applied)
+
+    def as_cache_params(self) -> dict[str, Any]:
+        """The threshold block the solve cache keys on.
+
+        Field names and value shapes are kept byte-identical to the dict
+        ``sweep`` built inline before this module existed, so an existing
+        cache directory stays valid across this refactor.
+        """
+        return {
+            "upper_pu": self.upper_pu,
+            "lower_pu": self.lower_pu,
+            "transformer_max_pu": self.transformer_max_pu,
+            "line_max_pu": self.line_max_pu,
+            "voltage_step_pct": self.voltage_step_pct,
+            "interrupting_ratings": dict(self.interrupting_ratings),
+            "protection_margin_pct": self.protection_margin_pct,
+            "losses_max_increase_pct": self.losses_max_increase_pct,
+        }
 
 
 def criterion_by_key(key: str) -> Criterion:

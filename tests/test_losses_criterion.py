@@ -8,6 +8,8 @@ import pytest
 
 pytest.importorskip("opendssdirect")
 
+from dss_grid.criteria import Screen
+
 MINI = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
 
 
@@ -22,14 +24,16 @@ def test_losses_criterion_default_off() -> None:
 def test_losses_criterion_never_flags_with_huge_threshold() -> None:
     from dss_grid.hosting_capacity import sweep
 
-    samples = sweep(MINI, [0.0, 100.0], losses_max_increase_pct=1e9)
+    samples = sweep(MINI, [0.0, 100.0], screen=Screen.defaults().merged(losses_max_increase_pct=1e9))
     assert all(s.n_losses_violations == 0 for s in samples)
 
 
 def test_losses_criterion_flags_every_positive_loss_sample_at_zero_margin() -> None:
     from dss_grid.hosting_capacity import sweep
 
-    samples = sweep(MINI, [0.0, 100.0], losses_max_increase_pct=-100.0)
+    samples = sweep(
+        MINI, [0.0, 100.0], screen=Screen.defaults().merged(losses_max_increase_pct=-100.0)
+    )
     assert all(
         s.n_losses_violations == 1 for s in samples if s.losses_kw > 0
     )
@@ -38,7 +42,9 @@ def test_losses_criterion_flags_every_positive_loss_sample_at_zero_margin() -> N
 def test_losses_criterion_included_in_total_violations() -> None:
     from dss_grid.hosting_capacity import sweep
 
-    samples = sweep(MINI, [0.0, 100.0], losses_max_increase_pct=-100.0)
+    samples = sweep(
+        MINI, [0.0, 100.0], screen=Screen.defaults().merged(losses_max_increase_pct=-100.0)
+    )
     for s in samples:
         assert s.total_violations >= s.n_losses_violations
 
@@ -54,7 +60,11 @@ def test_losses_violation_actually_lowers_hosting_capacity_sg() -> None:
     """
     from dss_grid.hosting_capacity import hosting_capacity_sg, sweep
 
-    samples = sweep(MINI, [0.0, 50.0, 100.0], losses_max_increase_pct=-100.0)
+    samples = sweep(
+        MINI,
+        [0.0, 50.0, 100.0],
+        screen=Screen.defaults().merged(losses_max_increase_pct=-100.0),
+    )
     assert any(s.n_losses_violations == 1 for s in samples)
     assert hosting_capacity_sg(samples) == 0.0
 
@@ -107,4 +117,4 @@ def test_run_study_threads_losses_max_increase_pct(
     cfg = StudyConfig(master_file=MINI, output_dir=tmp_path, losses_max_increase_pct=5.0)
     studies.run_study(cfg)
 
-    assert captured["losses_max_increase_pct"] == 5.0
+    assert captured["screen"].losses_max_increase_pct == 5.0

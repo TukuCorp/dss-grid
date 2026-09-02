@@ -63,10 +63,13 @@ def test_run_study_threads_bounds_and_scenarios(monkeypatch, tmp_path: Path) -> 
 
     run_study(cfg)
 
-    assert recorded_sweep_kwargs["upper_pu"] == 1.04
-    assert recorded_sweep_kwargs["lower_pu"] == 0.96
-    assert recorded_sweep_kwargs["transformer_max_pu"] == 0.9
-    assert recorded_sweep_kwargs["line_max_pu"] == 0.8
+    # The study's bounds reach the sweep inside one Screen (v3.1.0) rather than
+    # as four separate keyword arguments.
+    screen = recorded_sweep_kwargs["screen"]
+    assert screen.upper_pu == 1.04
+    assert screen.lower_pu == 0.96
+    assert screen.transformer_max_pu == 0.9
+    assert screen.line_max_pu == 0.8
     assert recorded_sweep_kwargs["scenarios"] == [{"name": "only", "load_mult": 0.5}]
 
     assert recorded_analyze_kwargs["upper_pu"] == 1.04

@@ -25,6 +25,7 @@ from dss_grid.config import (
     StudyConfig,
     TEAConfig,
 )
+from dss_grid.criteria import Screen
 
 # Fields that are legitimately not consumed by the orchestrators below. Every
 # entry needs a real reason; the test names any field that is neither consumed
@@ -60,11 +61,18 @@ _DELIBERATELY_UNUSED: dict[str, dict[str, str]] = {
     },
 }
 
+# Screen.from_config is a real consumer: since v3.1.0 the criterion
+# thresholds reach every sweep inside one Screen built there, so the field
+# names appear in its source rather than in the orchestrator's.
 _CONSUMERS: dict[type, list] = {
     TEAConfig: [studies_mod.run_tea_study, tea_mod],
     PrivateWireConfig: [studies_mod.run_private_wire_study, studies_mod.run_study],
-    HostingCapacityConfig: [hc_mod.sweep, hc_mod.stochastic_hosting_capacity],
-    StudyConfig: [studies_mod.run_study],
+    HostingCapacityConfig: [
+        hc_mod.sweep,
+        hc_mod.stochastic_hosting_capacity,
+        Screen.from_config,
+    ],
+    StudyConfig: [studies_mod.run_study, Screen.from_config],
 }
 
 _ALL_MODELS = [TEAConfig, PrivateWireConfig, HostingCapacityConfig, StudyConfig]

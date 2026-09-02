@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from dss_grid import criteria as _criteria
+from dss_grid.criteria import Screen
 from dss_grid.hosting_capacity import HCSample, binding_criterion, sweep
 
 pytest.importorskip("opendssdirect")
@@ -73,7 +74,12 @@ def test_every_criterion_binds_on_some_fixture(criterion_key: str) -> None:
     elif criterion_key == "flicker":
         samples = sweep(WEAK, _LADDER, scenarios=_PEAK)
     elif criterion_key == "losses":
-        samples = sweep(LOSSY, _LADDER, scenarios=_PEAK, losses_max_increase_pct=10.0)
+        samples = sweep(
+            LOSSY,
+            _LADDER,
+            scenarios=_PEAK,
+            screen=Screen.defaults().merged(losses_max_increase_pct=10.0),
+        )
     else:  # pragma: no cover - criteria list is closed
         raise AssertionError(f"no fixture designated for criterion {criterion_key!r}")
 

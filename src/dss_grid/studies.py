@@ -309,6 +309,7 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
     """
     from dataclasses import asdict
 
+    from dss_grid.criteria import Screen
     from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
     from dss_grid.reporter import (
         write_hca_csv,
@@ -335,18 +336,12 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
     write_snapshot_csvs(cfg.output_dir, analysis)
 
     scenarios = [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
+    screen = Screen.from_config(cfg)
     samples = sweep(
         cfg.master_file,
         cfg.hca_penetrations_pct,
-        upper_pu=cfg.voltage.upper_pu,
-        lower_pu=cfg.voltage.lower_pu,
-        transformer_max_pu=cfg.loading.transformer_max_pu,
-        line_max_pu=cfg.loading.line_max_pu,
         scenarios=scenarios,
-        voltage_step_pct=cfg.voltage.voltage_step_pct,
-        interrupting_ratings=cfg.interrupting_ratings or None,
-        protection_margin_pct=cfg.protection_margin_pct,
-        losses_max_increase_pct=cfg.losses_max_increase_pct,
+        screen=screen,
         cache=cache,
     )
     write_hca_csv(cfg.output_dir, samples)
@@ -363,11 +358,7 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
             cfg.master_file,
             feeder_label=cfg.project_name,
             scenarios=scenarios,
-            upper_pu=cfg.voltage.upper_pu,
-            lower_pu=cfg.voltage.lower_pu,
-            transformer_max_pu=cfg.loading.transformer_max_pu,
-            line_max_pu=cfg.loading.line_max_pu,
-            voltage_step_pct=cfg.voltage.voltage_step_pct,
+            screen=screen,
         )
         write_locational_hca_csv(cfg.output_dir, locational)
 
@@ -379,9 +370,7 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
             cfg.master_file,
             penetrations_pct=list(cfg.hca_penetrations_pct),
             scenarios=scenarios,
-            interrupting_ratings=cfg.interrupting_ratings or None,
-            protection_margin_pct=cfg.protection_margin_pct,
-            losses_max_increase_pct=cfg.losses_max_increase_pct,
+            screen=screen,
         )
         write_controls_comparison_csv(cfg.output_dir, controls_result)
 
@@ -393,9 +382,7 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
             cfg.master_file,
             list(cfg.hca_penetrations_pct),
             scenarios=scenarios,
-            interrupting_ratings=cfg.interrupting_ratings or None,
-            protection_margin_pct=cfg.protection_margin_pct,
-            losses_max_increase_pct=cfg.losses_max_increase_pct,
+            screen=screen,
         )
         write_smart_inverter_csv(cfg.output_dir, si_result)
 
@@ -411,10 +398,7 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
             list(cfg.hca_penetrations_pct),
             n_trials=cfg.stochastic_trials,
             seed=cfg.stochastic_seed,
-            upper_pu=cfg.voltage.upper_pu,
-            lower_pu=cfg.voltage.lower_pu,
-            transformer_max_pu=cfg.loading.transformer_max_pu,
-            line_max_pu=cfg.loading.line_max_pu,
+            screen=screen,
         )
         write_stochastic_csv(cfg.output_dir, stoch)
         dump_result_json(cfg.output_dir, "stochastic", _asdict(stoch))

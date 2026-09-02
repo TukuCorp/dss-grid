@@ -15,7 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from dss_grid import criteria
-from dss_grid.criteria import STOCHASTIC_CRITERIA  # re-export for backward compat
+from dss_grid.criteria import (
+    STOCHASTIC_CRITERIA,  # re-export for backward compat
+    Screen,
+)
 
 # STOCHASTIC_CRITERIA now lives in ``criteria.py`` (the single criteria
 # registry) and is re-exported above so
@@ -256,18 +259,10 @@ def sweep(
     master_file: Path,
     penetrations_pct: list[float],
     synthesize_pv_if_missing: bool = True,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    dss: Any | None = None,  # noqa: ARG001 - kept for backward compatibility; DssSession owns the engine
+    screen: Screen | None = None,
     scenarios: list | None = None,
-    voltage_step_pct: float = 0.03,
     control_mode: str = "default",
-    interrupting_ratings: dict[str, float] | None = None,
-    protection_margin_pct: float | None = None,
     inverter_control: str = "none",
-    losses_max_increase_pct: float | None = None,
     cache: Any | None = None,
     deltaq_factor: float = 0.1,
     var_change_tolerance: float = 0.005,
@@ -326,6 +321,8 @@ def sweep(
     from dss_grid.evaluation import SweepBaseline, evaluate_sample
 
     master_file = Path(master_file)
+    if screen is None:
+        screen = Screen.defaults()
     if scenarios is None:
         scenarios = criteria.default_scenarios()
     penetrations_pct = sorted(penetrations_pct)
@@ -348,17 +345,10 @@ def sweep(
                 params = {
                     "scenario": scenario_name,
                     "load_mult": load_mult,
-                    "upper_pu": upper_pu,
-                    "lower_pu": lower_pu,
-                    "transformer_max_pu": transformer_max_pu,
-                    "line_max_pu": line_max_pu,
-                    "voltage_step_pct": voltage_step_pct,
+                    **screen.as_cache_params(),
                     "control_mode": control_mode,
                     "inverter_control": inverter_control,
                     "synthesize_pv_if_missing": synthesize_pv_if_missing,
-                    "interrupting_ratings": interrupting_ratings or {},
-                    "protection_margin_pct": protection_margin_pct,
-                    "losses_max_increase_pct": losses_max_increase_pct,
                 }
                 cache_key = cache.key(input_hashes, params) if cache is not None else None
                 cached = cache.get(cache_key) if cache is not None and cache_key else None
@@ -381,16 +371,9 @@ def sweep(
                 session.solve(load_mult=load_mult)
                 sample = evaluate_sample(
                     session,
-                    upper_pu=upper_pu,
-                    lower_pu=lower_pu,
-                    transformer_max_pu=transformer_max_pu,
-                    line_max_pu=line_max_pu,
-                    voltage_step_pct=voltage_step_pct,
+                    screen=screen,
                     penetration_pct=p,
                     scenario=scenario_name,
-                    interrupting_ratings=interrupting_ratings,
-                    protection_margin_pct=protection_margin_pct,
-                    losses_max_increase_pct=losses_max_increase_pct,
                     baseline=baseline,
                 )
                 if cache is not None and cache_key:
@@ -402,8 +385,7 @@ def sweep(
 def protection_report(
     master_file: Path,
     penetrations_pct: list[float],
-    interrupting_ratings: dict[str, float] | None = None,
-    protection_margin_pct: float | None = None,
+    screen: Screen | None = None,
 ) -> list[dict[str, Any]]:
     """Build per-bus protection-impact rows at baseline vs max-penetration PV.
 
@@ -421,7 +403,9 @@ def protection_report(
 
     if not penetrations_pct:
         return []
-    ratings = interrupting_ratings or {}
+    if screen is None:
+        screen = Screen.defaults()
+    ratings = dict(screen.interrupting_ratings)
     master_file = Path(master_file)
 
     with DssSession() as session:
@@ -451,10 +435,10 @@ def protection_report(
         else:
             exceeds = isc_max > rating
             margin_eroded = (
-                protection_margin_pct is not None
+                screen.protection_margin_pct is not None
                 and isc_base > 0
-                and isc_max > isc_base * (1 + protection_margin_pct / 100)
-                and isc_max > rating * (1 - protection_margin_pct / 100)
+                and isc_max > isc_base * (1 + screen.protection_margin_pct / 100)
+                and isc_max > rating * (1 - screen.protection_margin_pct / 100)
             )
             flagged = exceeds or margin_eroded
         rows.append(
@@ -474,10 +458,7 @@ def _evaluate_base_case_full(
     dss: Any,
     master_file: Path,
     scenarios: list[dict[str, Any]] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
+    screen: Screen | None = None,
 ) -> tuple[str, list[dict[str, float]]]:
     """Evaluate the no-PV base case once; return ``(verdict, per_scenario_der_on_v)``.
 
@@ -504,6 +485,8 @@ def _evaluate_base_case_full(
 
     if scenarios is None:
         scenarios = [{"name": "peak", "load_mult": 1.0}]
+    if screen is None:
+        screen = Screen.defaults()
 
     der_on_by_scenario: list[dict[str, float]] = []
     for sc in scenarios:
@@ -514,9 +497,9 @@ def _evaluate_base_case_full(
         # this scenario's solve (v2.2.0 fix — see DssSession.solve).
         _command(dss, f"Set LoadMult={sc.get('load_mult', 1.0)}")
         _command(dss, "Solve")
-        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-        line, _ = checks.check_line_overloads(dss, line_max_pu)
+        under, over = checks.check_voltage_violations(dss, screen.upper_pu, screen.lower_pu)
+        xfmr, _ = checks.check_transformer_overloads(dss, screen.transformer_max_pu)
+        line, _ = checks.check_line_overloads(dss, screen.line_max_pu)
         rev_flow = checks.check_reverse_power_flow(dss)
         bus_v, _, _ = bus_pu_voltages(dss)
         der_on_by_scenario.append({name: v for v, name in bus_v})
@@ -540,10 +523,7 @@ def _evaluate_base_case(
     dss: Any,
     master_file: Path,
     scenarios: list[dict[str, Any]] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
+    screen: Screen | None = None,
 ) -> str:
     """Return the first criterion violated by the feeder with no PV placed.
 
@@ -553,9 +533,7 @@ def _evaluate_base_case(
     :func:`_evaluate_base_case_full` directly and thread both return values
     through, so the flicker check's voltage baseline is preserved exactly.
     """
-    verdict, _ = _evaluate_base_case_full(
-        dss, master_file, scenarios, upper_pu, lower_pu, transformer_max_pu, line_max_pu
-    )
+    verdict, _ = _evaluate_base_case_full(dss, master_file, scenarios, screen)
     return verdict
 
 
@@ -567,11 +545,7 @@ def _evaluate_bus_pv_detail(
     kv: float,
     phases: int,
     scenarios: list[dict[str, Any]] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    voltage_step_pct: float = 0.03,
+    screen: Screen | None = None,
     *,
     base_verdict: str | None = None,
     base_der_on_v: list[dict[str, float]] | None = None,
@@ -612,6 +586,8 @@ def _evaluate_bus_pv_detail(
 
     if scenarios is None:
         scenarios = [{"name": "peak", "load_mult": 1.0}]
+    if screen is None:
+        screen = Screen.defaults()
 
     if base_verdict is not None and base_verdict != "none":
         return "baseline_infeasible"
@@ -632,9 +608,13 @@ def _evaluate_bus_pv_detail(
                     # Load the circuit once per scenario (the only Redirect).
                     session.load(master_file)
                     session.solve(load_mult=load_mult)
-                    under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-                    xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-                    line, _ = checks.check_line_overloads(dss, line_max_pu)
+                    under, over = checks.check_voltage_violations(
+                        dss, screen.upper_pu, screen.lower_pu
+                    )
+                    xfmr, _ = checks.check_transformer_overloads(
+                        dss, screen.transformer_max_pu
+                    )
+                    line, _ = checks.check_line_overloads(dss, screen.line_max_pu)
                     rev_flow = checks.check_reverse_power_flow(dss)
                     bus_v, _, _ = bus_pu_voltages(dss)
                     der_on_v = {name: v for v, name in bus_v}
@@ -656,9 +636,13 @@ def _evaluate_bus_pv_detail(
                 trial.set_kva(kva)
                 if not trial.solve(load_mult=load_mult):
                     return "no_convergence"
-                under2, over2 = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-                xfmr2, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-                line2, _ = checks.check_line_overloads(dss, line_max_pu)
+                under2, over2 = checks.check_voltage_violations(
+                    dss, screen.upper_pu, screen.lower_pu
+                )
+                xfmr2, _ = checks.check_transformer_overloads(
+                    dss, screen.transformer_max_pu
+                )
+                line2, _ = checks.check_line_overloads(dss, screen.line_max_pu)
                 if over2:
                     return "overvoltage"
                 if under2:
@@ -686,7 +670,7 @@ def _evaluate_bus_pv_detail(
                 for n, irr in saved_irradiance.items():
                     _command(dss, f"Edit PVSystem.{n} irradiance={irr}")
                 flicker = checks.check_voltage_fluctuation(
-                    der_on_v, der_off_v, max_step=voltage_step_pct
+                    der_on_v, der_off_v, max_step=screen.voltage_step_pct
                 )
                 if flicker:
                     return "flicker"
@@ -702,11 +686,7 @@ def _evaluate_bus_pv(
     kv: float,
     phases: int,
     scenarios: list[dict[str, Any]] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    voltage_step_pct: float = 0.03,
+    screen: Screen | None = None,
     *,
     base_verdict: str | None = None,
     base_der_on_v: list[dict[str, float]] | None = None,
@@ -721,11 +701,7 @@ def _evaluate_bus_pv(
             kv,
             phases,
             scenarios,
-            upper_pu,
-            lower_pu,
-            transformer_max_pu,
-            line_max_pu,
-            voltage_step_pct,
+            screen,
             base_verdict=base_verdict,
             base_der_on_v=base_der_on_v,
         )
@@ -744,11 +720,7 @@ def _evaluate_bus_pv_cached(
     cache: Any | None,
     input_hashes: list[str] | None,
     scenarios: list[dict[str, Any]] | None,
-    upper_pu: float,
-    lower_pu: float,
-    transformer_max_pu: float,
-    line_max_pu: float,
-    voltage_step_pct: float,
+    screen: Screen | None,
     base_verdict: str | None,
     base_der_on_v: list[dict[str, float]] | None,
 ) -> bool:
@@ -760,6 +732,8 @@ def _evaluate_bus_pv_cached(
     input hashes, the bus, the placed PV size, and every criterion-affecting
     bound — the same granularity ``stochastic_hosting_capacity`` uses.
     """
+    if screen is None:
+        screen = Screen.defaults()
     key = None
     if cache is not None and input_hashes:
         key = cache.key(
@@ -769,11 +743,15 @@ def _evaluate_bus_pv_cached(
                 "kv": kv,
                 "phases": phases,
                 "kva": kva,
-                "upper_pu": upper_pu,
-                "lower_pu": lower_pu,
-                "transformer_max_pu": transformer_max_pu,
-                "line_max_pu": line_max_pu,
-                "voltage_step_pct": voltage_step_pct,
+                # Spelled out rather than ``screen.as_cache_params()``: the
+                # locational path evaluates LOCATIONAL_CRITERIA only, so the
+                # protection/losses thresholds are not key material here, and
+                # keeping the block byte-identical keeps existing caches valid.
+                "upper_pu": screen.upper_pu,
+                "lower_pu": screen.lower_pu,
+                "transformer_max_pu": screen.transformer_max_pu,
+                "line_max_pu": screen.line_max_pu,
+                "voltage_step_pct": screen.voltage_step_pct,
                 "base_verdict": base_verdict,
             },
         )
@@ -788,11 +766,7 @@ def _evaluate_bus_pv_cached(
         kv,
         phases,
         scenarios=scenarios,
-        upper_pu=upper_pu,
-        lower_pu=lower_pu,
-        transformer_max_pu=transformer_max_pu,
-        line_max_pu=line_max_pu,
-        voltage_step_pct=voltage_step_pct,
+        screen=screen,
         base_verdict=base_verdict,
         base_der_on_v=base_der_on_v,
     )
@@ -814,15 +788,13 @@ def _coarse_scan(
     base_der_on_v: list[dict[str, float]] | None = None,
     cache: Any | None = None,
     input_hashes: list[str] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    voltage_step_pct: float = 0.03,
+    screen: Screen | None = None,
 ) -> list[bool]:
     """Run a coarse linear scan from 0 to hi to detect non-monotonic violation onset."""
     from dss_grid.engine import DssSession
 
+    if screen is None:
+        screen = Screen.defaults()
     results: list[bool] = []
     with DssSession() as session:
         dss = session.raw()
@@ -839,11 +811,7 @@ def _coarse_scan(
                     cache=cache,
                     input_hashes=input_hashes,
                     scenarios=scenarios,
-                    upper_pu=upper_pu,
-                    lower_pu=lower_pu,
-                    transformer_max_pu=transformer_max_pu,
-                    line_max_pu=line_max_pu,
-                    voltage_step_pct=voltage_step_pct,
+                    screen=screen,
                     base_verdict=base_verdict,
                     base_der_on_v=base_der_on_v,
                 )
@@ -865,11 +833,7 @@ def exact_hosting_capacity(
     base_verdict: str | None = None,
     base_der_on_v: list[dict[str, float]] | None = None,
     cache: Any | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    voltage_step_pct: float = 0.03,
+    screen: Screen | None = None,
 ) -> float:
     """Return the maximum DER kVA at ``bus`` with zero violations via binary search.
 
@@ -910,11 +874,7 @@ def exact_hosting_capacity(
         input_hashes = [sha256_file(f) for f in collect_input_files(master_file)]
 
     bounds = {
-        "upper_pu": upper_pu,
-        "lower_pu": lower_pu,
-        "transformer_max_pu": transformer_max_pu,
-        "line_max_pu": line_max_pu,
-        "voltage_step_pct": voltage_step_pct,
+        "screen": screen,
     }
 
     def _run(target_dss: Any) -> float:
@@ -958,11 +918,7 @@ def _exact_hosting_capacity(
     base_der_on_v: list[dict[str, float]] | None,
     cache: Any | None = None,
     input_hashes: list[str] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    voltage_step_pct: float = 0.03,
+    screen: Screen | None = None,
 ) -> float:
     if base_verdict is None:
         base_verdict, base_der_on_v = _evaluate_base_case_full(dss, master_file, scenarios)
@@ -980,11 +936,7 @@ def _exact_hosting_capacity(
         base_der_on_v=base_der_on_v,
         cache=cache,
         input_hashes=input_hashes,
-        upper_pu=upper_pu,
-        lower_pu=lower_pu,
-        transformer_max_pu=transformer_max_pu,
-        line_max_pu=line_max_pu,
-        voltage_step_pct=voltage_step_pct,
+        screen=screen,
     )
 
     transitions = sum(1 for i in range(1, len(coarse)) if coarse[i] != coarse[i - 1])
@@ -1024,11 +976,7 @@ def _exact_hosting_capacity(
                 cache=cache,
                 input_hashes=input_hashes,
                 scenarios=scenarios,
-                upper_pu=upper_pu,
-                lower_pu=lower_pu,
-                transformer_max_pu=transformer_max_pu,
-                line_max_pu=line_max_pu,
-                voltage_step_pct=voltage_step_pct,
+                screen=screen,
                 base_verdict=base_verdict,
                 base_der_on_v=base_der_on_v,
             )
@@ -1051,11 +999,7 @@ def _exact_hosting_capacity(
             cache=cache,
             input_hashes=input_hashes,
             scenarios=scenarios,
-            upper_pu=upper_pu,
-            lower_pu=lower_pu,
-            transformer_max_pu=transformer_max_pu,
-            line_max_pu=line_max_pu,
-            voltage_step_pct=voltage_step_pct,
+            screen=screen,
             base_verdict=base_verdict,
             base_der_on_v=base_der_on_v,
         )
@@ -1133,11 +1077,7 @@ class LocationalJob:
     feeder: str
     cache_dir: str | None
     scenarios: tuple[tuple[str, float], ...] = (("peak", 1.0), ("min_load", 0.3))
-    upper_pu: float = 1.05
-    lower_pu: float = 0.95
-    transformer_max_pu: float = 1.0
-    line_max_pu: float = 1.0
-    voltage_step_pct: float = 0.03
+    screen: Screen = field(default_factory=Screen.defaults)
 
 
 def _locational_hc_one(job: LocationalJob) -> LocationalHCResult:
@@ -1171,7 +1111,7 @@ def _locational_hc_one(job: LocationalJob) -> LocationalHCResult:
     with DssSession() as session:
         dss = session.raw()
         base_verdict, base_der_on_v = _evaluate_base_case_full(
-            dss, master_file, scenarios
+            dss, master_file, scenarios, job.screen
         )
 
         if base_verdict != "none":
@@ -1190,11 +1130,7 @@ def _locational_hc_one(job: LocationalJob) -> LocationalHCResult:
                 base_verdict=base_verdict,
                 base_der_on_v=base_der_on_v,
                 cache=cache,
-                upper_pu=job.upper_pu,
-                lower_pu=job.lower_pu,
-                transformer_max_pu=job.transformer_max_pu,
-                line_max_pu=job.line_max_pu,
-                voltage_step_pct=job.voltage_step_pct,
+                screen=job.screen,
             )
             if hc >= job.hi:
                 # No violation found anywhere up to the search ceiling.
@@ -1208,11 +1144,7 @@ def _locational_hc_one(job: LocationalJob) -> LocationalHCResult:
                     job.kv,
                     job.phases,
                     scenarios=scenarios,
-                    upper_pu=job.upper_pu,
-                    lower_pu=job.lower_pu,
-                    transformer_max_pu=job.transformer_max_pu,
-                    line_max_pu=job.line_max_pu,
-                    voltage_step_pct=job.voltage_step_pct,
+                    screen=job.screen,
                     base_verdict=base_verdict,
                     base_der_on_v=base_der_on_v,
                 )
@@ -1242,11 +1174,7 @@ def locational_hosting_capacity(
     feeder_label: str = "",
     cache: Any | None = None,
     scenarios: list[dict[str, Any]] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    voltage_step_pct: float = 0.03,
+    screen: Screen | None = None,
 ) -> list[LocationalHCResult]:
     """Compute centralized HC at every candidate bus in parallel.
 
@@ -1289,11 +1217,7 @@ def locational_hosting_capacity(
             feeder=feeder_label,
             cache_dir=cache_dir,
             scenarios=scenario_pairs,
-            upper_pu=upper_pu,
-            lower_pu=lower_pu,
-            transformer_max_pu=transformer_max_pu,
-            line_max_pu=line_max_pu,
-            voltage_step_pct=voltage_step_pct,
+            screen=screen or Screen.defaults(),
         )
         for bus, kv, phases in buses
     ]
@@ -1411,11 +1335,7 @@ def hosting_capacity_hourly(
     n_steps: int = 24,
     load_shape: Sequence[float] | None = None,
     pv_shape: Sequence[float] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
-    voltage_step_pct: float = 0.03,
+    screen: Screen | None = None,
     cache: Any | None = None,
 ) -> HourlyHCResult:
     from dss_grid.profiles import hourly_scenarios
@@ -1427,11 +1347,7 @@ def hosting_capacity_hourly(
         master_file,
         penetrations_pct,
         scenarios=scenarios,
-        upper_pu=upper_pu,
-        lower_pu=lower_pu,
-        transformer_max_pu=transformer_max_pu,
-        line_max_pu=line_max_pu,
-        voltage_step_pct=voltage_step_pct,
+        screen=screen,
         cache=cache,
     )
     by_sg = hosting_capacity_sg_by_scenario(samples)
@@ -1458,10 +1374,7 @@ def _stochastic_trial_violation_free(
     subset: list[tuple[str, str, str, int, float]],
     penetration_pct: float,
     total_kva: float,
-    upper_pu: float,
-    lower_pu: float,
-    transformer_max_pu: float,
-    line_max_pu: float,
+    screen: Screen,
     *,
     scenario: str = "peak",
     load_mult: float = 1.0,
@@ -1500,9 +1413,9 @@ def _stochastic_trial_violation_free(
         _command(dss, "Solve")
         if not dss.Solution.Converged():
             return False
-        under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-        xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-        line, _ = checks.check_line_overloads(dss, line_max_pu)
+        under, over = checks.check_voltage_violations(dss, screen.upper_pu, screen.lower_pu)
+        xfmr, _ = checks.check_transformer_overloads(dss, screen.transformer_max_pu)
+        line, _ = checks.check_line_overloads(dss, screen.line_max_pu)
         rev_flow = bool(checks.check_reverse_power_flow(dss))
         sample = HCSample(
             penetration_pct=penetration_pct,
@@ -1526,10 +1439,7 @@ def stochastic_hosting_capacity(
     seed: int = 0,
     cache: Any | None = None,
     scenarios: list[dict[str, Any]] | None = None,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
+    screen: Screen | None = None,
 ) -> StochasticHCResult:
     """Monte-Carlo PV-siting hosting-capacity distribution (P10/P50/P90).
 
@@ -1554,6 +1464,8 @@ def stochastic_hosting_capacity(
 
     master_file = Path(master_file)
     ladder = sorted(penetrations_pct)
+    if screen is None:
+        screen = Screen.defaults()
     rng = _random.Random(seed)
     if scenarios is None:
         scenarios = criteria.default_scenarios()
@@ -1586,10 +1498,10 @@ def stochastic_hosting_capacity(
                     "subset": subset_names,
                     "scenario": sc_name,
                     "load_mult": load_mult,
-                    "upper_pu": upper_pu,
-                    "lower_pu": lower_pu,
-                    "transformer_max_pu": transformer_max_pu,
-                    "line_max_pu": line_max_pu,
+                    "upper_pu": screen.upper_pu,
+                    "lower_pu": screen.lower_pu,
+                    "transformer_max_pu": screen.transformer_max_pu,
+                    "line_max_pu": screen.line_max_pu,
                 }
                 cache_key = cache.key(input_hashes, params) if cache is not None else None
                 cached = cache.get(cache_key) if cache is not None and cache_key else None
@@ -1602,10 +1514,7 @@ def stochastic_hosting_capacity(
                         subset,
                         p,
                         total_kva,
-                        upper_pu,
-                        lower_pu,
-                        transformer_max_pu,
-                        line_max_pu,
+                        screen,
                         scenario=sc_name,
                         load_mult=load_mult,
                     )
@@ -1648,10 +1557,7 @@ def _synthesize_load(dss: Any, factor: float) -> None:
 def load_sweep(
     master_file: Path,
     load_factors: list[float],
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
+    screen: Screen | None = None,
     dss: Any | None = None,
 ) -> list[HCSample]:
     """Run a load (EV) hosting-capacity sweep and return one :class:`HCSample` per level.
@@ -1668,13 +1574,10 @@ def load_sweep(
                 session.raw(),
                 master_file,
                 load_factors,
-                upper_pu,
-                lower_pu,
-                transformer_max_pu,
-                line_max_pu,
+                screen,
             )
     return _load_sweep(
-        dss, master_file, load_factors, upper_pu, lower_pu, transformer_max_pu, line_max_pu
+        dss, master_file, load_factors, screen
     )
 
 
@@ -1682,15 +1585,14 @@ def _load_sweep(
     dss: Any,
     master_file: Path,
     load_factors: list[float],
-    upper_pu: float,
-    lower_pu: float,
-    transformer_max_pu: float,
-    line_max_pu: float,
+    screen: Screen | None = None,
 ) -> list[HCSample]:
     from dss_grid import checks
     from dss_grid.solver import _command, bus_pu_voltages
 
     master_file = Path(master_file)
+    if screen is None:
+        screen = Screen.defaults()
     samples: list[HCSample] = []
     scenarios = [{"name": "peak", "load_mult": 1.0}]
 
@@ -1706,9 +1608,11 @@ def _load_sweep(
             _command(dss, "Solve")
 
             converged = bool(dss.Solution.Converged())
-            under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-            xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-            line, _ = checks.check_line_overloads(dss, line_max_pu)
+            under, over = checks.check_voltage_violations(
+                dss, screen.upper_pu, screen.lower_pu
+            )
+            xfmr, _ = checks.check_transformer_overloads(dss, screen.transformer_max_pu)
+            line, _ = checks.check_line_overloads(dss, screen.line_max_pu)
             bus_v, _, _ = bus_pu_voltages(dss)
             min_v = bus_v[0][0] if bus_v else 0.0
             max_v = bus_v[-1][0] if bus_v else 0.0
@@ -1824,9 +1728,7 @@ def controls_comparison(
     penetrations_pct: list[float] | None = None,
     *,
     scenarios: list[dict[str, Any]] | None = None,
-    interrupting_ratings: dict[str, float] | None = None,
-    protection_margin_pct: float | None = None,
-    losses_max_increase_pct: float | None = None,
+    screen: Screen | None = None,
     cache: Any | None = None,
 ) -> dict[str, Any]:
     """Compare hosting capacity with voltage controls active vs disabled.
@@ -1862,9 +1764,7 @@ def controls_comparison(
             penetrations_pct or [],
             scenarios=scenarios,
             control_mode=control_mode,
-            interrupting_ratings=interrupting_ratings,
-            protection_margin_pct=protection_margin_pct,
-            losses_max_increase_pct=losses_max_increase_pct,
+            screen=screen,
             cache=cache,
         )
 
@@ -1905,9 +1805,7 @@ def smart_inverter_comparison(
     mode: str = "volt-var",
     *,
     scenarios: list[dict[str, Any]] | None = None,
-    interrupting_ratings: dict[str, float] | None = None,
-    protection_margin_pct: float | None = None,
-    losses_max_increase_pct: float | None = None,
+    screen: Screen | None = None,
     cache: Any | None = None,
     deltaq_factor: float = 0.1,
     var_change_tolerance: float = 0.005,
@@ -1937,9 +1835,7 @@ def smart_inverter_comparison(
         penetrations_pct,
         scenarios=scenarios,
         inverter_control="none",
-        interrupting_ratings=interrupting_ratings,
-        protection_margin_pct=protection_margin_pct,
-        losses_max_increase_pct=losses_max_increase_pct,
+        screen=screen,
         cache=cache,
     )
     smart = sweep(
@@ -1947,9 +1843,7 @@ def smart_inverter_comparison(
         penetrations_pct,
         scenarios=scenarios,
         inverter_control=mode,
-        interrupting_ratings=interrupting_ratings,
-        protection_margin_pct=protection_margin_pct,
-        losses_max_increase_pct=losses_max_increase_pct,
+        screen=screen,
         cache=cache,
         deltaq_factor=deltaq_factor,
         var_change_tolerance=var_change_tolerance,
@@ -1975,7 +1869,7 @@ def smart_inverter_comparison(
 
 def sensitivity_sweep(
     master_file: Path,
-    base_params: dict | None = None,
+    base_screen: Screen | None = None,
     penetrations_pct: list[float] | None = None,
     *,
     scenarios: list[dict[str, Any]] | None = None,
@@ -1986,15 +1880,14 @@ def sensitivity_sweep(
     Returns one row per parameter variation with the resulting ICA-SG and ICA-OF
     hosting capacities. Base case is run first so the delta is easy to compute.
     ``scenarios`` defaults to peak(1.0) + min_load(0.3).
+
+    Each variation is a :class:`Screen` perturbed off ``base_screen`` by one
+    threshold (v3.1.0). This used to be a dict of keyword arguments splatted
+    into ``sweep``, which meant a typo in a threshold name silently swept the
+    base case again; ``Screen.merged`` raises ``TypeError`` instead.
     """
-    if base_params is None:
-        base_params = {
-            "upper_pu": 1.05,
-            "lower_pu": 0.95,
-            "transformer_max_pu": 1.0,
-            "line_max_pu": 1.0,
-            "voltage_step_pct": 0.03,
-        }
+    if base_screen is None:
+        base_screen = Screen.defaults()
     if penetrations_pct is None:
         # Deliberately narrower ladder for speed (sensitivity is coarse)
         penetrations_pct = [0.0, 50.0, 100.0, 150.0, 200.0]
@@ -2018,22 +1911,25 @@ def sensitivity_sweep(
 
     results: list[dict[str, Any]] = []
     for param, label, delta in variations:
-        params = dict(base_params)
-        if param != "base":
-            params[param] = params[param] + delta
+        if param == "base":
+            screen = base_screen
+            value: Any = "base"
+        else:
+            value = getattr(base_screen, param) + delta
+            screen = base_screen.merged(**{param: value})
         samples = sweep(
             master_file,
             penetrations_pct,
             scenarios=scenarios,
             cache=cache,
-            **params,
+            screen=screen,
         )
         results.append(
             {
                 "parameter": param,
                 "label": label,
                 "delta": delta,
-                "value": params.get(param) if param != "base" else "base",
+                "value": value,
                 "hc_sg_peak": hosting_capacity_sg([s for s in samples if s.scenario == "peak"]),
                 "hc_of_peak": hosting_capacity_of([s for s in samples if s.scenario == "peak"]),
                 "hc_sg_min": hosting_capacity_sg([s for s in samples if s.scenario == "min_load"]),

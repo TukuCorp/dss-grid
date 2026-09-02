@@ -1,6 +1,37 @@
 # activeContext — dss-grid
 
-**Last updated:** 2026-08-26
+**Last updated:** 2026-09-02
+
+## Architecture deepening plan (2026-09-02)
+
+From the `/codebase` architecture review of `main@99b38da`. Four **Strong** candidates,
+in dependency order. Vocabulary: module / interface / depth / seam / adapter / leverage / locality.
+
+- [x] **PHASE-A — `Screen`: collapse the threshold bundle** (review candidate 2)
+      Eight criterion thresholds are threaded individually through five call frames
+      (`upper_pu` alone appears 44x in `hosting_capacity.py`; `sweep()` takes 20 params).
+      Add a frozen `Screen` module owning thresholds *and* their defaulting rules
+      (`Screen.defaults()`, `Screen.from_config(cfg)`). Sweep interfaces take `screen=`.
+      Keep the old keyword params as a deprecated path so goldens stay green.
+- [ ] **PHASE-B — one run driver** (review candidate 1) **[behaviour fix]**
+      `agent._tool_sweep_hosting_capacity` runs HCA with default thresholds, its own
+      hard-coded ladder, and writes **no** provenance (`grep -c write_run_provenance
+      src/dss_grid/agent.py` == 0 vs 11 in `cli.py`). Red test first: assert the agent path
+      writes `manifest.json` and honours a `Screen`. Then add `runs.py` with one module per
+      analysis kind; `cli`/`agent`/`studies` all call it.
+- [ ] **PHASE-C — delete the `dss=None` twin pattern** (review candidate 4)
+      7 public/private twins exist only to decide session ownership. `_ENGINE_LOCK` is
+      already an `RLock`, so nesting `DssSession()` is safe and the parameter is dead
+      weight (`sweep()` already ignores its copy, `# noqa: ARG001`). Delete the twins.
+      Also fix the invariant `engine.py`'s docstring claims but `place_pv` breaks.
+- [ ] **PHASE-D — `RunArtifacts`: give the Run directory an interface** (review candidate 3)
+      22 filenames + their column names are known independently by six modules
+      (`_read_run_csvs` hard-codes 18). One module owns the Run directory's shape;
+      writers `put`, readers `get` typed results.
+
+**Bar:** 488 tests green after every phase; no golden value changes (these are deepenings,
+not physics changes) except where PHASE-B *fixes* the agent path, which is a real behaviour
+change and gets its own test + CHANGELOG entry.
 
 ## Current state
 

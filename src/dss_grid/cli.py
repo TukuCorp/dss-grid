@@ -29,6 +29,18 @@ def _load_config(config: Path | None) -> Any:
     return load_study_config(config)
 
 
+def _screen(cfg: Any, **flags: Any) -> Any:
+    """Resolve the criterion thresholds once: flag > --config > library default.
+
+    Replaces the per-option ``_pick(flag, cfg.x, default)`` chains that every
+    sweep command re-implemented (v3.1.0). ``flags`` are CLI option values,
+    where ``None`` means the option was not given.
+    """
+    from dss_grid.criteria import Screen
+
+    return Screen.from_config(cfg).merged(**flags)
+
+
 def _pick(cli_value: Any, cfg_value: Any, default: Any) -> Any:
     """Resolve one option under the CLI > config > default precedence."""
     if cli_value is not None:
@@ -283,29 +295,20 @@ def hca(
         if cfg is not None
         else criteria.default_scenarios()
     )
-    resolved_upper = _pick(upper_pu, cfg.voltage.upper_pu if cfg else None, 1.05)
-    resolved_lower = _pick(lower_pu, cfg.voltage.lower_pu if cfg else None, 0.95)
-    resolved_xfmr = _pick(xfmr_max_pu, cfg.loading.transformer_max_pu if cfg else None, 1.0)
-    resolved_line = _pick(line_max_pu, cfg.loading.line_max_pu if cfg else None, 1.0)
-    resolved_step = _pick(
-        voltage_step_pct, cfg.voltage.voltage_step_pct if cfg else None, 0.03
+    screen = _screen(
+        cfg,
+        upper_pu=upper_pu,
+        lower_pu=lower_pu,
+        transformer_max_pu=xfmr_max_pu,
+        line_max_pu=line_max_pu,
+        voltage_step_pct=voltage_step_pct,
     )
-    resolved_ratings = dict(cfg.interrupting_ratings) if cfg else {}
-    resolved_margin = cfg.protection_margin_pct if cfg else None
-    resolved_losses = cfg.losses_max_increase_pct if cfg else None
 
     samples = run_sweep(
         master_file,
         penetrations,
         scenarios=scenarios,
-        upper_pu=resolved_upper,
-        lower_pu=resolved_lower,
-        transformer_max_pu=resolved_xfmr,
-        line_max_pu=resolved_line,
-        voltage_step_pct=resolved_step,
-        interrupting_ratings=resolved_ratings or None,
-        protection_margin_pct=resolved_margin,
-        losses_max_increase_pct=resolved_losses,
+        screen=screen,
         cache=None if no_cache else SolveCache(cache_dir),
     )
     write_run_provenance(
@@ -315,14 +318,7 @@ def hca(
         scenarios=scenarios,
         config={
             "sweep": penetrations,
-            "upper_pu": resolved_upper,
-            "lower_pu": resolved_lower,
-            "transformer_max_pu": resolved_xfmr,
-            "line_max_pu": resolved_line,
-            "voltage_step_pct": resolved_step,
-            "interrupting_ratings": resolved_ratings,
-            "protection_margin_pct": resolved_margin,
-            "losses_max_increase_pct": resolved_losses,
+            **screen.as_cache_params(),
             "cache_enabled": not no_cache,
             **({"study_config": str(config)} if config else {}),
         },
@@ -413,12 +409,13 @@ def hca_map(
 
     console = Console()
     cfg = _load_config(config)
-    resolved_upper = _pick(upper_pu, cfg.voltage.upper_pu if cfg else None, 1.05)
-    resolved_lower = _pick(lower_pu, cfg.voltage.lower_pu if cfg else None, 0.95)
-    resolved_xfmr = _pick(xfmr_max_pu, cfg.loading.transformer_max_pu if cfg else None, 1.0)
-    resolved_line = _pick(line_max_pu, cfg.loading.line_max_pu if cfg else None, 1.0)
-    resolved_step = _pick(
-        voltage_step_pct, cfg.voltage.voltage_step_pct if cfg else None, 0.03
+    screen = _screen(
+        cfg,
+        upper_pu=upper_pu,
+        lower_pu=lower_pu,
+        transformer_max_pu=xfmr_max_pu,
+        line_max_pu=line_max_pu,
+        voltage_step_pct=voltage_step_pct,
     )
     scenarios = (
         [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
@@ -443,11 +440,7 @@ def hca_map(
             "feeder_count": len(feeders),
             "criteria_evaluated": list(criteria.LOCATIONAL_CRITERIA),
             "scenarios": scenarios,
-            "upper_pu": resolved_upper,
-            "lower_pu": resolved_lower,
-            "transformer_max_pu": resolved_xfmr,
-            "line_max_pu": resolved_line,
-            "voltage_step_pct": resolved_step,
+            **screen.as_cache_params(),
             "cache_enabled": not no_cache,
         },
         extra={"feeder_count": len(feeders)},
@@ -464,11 +457,7 @@ def hca_map(
                     feeder_label=label,
                     cache=cache,
                     scenarios=scenarios,
-                    upper_pu=resolved_upper,
-                    lower_pu=resolved_lower,
-                    transformer_max_pu=resolved_xfmr,
-                    line_max_pu=resolved_line,
-                    voltage_step_pct=resolved_step,
+                    screen=screen,
                 )
                 for r in results:
                     r.feeder = label
@@ -668,9 +657,7 @@ def controls(
             if cfg
             else None
         ),
-        interrupting_ratings=dict(cfg.interrupting_ratings) if cfg else None,
-        protection_margin_pct=cfg.protection_margin_pct if cfg else None,
-        losses_max_increase_pct=cfg.losses_max_increase_pct if cfg else None,
+        screen=_screen(cfg),
         cache=None if no_cache else SolveCache(cache_dir),
     )
     write_run_provenance(
@@ -731,10 +718,13 @@ def timeseries(
         master_file,
         n_steps=n_steps,
         penetration_pct=penetration_pct,
-        upper_pu=_pick(upper_pu, cfg.voltage.upper_pu if cfg else None, 1.05),
-        lower_pu=_pick(lower_pu, cfg.voltage.lower_pu if cfg else None, 0.95),
-        transformer_max_pu=_pick(xfmr_max_pu, cfg.loading.transformer_max_pu if cfg else None, 1.0),
-        line_max_pu=_pick(line_max_pu, cfg.loading.line_max_pu if cfg else None, 1.0),
+        screen=_screen(
+            cfg,
+            upper_pu=upper_pu,
+            lower_pu=lower_pu,
+            transformer_max_pu=xfmr_max_pu,
+            line_max_pu=line_max_pu,
+        ),
     )
     write_run_provenance(
         output_dir,
@@ -805,18 +795,9 @@ def sensitivity(
 
     console = Console()
     cfg = _load_config(config)
-    base_params: dict | None = None
-    if cfg is not None:
-        base_params = {
-            "upper_pu": cfg.voltage.upper_pu,
-            "lower_pu": cfg.voltage.lower_pu,
-            "transformer_max_pu": cfg.loading.transformer_max_pu,
-            "line_max_pu": cfg.loading.line_max_pu,
-            "voltage_step_pct": cfg.voltage.voltage_step_pct,
-        }
     rows = sensitivity_sweep(
         master_file,
-        base_params=base_params,
+        base_screen=_screen(cfg),
         penetrations_pct=list(cfg.hca_penetrations_pct) if cfg else None,
         scenarios=(
             [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
@@ -871,6 +852,7 @@ def protection(
     from rich.console import Console
     from rich.table import Table
 
+    from dss_grid.criteria import Screen
     from dss_grid.hosting_capacity import protection_report
     from dss_grid.protection import parse_interrupting_ratings
     from dss_grid.reporter import write_protection_csv
@@ -887,8 +869,9 @@ def protection(
     rows = protection_report(
         master_file,
         penetrations,
-        interrupting_ratings=ratings or None,
-        protection_margin_pct=margin_pct,
+        screen=Screen.defaults().merged(
+            interrupting_ratings=ratings or None, protection_margin_pct=margin_pct
+        ),
     )
     write_run_provenance(
         output_dir,
@@ -954,9 +937,7 @@ def smart_inverter(
             if cfg
             else None
         ),
-        interrupting_ratings=dict(cfg.interrupting_ratings) if cfg else None,
-        protection_margin_pct=cfg.protection_margin_pct if cfg else None,
-        losses_max_increase_pct=cfg.losses_max_increase_pct if cfg else None,
+        screen=_screen(cfg),
         cache=None if no_cache else SolveCache(cache_dir),
     )
     write_run_provenance(

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from dss_grid.criteria import Screen
 from dss_grid.protection import check_protection_impact
 
 pytest.importorskip("opendssdirect")
@@ -60,7 +61,7 @@ def test_sweep_tiny_rating_flags_at_penetration() -> None:
     samples = sweep(
         MINI,
         [0.0, 100.0],
-        interrupting_ratings={some_bus: 0.001},
+        screen=Screen.defaults().merged(interrupting_ratings={some_bus: 0.001}),
     )
     at_max = next(s for s in samples if s.penetration_pct == 100.0)
     assert at_max.n_protection_violations >= 1
@@ -87,7 +88,7 @@ def test_protection_report_rows_shape() -> None:
     rows = protection_report(
         MINI,
         [0.0, 100.0],
-        interrupting_ratings={some_bus: 0.001},
+        screen=Screen.defaults().merged(interrupting_ratings={some_bus: 0.001}),
     )
     assert rows
     row = next(r for r in rows if r["Bus"] == some_bus)

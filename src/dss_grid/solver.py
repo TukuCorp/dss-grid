@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dss_grid.criteria import Screen
+
 
 @dataclass
 class SolveResult:
@@ -319,10 +321,7 @@ def solve_timeseries(
     n_steps: int = 24,
     *,
     penetration_pct: float = 100.0,
-    upper_pu: float = 1.05,
-    lower_pu: float = 0.95,
-    transformer_max_pu: float = 1.0,
-    line_max_pu: float = 1.0,
+    screen: Screen | None = None,
     dss: Any | None = None,
     load_shape: list[float] | None = None,
     pv_shape: list[float] | None = None,
@@ -344,10 +343,7 @@ def solve_timeseries(
                 master_file,
                 n_steps=n_steps,
                 penetration_pct=penetration_pct,
-                upper_pu=upper_pu,
-                lower_pu=lower_pu,
-                transformer_max_pu=transformer_max_pu,
-                line_max_pu=line_max_pu,
+                screen=screen,
                 load_shape=load_shape,
                 pv_shape=pv_shape,
             )
@@ -356,10 +352,7 @@ def solve_timeseries(
         master_file,
         n_steps=n_steps,
         penetration_pct=penetration_pct,
-        upper_pu=upper_pu,
-        lower_pu=lower_pu,
-        transformer_max_pu=transformer_max_pu,
-        line_max_pu=line_max_pu,
+        screen=screen,
         load_shape=load_shape,
         pv_shape=pv_shape,
     )
@@ -371,10 +364,7 @@ def _solve_timeseries(
     *,
     n_steps: int,
     penetration_pct: float,
-    upper_pu: float,
-    lower_pu: float,
-    transformer_max_pu: float,
-    line_max_pu: float,
+    screen: Screen | None,
     load_shape: list[float] | None,
     pv_shape: list[float] | None,
 ) -> list[TimeseriesResult]:
@@ -421,13 +411,7 @@ def _solve_timeseries(
     for step in range(n_steps):
         _command(dss, "Solve")
         converged = bool(dss.Solution.Converged())
-        counts = _evaluate_qsts_step(
-            dss,
-            upper_pu=upper_pu,
-            lower_pu=lower_pu,
-            transformer_max_pu=transformer_max_pu,
-            line_max_pu=line_max_pu,
-        )
+        counts = _evaluate_qsts_step(dss, screen=screen or Screen.defaults())
         bus_v, _, _ = bus_pu_voltages(dss)
         min_v = bus_v[0][0] if bus_v else 0.0
         max_v = bus_v[-1][0] if bus_v else 0.0
@@ -456,14 +440,7 @@ def _solve_timeseries(
     return results
 
 
-def _evaluate_qsts_step(
-    dss: Any,
-    *,
-    upper_pu: float,
-    lower_pu: float,
-    transformer_max_pu: float,
-    line_max_pu: float,
-) -> dict[str, int]:
+def _evaluate_qsts_step(dss: Any, *, screen: Screen) -> dict[str, int]:
     """Evaluate every key in :data:`criteria.QSTS_CRITERIA` for one QSTS step.
 
     The per-step evaluation derives its criteria set from the single registry
@@ -483,19 +460,25 @@ def _evaluate_qsts_step(
     for key in criteria.QSTS_CRITERIA:
         if key == "overvoltage":
             if voltage_probe is None:
-                voltage_probe = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+                voltage_probe = checks.check_voltage_violations(
+                    dss, screen.upper_pu, screen.lower_pu
+                )
             counts[key] = len(voltage_probe[1])
         elif key == "undervoltage":
             if voltage_probe is None:
-                voltage_probe = checks.check_voltage_violations(dss, upper_pu, lower_pu)
+                voltage_probe = checks.check_voltage_violations(
+                    dss, screen.upper_pu, screen.lower_pu
+                )
             counts[key] = len(voltage_probe[0])
         elif key == "xfmr_overload":
             if xfmr_probe is None:
-                xfmr_probe = checks.check_transformer_overloads(dss, transformer_max_pu)[0]
+                xfmr_probe = checks.check_transformer_overloads(
+                    dss, screen.transformer_max_pu
+                )[0]
             counts[key] = len(xfmr_probe)
         elif key == "line_overload":
             if line_probe is None:
-                line_probe = checks.check_line_overloads(dss, line_max_pu)[0]
+                line_probe = checks.check_line_overloads(dss, screen.line_max_pu)[0]
             counts[key] = len(line_probe)
         elif key == "reverse_flow":
             counts[key] = 1 if checks.check_reverse_power_flow(dss) else 0

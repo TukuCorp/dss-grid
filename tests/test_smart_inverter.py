@@ -16,7 +16,7 @@ def test_sweep_issues_invcontrol_commands() -> None:
     from dss_grid.solver import _load_dss
 
     dss = _load_dss()
-    sweep(MINI, [50.0], inverter_control="volt-var", dss=dss)
+    sweep(MINI, [50.0], inverter_control="volt-var")
     dss.Circuit.SetActiveClass("InvControl")
     names = [n.lower() for n in dss.ActiveClass.AllNames()]
     assert any("dssgrid_vv" in n for n in names)

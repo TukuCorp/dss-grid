@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from dss_grid.criteria import Screen
 from dss_grid.solver import _command, bus_pu_voltages, fault_study_in_place
 
 if TYPE_CHECKING:
@@ -39,16 +40,9 @@ class SweepBaseline:
 def evaluate_sample(
     session: DssSession,
     *,
-    upper_pu: float,
-    lower_pu: float,
-    transformer_max_pu: float,
-    line_max_pu: float,
-    voltage_step_pct: float,
+    screen: Screen,
     penetration_pct: float,
     scenario: str,
-    interrupting_ratings: dict[str, float] | None,
-    protection_margin_pct: float | None,
-    losses_max_increase_pct: float | None,
     baseline: SweepBaseline,
 ) -> Any:
     """Evaluate **every** criterion on the session's already-solved circuit.
@@ -61,6 +55,10 @@ def evaluate_sample(
     re-solve happens here. Updates ``baseline`` in place with this level's
     losses and fault currents for the next level, and returns an
     ``HCSample``.
+
+    ``screen`` carries every criterion threshold (v3.1.0). It replaced eight
+    separate keyword parameters that each caller had to thread here from its
+    own defaults -- see :class:`dss_grid.criteria.Screen`.
     """
     from dss_grid import checks
     from dss_grid.hosting_capacity import HCSample, _existing_pv_names
@@ -69,9 +67,9 @@ def evaluate_sample(
     dss = session.raw()
 
     converged = bool(dss.Solution.Converged())
-    under, over = checks.check_voltage_violations(dss, upper_pu, lower_pu)
-    xfmr, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
-    line, _ = checks.check_line_overloads(dss, line_max_pu)
+    under, over = checks.check_voltage_violations(dss, screen.upper_pu, screen.lower_pu)
+    xfmr, _ = checks.check_transformer_overloads(dss, screen.transformer_max_pu)
+    line, _ = checks.check_line_overloads(dss, screen.line_max_pu)
     rev_flow = checks.check_reverse_power_flow(dss)
     bus_v, _, _ = bus_pu_voltages(dss)
     min_v = bus_v[0][0] if bus_v else 0.0
@@ -86,9 +84,9 @@ def evaluate_sample(
     if losses_base_kw is None:
         losses_base_kw = losses_kw
     n_losses_violations = 0
-    if losses_max_increase_pct is not None:
+    if screen.losses_max_increase_pct is not None:
         if losses_base_kw > 0 and losses_kw > losses_base_kw * (
-            1 + losses_max_increase_pct / 100
+            1 + screen.losses_max_increase_pct / 100
         ):
             n_losses_violations = 1
 
@@ -102,8 +100,8 @@ def evaluate_sample(
     n_prot_violations = check_protection_impact(
         faults_base,
         faults_pen,
-        interrupting_ratings,
-        margin_pct=protection_margin_pct,
+        dict(screen.interrupting_ratings) or None,
+        margin_pct=screen.protection_margin_pct,
     )
 
     for name in _existing_pv_names(dss):
@@ -115,7 +113,7 @@ def evaluate_sample(
         checks.check_voltage_fluctuation(
             der_on_v,
             der_off_v,
-            max_step=voltage_step_pct,
+            max_step=screen.voltage_step_pct,
         )
     )
 

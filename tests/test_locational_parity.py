@@ -15,6 +15,8 @@ import pytest
 
 pytest.importorskip("opendssdirect")
 
+from dss_grid.criteria import Screen
+
 _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 BRANCHED = _FIXTURES / "branched" / "Master.dss"
 MINI = _FIXTURES / "mini" / "Master.dss"
@@ -99,7 +101,7 @@ def test_exact_hc_tightened_upper_bound_reaches_the_search() -> None:
         hi=6000.0,
         tol_kva=10.0,
         scenarios=_PEAK_ONLY,
-        upper_pu=1.03,
+        screen=Screen.defaults().merged(upper_pu=1.03),
     )
     assert tightened < standard
 
