@@ -310,14 +310,13 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
     from dataclasses import asdict
 
     from dss_grid.criteria import Screen
-    from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
     from dss_grid.reporter import (
-        write_hca_csv,
         write_snapshot_csvs,
         write_study_report,
     )
     from dss_grid.results import dump_result_json
     from dss_grid.run_context import write_run_provenance
+    from dss_grid.runs import HcaRun
     from dss_grid.solver import analyze_snapshot
 
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
@@ -337,16 +336,18 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
 
     scenarios = [{"name": s.name, "load_mult": s.load_mult} for s in cfg.scenarios.scenarios]
     screen = Screen.from_config(cfg)
-    samples = sweep(
-        cfg.master_file,
-        cfg.hca_penetrations_pct,
-        scenarios=scenarios,
+    hca = HcaRun(
+        master_file=cfg.master_file,
+        output_dir=cfg.output_dir,
+        penetrations_pct=list(cfg.hca_penetrations_pct),
         screen=screen,
+        scenarios=scenarios,
         cache=cache,
-    )
-    write_hca_csv(cfg.output_dir, samples)
-    hc_sg = hosting_capacity_sg(samples)
-    hc_of = hosting_capacity_of(samples)
+        study_config_path=config_path,
+    ).execute()
+    samples = hca.samples
+    hc_sg = hca.hc_sg_pct
+    hc_of = hca.hc_of_pct
 
     # Opt-in composed analyses (v2.2.0): each runs with the study's own bounds,
     # scenarios, and criterion thresholds, into the study output directory.

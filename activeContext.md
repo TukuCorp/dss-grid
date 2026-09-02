@@ -13,7 +13,7 @@ in dependency order. Vocabulary: module / interface / depth / seam / adapter / l
       Add a frozen `Screen` module owning thresholds *and* their defaulting rules
       (`Screen.defaults()`, `Screen.from_config(cfg)`). Sweep interfaces take `screen=`.
       Keep the old keyword params as a deprecated path so goldens stay green.
-- [ ] **PHASE-B — one run driver** (review candidate 1) **[behaviour fix]**
+- [x] **PHASE-B — one run driver** (review candidate 1) **[behaviour fix]**
       `agent._tool_sweep_hosting_capacity` runs HCA with default thresholds, its own
       hard-coded ladder, and writes **no** provenance (`grep -c write_run_provenance
       src/dss_grid/agent.py` == 0 vs 11 in `cli.py`). Red test first: assert the agent path

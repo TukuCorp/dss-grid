@@ -262,17 +262,7 @@ def hca(
     from rich.console import Console
     from rich.table import Table
 
-    from dss_grid.hosting_capacity import (
-        binding_criterion_of,
-        binding_criterion_sg,
-        hosting_capacity_of,
-        hosting_capacity_of_by_scenario,
-        hosting_capacity_sg,
-        hosting_capacity_sg_by_scenario,
-    )
-    from dss_grid.hosting_capacity import sweep as run_sweep
-    from dss_grid.reporter import write_hca_csv
-    from dss_grid.run_context import write_run_provenance
+    from dss_grid.runs import HcaRun
     from dss_grid.solve_cache import SolveCache
 
     console = Console()
@@ -304,28 +294,19 @@ def hca(
         voltage_step_pct=voltage_step_pct,
     )
 
-    samples = run_sweep(
-        master_file,
-        penetrations,
-        scenarios=scenarios,
-        screen=screen,
-        cache=None if no_cache else SolveCache(cache_dir),
-    )
-    write_run_provenance(
-        output_dir,
-        command="hca",
+    result = HcaRun(
         master_file=master_file,
+        output_dir=output_dir,
+        penetrations_pct=penetrations,
+        screen=screen,
         scenarios=scenarios,
-        config={
-            "sweep": penetrations,
-            **screen.as_cache_params(),
-            "cache_enabled": not no_cache,
-            **({"study_config": str(config)} if config else {}),
-        },
-    )
-    csv_path = write_hca_csv(output_dir, samples)
-    hc_sg = hosting_capacity_sg(samples)
-    hc_of = hosting_capacity_of(samples)
+        cache=None if no_cache else SolveCache(cache_dir),
+        study_config_path=config,
+    ).execute()
+    samples = result.samples
+    csv_path = result.csv_path
+    hc_sg = result.hc_sg_pct
+    hc_of = result.hc_of_pct
 
     table = Table(title=f"Hosting-capacity sweep: {master_file}")
     table.add_column("Scenario")
@@ -350,10 +331,10 @@ def hca(
             f"{s.max_pu_voltage:.3f}",
         )
     console.print(table)
-    bc_sg = binding_criterion_sg(samples)
-    bc_of = binding_criterion_of(samples)
-    sg_by_scenario = hosting_capacity_sg_by_scenario(samples)
-    of_by_scenario = hosting_capacity_of_by_scenario(samples)
+    bc_sg = result.binding_criterion_sg
+    bc_of = result.binding_criterion_of
+    sg_by_scenario = result.hc_sg_by_scenario
+    of_by_scenario = result.hc_of_by_scenario
     console.print(f"[green]ICA-SG HC: {hc_sg:g}%[/green]")
     console.print(f"[green]ICA-OF HC: {hc_of:g}%[/green]")
     if sg_by_scenario:

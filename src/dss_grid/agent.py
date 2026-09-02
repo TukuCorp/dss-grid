@@ -114,14 +114,19 @@ def _tool_solve_snapshot(master_file: PathArg, output_dir: PathArg) -> dict:
 def _tool_sweep_hosting_capacity(
     master_file: PathArg, output_dir: PathArg, penetrations: list[float] | None = None
 ) -> dict:
-    from dss_grid.hosting_capacity import hosting_capacity_of, hosting_capacity_sg, sweep
-    from dss_grid.reporter import write_hca_csv
+    from dss_grid.runs import HcaRun
 
-    pens = penetrations or [0, 25, 50, 100, 150, 200]
-    samples = sweep(Path(master_file), pens)
-    write_hca_csv(Path(output_dir), samples)
-    hc_sg = hosting_capacity_sg(samples)
-    hc_of = hosting_capacity_of(samples)
+    # Goes through the run module like every other path (v3.1.0): before
+    # that this ran on library-default thresholds with its own hard-coded
+    # ladder and wrote no provenance at all.
+    result = HcaRun(
+        master_file=Path(master_file),
+        output_dir=Path(output_dir),
+        penetrations_pct=penetrations,
+    ).execute()
+    samples = result.samples
+    hc_sg = result.hc_sg_pct
+    hc_of = result.hc_of_pct
     return {
         "hosting_capacity_pct": hc_sg,  # legacy key, points at SG (kept for back-compat)
         "hosting_capacity_sg_pct": hc_sg,

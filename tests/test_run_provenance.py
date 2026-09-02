@@ -322,6 +322,10 @@ DELEGATED_TO: dict[str, tuple[str, str]] = {
     "tea": ("dss_grid.studies", "run_tea_study"),
     "private_wire": ("dss_grid.studies", "run_private_wire_study"),
     "validate": ("dss_grid.validation", "validate"),
+    # ``hca`` delegates the whole run -- sweep, provenance, CSV -- to the run
+    # module (v3.1.0), which is what makes the agent and study paths write the
+    # same provenance the CLI does.
+    "hca": ("dss_grid.runs", "HcaRun"),
 }
 
 
