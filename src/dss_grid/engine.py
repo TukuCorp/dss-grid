@@ -16,6 +16,10 @@ Layering (v2.4.0): the session exposes *engine primitives only* — ``load``,
 ``place_pv``, ``solve``, ``trial``, and the ``raw()`` escape hatch. Criteria
 evaluation lives in :mod:`dss_grid.evaluation`, which takes a session; the
 engine module imports nothing from the criteria/hosting-capacity layer.
+The PV-placement primitives ``place_pv`` needs live in
+:mod:`dss_grid.pv_placement` (v3.1.0) for exactly that reason; before
+that they sat in ``hosting_capacity`` and this module reached up into it.
+``tests/test_session_ownership_shape.py`` enforces the layering.
 """
 
 from __future__ import annotations
@@ -182,10 +186,10 @@ class DssSession:
 
         When ``inverter_control`` is not ``"none"``, issues the damped IEEE
         1547-2018 ``InvControl`` command set (see
-        :func:`dss_grid.hosting_capacity._issue_inverter_control_commands` for
+        :func:`dss_grid.pv_placement._issue_inverter_control_commands` for
         the damping parameters' meaning and ASM-004 resolution).
         """
-        from dss_grid.hosting_capacity import (
+        from dss_grid.pv_placement import (
             _existing_pv_names,
             _issue_inverter_control_commands,
             _scale_existing_pv,

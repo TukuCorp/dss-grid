@@ -86,22 +86,22 @@ def _command(dss: Any, cmd: str) -> str:
     return dss.run_command(cmd)
 
 
-def solve_snapshot(
-    master_file: Path, dss: Any | None = None, load_mult: float = 1.0
-) -> SolveResult:
+def solve_snapshot(master_file: Path, load_mult: float = 1.0) -> SolveResult:
     """Redirect ``master_file`` and run a single snapshot Solve.
 
     Port of ``ip_feeder.py:111-125``. Loss percentage follows the partner's sign
     convention (TotalPower is negated; a net-generating circuit flips the sign).
     When ``load_mult`` != 1.0, the ``LoadMult`` is set before solving so that
     the operating point reflects a different loading scenario (e.g. min-load).
-    """
-    if dss is None:
-        from dss_grid.engine import DssSession
 
-        with DssSession() as session:
-            return _solve_snapshot(session.raw(), master_file, load_mult)
-    return _solve_snapshot(dss, master_file, load_mult)
+    The engine lock is re-entrant, so opening a session here is free even
+    when the caller already holds one (v3.1.0: this replaced a ``dss=None``
+    parameter that made session ownership a per-function decision).
+    """
+    from dss_grid.engine import DssSession
+
+    with DssSession() as session:
+        return _solve_snapshot(session.raw(), master_file, load_mult)
 
 
 def _solve_snapshot(dss: Any, master_file: Path, load_mult: float) -> SolveResult:
@@ -163,7 +163,6 @@ def analyze_snapshot(
     lower_pu: float = 0.95,
     transformer_max_pu: float = 1.0,
     line_max_pu: float = 1.0,
-    dss: Any | None = None,
     load_mult: float = 1.0,
 ) -> SnapshotAnalysis:
     """Solve a feeder snapshot and run every violation check.
@@ -171,23 +170,23 @@ def analyze_snapshot(
     Orchestrates :func:`solve_snapshot`, the four checks in
     :mod:`dss_grid.checks`, and the bus-voltage table — the analysis half of the
     partner's ``ip_feeder.py`` driver, restructured as a reusable function.
-    """
-    if dss is None:
-        from dss_grid.engine import DssSession
 
-        with DssSession() as session:
-            return _analyze_snapshot(
-                session.raw(),
-                master_file,
-                upper_pu,
-                lower_pu,
-                transformer_max_pu,
-                line_max_pu,
-                load_mult,
-            )
-    return _analyze_snapshot(
-        dss, master_file, upper_pu, lower_pu, transformer_max_pu, line_max_pu, load_mult
-    )
+    The engine lock is re-entrant, so opening a session here is free even
+    when the caller already holds one (v3.1.0: this replaced a ``dss=None``
+    parameter that made session ownership a per-function decision).
+    """
+    from dss_grid.engine import DssSession
+
+    with DssSession() as session:
+        return _analyze_snapshot(
+            session.raw(),
+            master_file,
+            upper_pu,
+            lower_pu,
+            transformer_max_pu,
+            line_max_pu,
+            load_mult,
+        )
 
 
 def _analyze_snapshot(
@@ -201,7 +200,7 @@ def _analyze_snapshot(
 ) -> SnapshotAnalysis:
     from dss_grid import checks
 
-    result = solve_snapshot(master_file, dss=dss, load_mult=load_mult)
+    result = _solve_snapshot(dss, master_file, load_mult)
     undervoltages, overvoltages = checks.check_voltage_violations(dss, upper_pu, lower_pu)
     transformer_overloads, _ = checks.check_transformer_overloads(dss, transformer_max_pu)
     line_overloads, _ = checks.check_line_overloads(dss, line_max_pu)
@@ -272,20 +271,22 @@ def _collect_fault_currents(dss: Any) -> dict[str, float]:
     return fault_currents
 
 
-def fault_study(master_file: Path, dss: Any | None = None) -> dict[str, float]:
+def fault_study(master_file: Path) -> dict[str, float]:
     """Run a fresh fault study and return ``{bus_name: Isc_kA}`` for each bus.
 
     Clears and re-``Redirect``s the master file, sets ``Mode=Faultstudy``,
     solves, collects per-bus fault currents via ``dss.Bus.Isc()``, then
     restores snapshot mode. Returns the dict of buses with non-zero fault
     current magnitude.
-    """
-    if dss is None:
-        from dss_grid.engine import DssSession
 
-        with DssSession() as session:
-            return _fault_study(session.raw(), master_file)
-    return _fault_study(dss, master_file)
+    The engine lock is re-entrant, so opening a session here is free even
+    when the caller already holds one (v3.1.0: this replaced a ``dss=None``
+    parameter that made session ownership a per-function decision).
+    """
+    from dss_grid.engine import DssSession
+
+    with DssSession() as session:
+        return _fault_study(session.raw(), master_file)
 
 
 def _fault_study(dss: Any, master_file: Path) -> dict[str, float]:
@@ -322,7 +323,6 @@ def solve_timeseries(
     *,
     penetration_pct: float = 100.0,
     screen: Screen | None = None,
-    dss: Any | None = None,
     load_shape: list[float] | None = None,
     pv_shape: list[float] | None = None,
 ) -> list[TimeseriesResult]:
@@ -333,29 +333,23 @@ def solve_timeseries(
     each must have length ``n_steps``. The feeder is rebuilt, PV is
     synthesized proportionally to load kVA at the requested
     ``penetration_pct``, and OpenDSS ``Mode=Daily`` is stepped.
-    """
-    if dss is None:
-        from dss_grid.engine import DssSession
 
-        with DssSession() as session:
-            return _solve_timeseries(
-                session.raw(),
-                master_file,
-                n_steps=n_steps,
-                penetration_pct=penetration_pct,
-                screen=screen,
-                load_shape=load_shape,
-                pv_shape=pv_shape,
-            )
-    return _solve_timeseries(
-        dss,
-        master_file,
-        n_steps=n_steps,
-        penetration_pct=penetration_pct,
-        screen=screen,
-        load_shape=load_shape,
-        pv_shape=pv_shape,
-    )
+    The engine lock is re-entrant, so opening a session here is free even
+    when the caller already holds one (v3.1.0: this replaced a ``dss=None``
+    parameter that made session ownership a per-function decision).
+    """
+    from dss_grid.engine import DssSession
+
+    with DssSession() as session:
+        return _solve_timeseries(
+            session.raw(),
+            master_file,
+            n_steps=n_steps,
+            penetration_pct=penetration_pct,
+            screen=screen,
+            load_shape=load_shape,
+            pv_shape=pv_shape,
+        )
 
 
 def _solve_timeseries(

@@ -62,11 +62,11 @@ def test_exact_hc_on_mini_feeder() -> None:
     from pathlib import Path
 
     from dss_grid.hosting_capacity import exact_hosting_capacity
-    from dss_grid.solver import _load_dss
 
+    # No engine handle to hand in any more (v3.1.0): the function opens its own
+    # session, and the engine lock is re-entrant.
     mini = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
-    dss = _load_dss()
-    hc = exact_hosting_capacity(mini, "lv", kv=0.4, phases=3, hi=500.0, tol_kva=1.0, dss=dss)
+    hc = exact_hosting_capacity(mini, "lv", kv=0.4, phases=3, hi=500.0, tol_kva=1.0)
     assert 0 < hc <= 500
 
 

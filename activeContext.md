@@ -19,7 +19,7 @@ in dependency order. Vocabulary: module / interface / depth / seam / adapter / l
       src/dss_grid/agent.py` == 0 vs 11 in `cli.py`). Red test first: assert the agent path
       writes `manifest.json` and honours a `Screen`. Then add `runs.py` with one module per
       analysis kind; `cli`/`agent`/`studies` all call it.
-- [ ] **PHASE-C — delete the `dss=None` twin pattern** (review candidate 4)
+- [x] **PHASE-C — delete the `dss=None` twin pattern** (review candidate 4)
       7 public/private twins exist only to decide session ownership. `_ENGINE_LOCK` is
       already an `RLock`, so nesting `DssSession()` is safe and the parameter is dead
       weight (`sweep()` already ignores its copy, `# noqa: ARG001`). Delete the twins.

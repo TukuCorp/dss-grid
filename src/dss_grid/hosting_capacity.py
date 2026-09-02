@@ -19,6 +19,19 @@ from dss_grid.criteria import (
     STOCHASTIC_CRITERIA,  # re-export for backward compat
     Screen,
 )
+from dss_grid.pv_placement import (  # noqa: F401 - re-exported, see below
+    _existing_pv_names,
+    _issue_inverter_control_commands,
+    _load_buses,
+    _scale_existing_pv,
+    _synthesize_pv,
+    place_pv_at_bus,
+)
+
+# The PV-placement primitives moved to ``pv_placement.py`` (v3.1.0) so
+# ``engine.py`` could stop importing the criteria layer — the layering its own
+# module docstring asserts. They are re-exported here because existing callers
+# and tests import them from this module.
 
 # STOCHASTIC_CRITERIA now lives in ``criteria.py`` (the single criteria
 # registry) and is re-exported above so
@@ -66,73 +79,14 @@ class StochasticHCResult:
     )
     scenarios: list[dict[str, Any]] = field(default_factory=list)
 
-def _existing_pv_names(dss: Any) -> list[str]:
-    names = dss.PVsystems.AllNames()
-    # opendssdirect returns ['NONE'] when the circuit has no PVSystems.
-    if not names or names == ["NONE"]:
-        return []
-    return names
 
 
-def _scale_existing_pv(dss: Any, factor: float) -> None:
-    """Scale every PVSystem's Pmpp and rated kVA by ``factor`` (p/100)."""
-    from dss_grid.solver import _command
-
-    for name in _existing_pv_names(dss):
-        dss.PVsystems.Name(name)
-        base_pmpp = dss.PVsystems.Pmpp()
-        base_kva = dss.PVsystems.kVARated()
-        new_pmpp = base_pmpp * factor
-        # Keep rated kVA from collapsing to zero (OpenDSS rejects kVA=0).
-        new_kva = base_kva * factor if factor > 0 else base_kva
-        _command(dss, f"Edit PVSystem.{name} Pmpp={new_pmpp} kVA={new_kva}")
 
 
-def _load_buses(dss: Any) -> list[tuple[str, str, str, int, float]]:
-    """Return list of ``(load_name, bus1, kv, phases, kva)`` for all loads."""
-    loads: list[tuple[str, str, str, int, float]] = []
-    dss.Circuit.SetActiveClass("Load")
-    flag = dss.ActiveClass.First()
-    while flag > 0:
-        name = dss.CktElement.Name().split(".", 1)[-1]
-        bus1 = dss.Properties.Value("bus1")
-        kv = dss.Properties.Value("kV")
-        phases = dss.CktElement.NumPhases()
-        kva = float(dss.Properties.Value("kVA"))
-        loads.append((name, bus1, kv, phases, kva))
-        flag = dss.ActiveClass.Next()
-    return loads
 
 
-def place_pv_at_bus(
-    dss: Any, bus: str, kva: float, kv: float, phases: int, suffix: str = ""
-) -> None:
-    """Add a single PVSystem at ``bus`` with the given rating.
-
-    Uses ``suffix`` to make the PVSystem name unique when placing multiple units.
-    """
-    from dss_grid.solver import _command
-
-    if kva <= 0:
-        return
-    pv_name = f"pv_bus_{bus}{suffix}".replace(".", "_").replace(" ", "_")
-    _command(
-        dss,
-        f"New PVSystem.{pv_name} bus1={bus} phases={phases} kV={kv} "
-        f"kVA={kva} Pmpp={kva} pf=1.0 irradiance=1 Model=1 "
-        f"%Cutin=0.1 %Cutout=0.1",
-    )
 
 
-def _synthesize_pv(dss: Any, factor: float) -> None:
-    """Add one PVSystem per load bus, sized ``factor`` * load kVA."""
-    if factor <= 0:
-        return
-    for name, bus1, kv, phases, kva in _load_buses(dss):
-        size = factor * kva
-        if size <= 0:
-            continue
-        place_pv_at_bus(dss, bus1, size, float(kv), phases, suffix=f"_{name}")
 
 
 def _existing_storage_names(dss: Any) -> list[str]:
@@ -186,73 +140,6 @@ def place_bess_at_bus(
     )
 
 
-def _issue_inverter_control_commands(
-    dss: Any,
-    mode: str,
-    *,
-    deltaq_factor: float = 0.1,
-    var_change_tolerance: float = 0.005,
-    voltage_change_tolerance: float = 0.0005,
-    max_control_iter: int = 500,
-) -> None:
-    """Issue IEEE 1547-2018 volt-var/volt-watt ``InvControl`` commands (Spec §5).
-
-    Applies to all PVSystems on the circuit (no ``DERList`` given). Raises
-    ``ValueError`` for any ``mode`` other than ``"volt-var"``/``"volt-watt"``.
-
-    The damping parameters close ASM-004 (2026-08-26 plan): OpenDSS's default
-    ``deltaQ_factor=0.7`` applies 70% of the computed reactive-power correction
-    per control iteration, which limit-cycles the InvControl once it starts
-    absorbing Q on X-dominated feeders — raising ``MaxControlIter`` alone never
-    fixed it (measured exhaustively in the v1.23 tuning campaign, which varied
-    the circuit but never the controller). The damped defaults below converged
-    every previously-raising case:
-
-    - ``deltaq_factor`` — fraction of the computed Q correction applied per
-      iteration (OpenDSS default 0.7; **0.1** damps the control loop).
-    - ``var_change_tolerance`` — convergence tolerance on the per-iteration Q
-      change, as a fraction of VARMAX (**0.005**).
-    - ``voltage_change_tolerance`` — convergence tolerance on the per-iteration
-      terminal-voltage change, in per-unit (**0.0005**).
-    - ``max_control_iter`` — control-loop iteration cap (**500**, up from 100).
-
-    ``RefReactivePower=VARMAX`` pins the volt-var curve's Y-axis to the
-    inverter's maximum reactive capability rather than available watts, so the
-    curve means the same thing at every irradiance.
-    """
-    from dss_grid.solver import _command
-
-    if mode == "volt-var":
-        _command(
-            dss,
-            "New XYCurve.dssgrid_vv1547b npts=4 Xarray=(0.92,0.98,1.02,1.08) "
-            "Yarray=(0.44,0,0,-0.44)",
-        )
-        _command(
-            dss,
-            "New InvControl.dssgrid_vv mode=VOLTVAR voltage_curvex_ref=rated "
-            f"vvc_curve1=dssgrid_vv1547b deltaQ_factor={deltaq_factor} "
-            f"VarChangeTolerance={var_change_tolerance} "
-            f"VoltageChangeTolerance={voltage_change_tolerance} "
-            "RefReactivePower=VARMAX eventlog=no",
-        )
-        _command(dss, f"Set MaxControlIter={max_control_iter}")
-    elif mode == "volt-watt":
-        _command(
-            dss, "New XYCurve.dssgrid_vw1547 npts=2 Xarray=(1.06,1.10) Yarray=(1.0,0.0)"
-        )
-        _command(
-            dss,
-            "New InvControl.dssgrid_vw mode=VOLTWATT voltage_curvex_ref=rated "
-            f"voltwatt_curve=dssgrid_vw1547 deltaQ_factor={deltaq_factor} "
-            f"VarChangeTolerance={var_change_tolerance} "
-            f"VoltageChangeTolerance={voltage_change_tolerance} eventlog=no",
-        )
-        _command(dss, f"Set MaxControlIter={max_control_iter}")
-    else:
-        raise ValueError(
-            f"unknown inverter_control: {mode!r} (expected 'volt-var' or 'volt-watt')"
-        )
 
 
 def sweep(
@@ -829,7 +716,6 @@ def exact_hosting_capacity(
     hi: float = 10000.0,
     tol_kva: float = 1.0,
     scenarios: list[dict[str, Any]] | None = None,
-    dss: Any | None = None,
     base_verdict: str | None = None,
     base_der_on_v: list[dict[str, float]] | None = None,
     cache: Any | None = None,
@@ -895,12 +781,10 @@ def exact_hosting_capacity(
             **bounds,
         )
 
-    if dss is None:
-        from dss_grid.engine import DssSession
+    from dss_grid.engine import DssSession
 
-        with DssSession() as session:
-            return _run(session.raw())
-    return _run(dss)
+    with DssSession() as session:
+        return _run(session.raw())
 
 
 def _exact_hosting_capacity(
@@ -1125,7 +1009,6 @@ def _locational_hc_one(job: LocationalJob) -> LocationalHCResult:
                 job.phases,
                 hi=job.hi,
                 tol_kva=job.tol_kva,
-                dss=dss,
                 scenarios=scenarios,
                 base_verdict=base_verdict,
                 base_der_on_v=base_der_on_v,
@@ -1558,27 +1441,21 @@ def load_sweep(
     master_file: Path,
     load_factors: list[float],
     screen: Screen | None = None,
-    dss: Any | None = None,
 ) -> list[HCSample]:
     """Run a load (EV) hosting-capacity sweep and return one :class:`HCSample` per level.
 
     Sweeps load multipliers (e.g. ``[0.0, 0.1, 0.2, ...]``) added on top of
     existing load at every load bus. Binding criteria are undervoltage and
     thermal overload. Uses peak scenario only.
-    """
-    if dss is None:
-        from dss_grid.engine import DssSession
 
-        with DssSession() as session:
-            return _load_sweep(
-                session.raw(),
-                master_file,
-                load_factors,
-                screen,
-            )
-    return _load_sweep(
-        dss, master_file, load_factors, screen
-    )
+    The engine lock is re-entrant, so opening a session here is free even
+    when the caller already holds one (v3.1.0: this replaced a ``dss=None``
+    parameter that made session ownership a per-function decision).
+    """
+    from dss_grid.engine import DssSession
+
+    with DssSession() as session:
+        return _load_sweep(session.raw(), master_file, load_factors, screen)
 
 
 def _load_sweep(
@@ -1639,19 +1516,20 @@ def load_hosting_capacity(
     master_file: Path,
     hi_factor: float = 1.0,
     tol: float = 0.01,
-    dss: Any | None = None,
 ) -> float:
     """Return the maximum load multiplier with no violations (load HC).
 
     Uses binary search on the load factor (0 to ``hi_factor``).
     Buses are identified as load buses.
-    """
-    if dss is None:
-        from dss_grid.engine import DssSession
 
-        with DssSession() as session:
-            return _load_hosting_capacity(session.raw(), master_file, hi_factor, tol)
-    return _load_hosting_capacity(dss, master_file, hi_factor, tol)
+    The engine lock is re-entrant, so opening a session here is free even
+    when the caller already holds one (v3.1.0: this replaced a ``dss=None``
+    parameter that made session ownership a per-function decision).
+    """
+    from dss_grid.engine import DssSession
+
+    with DssSession() as session:
+        return _load_hosting_capacity(session.raw(), master_file, hi_factor, tol)
 
 
 def _load_hosting_capacity(
@@ -1663,7 +1541,7 @@ def _load_hosting_capacity(
     def _ok(lf: float) -> bool:
         return all(
             s.total_violations == 0 and s.converged
-            for s in load_sweep(master_file, [lf], dss=dss)
+            for s in _load_sweep(dss, master_file, [lf], None)
         )
 
     if _ok(hi_factor):
