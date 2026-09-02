@@ -10,6 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from dss_grid.run_artifacts import RunArtifacts
+
 if TYPE_CHECKING:
     import pandas as pd
 
@@ -39,11 +41,11 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
         return df.sort_values(by=["OpenDSS Value (p.u.)"]).reset_index(drop=True)
 
     # Under / over voltages
-    for fname, data in (
-        ("peak_under_voltages.csv", analysis.undervoltages),
-        ("peak_over_voltages.csv", analysis.overvoltages),
+    for kind, data in (
+        ("under", analysis.undervoltages),
+        ("over", analysis.overvoltages),
     ):
-        path = result_dir / fname
+        path = RunArtifacts(result_dir).path(kind)
         _voltage_df(data).to_csv(path, header=True, index=False)
         written.append(path)
 
@@ -66,7 +68,7 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
         .sort_values(by=["Loading (p.u.)"])
         .reset_index(drop=True)
     )
-    path = result_dir / "peak_transformer_overloads.csv"
+    path = RunArtifacts(result_dir).path("xfmr")
     xfmr_df.to_csv(path, header=True, index=False)
     written.append(path)
 
@@ -85,7 +87,7 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
         .sort_values(by=["Loading (p.u.)"])
         .reset_index(drop=True)
     )
-    path = result_dir / "peak_line_overloads.csv"
+    path = RunArtifacts(result_dir).path("line")
     line_df.to_csv(path, header=True, index=False)
     written.append(path)
 
@@ -94,7 +96,7 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
         [{"OpenDSS Value (p.u.)": v, "Bus": b} for v, b in analysis.bus_voltages],
         columns=["OpenDSS Value (p.u.)", "Bus"],
     )
-    path = result_dir / "peak_voltages.csv"
+    path = RunArtifacts(result_dir).path("peak_voltages")
     pv_df.to_csv(path, header=True, index=False)
     written.append(path)
 
@@ -110,13 +112,13 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
         ],
         columns=["Bus", "Distance (km)", "OpenDSS Value (p.u.)"],
     )
-    path = result_dir / "bus_voltages.csv"
+    path = RunArtifacts(result_dir).path("bus_voltages")
     bv_df.to_csv(path, header=True, index=False)
     written.append(path)
 
     # Summary
     r = analysis.result
-    path = result_dir / "Summary_data.csv"
+    path = RunArtifacts(result_dir).path("summary")
     with open(path, "w", newline="") as fp:
         fp.write(
             "Total peak time real losses (kW),Total peak time circuit power (kW),"
@@ -126,7 +128,7 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
     written.append(path)
 
     # De-energized nodes
-    path = result_dir / "de-energized_nodes.csv"
+    path = RunArtifacts(result_dir).path("deenergized")
     with open(path, "w", newline="") as fp:
         fp.write("De-Energized Bus due to Open Switch (or Blown Fuse)\n")
         for node in analysis.deenergized_buses:
@@ -134,7 +136,7 @@ def write_snapshot_csvs(result_dir: Path, analysis: SnapshotAnalysis) -> list[Pa
     written.append(path)
 
     # Blown fuses
-    path = result_dir / "blown_fuses.csv"
+    path = RunArtifacts(result_dir).path("blown_fuses")
     with open(path, "w", newline="") as fp:
         fp.write("Blown Fuse\n")
         for fuse in analysis.blown_fuses:
@@ -170,7 +172,7 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
         }
         for s in samples
     ]
-    path = result_dir / "hosting_capacity.csv"
+    path = RunArtifacts(result_dir).path("hca")
     pd.DataFrame(rows).to_csv(path, index=False)
     return path
 
@@ -185,7 +187,7 @@ def write_protection_csv(result_dir: Path, rows: list[dict[str, Any]]) -> Path:
 
     result_dir = Path(result_dir)
     result_dir.mkdir(parents=True, exist_ok=True)
-    path = result_dir / "protection.csv"
+    path = RunArtifacts(result_dir).path("protection")
     columns = [
         "Bus",
         "Baseline Isc (kA)",
@@ -210,7 +212,7 @@ def write_stochastic_csv(run_dir: Path, result: Any) -> Path:
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     rows = [{"Trial": i, "HC (%)": hc} for i, hc in enumerate(result.trial_hc_pct)]
-    path = run_dir / "stochastic_hca.csv"
+    path = RunArtifacts(run_dir).path("stochastic_hca")
     pd.DataFrame(rows, columns=["Trial", "HC (%)"]).to_csv(path, index=False)
     return path
 
@@ -226,7 +228,7 @@ def write_smart_inverter_csv(result_dir: Path, result: dict[str, Any]) -> Path:
     result_dir = Path(result_dir)
     result_dir.mkdir(parents=True, exist_ok=True)
     rows = [{"Metric": key, "Value": value} for key, value in result.items()]
-    path = result_dir / "smart_inverter.csv"
+    path = RunArtifacts(result_dir).path("smart_inverter")
     pd.DataFrame(rows, columns=["Metric", "Value"]).to_csv(path, index=False)
     return path
 
@@ -249,7 +251,7 @@ def write_locational_hca_csv(result_dir: Path, results: list, feeder_label: str 
         }
         for r in results
     ]
-    path = result_dir / "locational_hca.csv"
+    path = RunArtifacts(result_dir).path("locational_hca")
     pd.DataFrame(rows).to_csv(path, index=False)
     return path
 
@@ -260,7 +262,7 @@ def write_sensitivity_csv(result_dir: Path, rows: list[dict[str, Any]]) -> Path:
 
     result_dir = Path(result_dir)
     result_dir.mkdir(parents=True, exist_ok=True)
-    path = result_dir / "sensitivity.csv"
+    path = RunArtifacts(result_dir).path("sensitivity")
     pd.DataFrame(rows).to_csv(path, index=False)
     return path
 
@@ -289,7 +291,7 @@ def write_timeseries_csv(result_dir: Path, results: list) -> Path:
         }
         for r in results
     ]
-    path = result_dir / "timeseries.csv"
+    path = RunArtifacts(result_dir).path("timeseries")
     pd.DataFrame(rows).to_csv(path, index=False)
     return path
 
@@ -342,44 +344,19 @@ def write_controls_comparison_csv(result_dir: Path, result: dict[str, Any]) -> P
             "Value": result.get("capacitor_present", False),
         },
     ]
-    path = result_dir / "controls_comparison.csv"
+    path = RunArtifacts(result_dir).path("controls")
     pd.DataFrame(rows).to_csv(path, index=False)
     return path
 
 
 def _read_run_csvs(run_dir: Path) -> dict:
-    """Load whatever snapshot/HCA CSVs exist in ``run_dir`` into DataFrames."""
-    import pandas as pd
+    """Load whatever run tables exist in ``run_dir``.
 
-    run_dir = Path(run_dir)
-    data: dict = {}
-    for key, fname in {
-        "peak_voltages": "peak_voltages.csv",
-        "bus_voltages": "bus_voltages.csv",
-        "under": "peak_under_voltages.csv",
-        "over": "peak_over_voltages.csv",
-        "xfmr": "peak_transformer_overloads.csv",
-        "line": "peak_line_overloads.csv",
-        "summary": "Summary_data.csv",
-        "hca": "hosting_capacity.csv",
-        "crosscheck": "crosscheck.csv",
-        "locational_hca": "locational_hca.csv",
-        "sensitivity": "sensitivity.csv",
-        "timeseries": "timeseries.csv",
-        "controls": "controls_comparison.csv",
-        "private_wire": "private_wire.csv",
-        "tea_results": "tea_results.csv",
-        "tea_sweep": "tea_sweep.csv",
-        "tea_tornado": "tea_tornado.csv",
-        "tea_dispatch": "tea_dispatch.csv",
-    }.items():
-        path = run_dir / fname
-        if path.exists():
-            try:
-                data[key] = pd.read_csv(path)
-            except pd.errors.EmptyDataError:
-                data[key] = pd.DataFrame()
-    return data
+    The 18 hard-coded file names this used to carry now live in
+    :data:`dss_grid.run_artifacts.ARTIFACTS`, which the writers above also
+    read — one module owns the run directory's shape (v3.1.0).
+    """
+    return RunArtifacts(Path(run_dir)).load_tables()
 
 
 def _controls_val(df: pd.DataFrame, metric: str, default: Any) -> Any:

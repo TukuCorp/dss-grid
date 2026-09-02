@@ -22,6 +22,8 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+from dss_grid.run_artifacts import RunArtifacts
+
 Provider = Literal["none", "anthropic", "openai-compatible"]
 
 PathArg = Annotated[str, "dss-grid:path"]
@@ -319,7 +321,7 @@ def _tool_run_study(config_file: PathArg) -> dict:
     cfg = load_study_config(Path(config_file))
     report = run_study(cfg, config_path=Path(config_file))
     hc_sg = hc_of = None
-    snapshot_path = Path(cfg.output_dir) / "snapshot.json"
+    snapshot_path = RunArtifacts(Path(cfg.output_dir)).path("snapshot")
     if snapshot_path.exists():
         payload = json.loads(snapshot_path.read_text(encoding="utf-8"))
         hc_sg = payload.get("hc_sg_pct")
@@ -726,7 +728,7 @@ class Agent:
             lines += ["", "## Techno-economic analysis", "", tea_narration]
 
         lines += ["", "## Interpretation", "", self._compare_prose(rows), ""]
-        out = output_dir / "REPORT.md"
+        out = RunArtifacts(output_dir).path("report_md")
         out.write_text("\n".join(lines), encoding="utf-8")
         return str(out)
 
@@ -737,11 +739,11 @@ class Agent:
         all_results: list[dict[str, Any]] = []
         breakeven_km: float | None = None
         for *_, run_dir in rows:
-            tea_csv = Path(run_dir) / "tea_results.csv"
+            tea_csv = RunArtifacts(Path(run_dir)).path("tea_results")
             if tea_csv.exists():
                 with open(tea_csv, encoding="utf-8") as fh:
                     all_results.extend(_csv.DictReader(fh))
-            sweep_csv = Path(run_dir) / "tea_sweep.csv"
+            sweep_csv = RunArtifacts(Path(run_dir)).path("tea_sweep")
             if sweep_csv.exists():
                 with open(sweep_csv, encoding="utf-8") as fh:
                     for row in _csv.DictReader(fh):
@@ -827,7 +829,7 @@ class Agent:
                         {"type": "tool_result", "tool_use_id": block.id, "content": content}
                     )
             messages.append({"role": "user", "content": tool_results})
-        out = output_dir / "REPORT.md"
+        out = RunArtifacts(output_dir).path("report_md")
         out.write_text(f"# dss-grid agent report\n\n**Goal:** {goal}\n\n{final_text}\n", "utf-8")
         return str(out)
 
@@ -870,7 +872,7 @@ class Agent:
                 except Exception as exc:
                     content = json.dumps({"error": str(exc)})
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
-        out = output_dir / "REPORT.md"
+        out = RunArtifacts(output_dir).path("report_md")
         out.write_text(f"# dss-grid agent report\n\n**Goal:** {goal}\n\n{final_text}\n", "utf-8")
         return str(out)
 

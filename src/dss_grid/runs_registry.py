@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from dss_grid import criteria
+from dss_grid.run_artifacts import RunArtifacts
 
 
 @dataclass
@@ -162,18 +163,18 @@ def _scan_one(run_dir: Path) -> RunRecord:
         hc_sg_pct = run_meta.get("hc_sg_pct")
         hc_of_pct = run_meta.get("hc_of_pct")
     if hc_sg_pct is None:
-        hc_json_path = run_dir / "hosting_capacity.json"
+        hc_json_path = RunArtifacts(run_dir).path("hca_result")
         if hc_json_path.exists():
             envelope = _load_json(hc_json_path)
             hc_sg_pct, hc_of_pct = _hc_from_result_samples(envelope.get("result", []))
 
     validation_passed: bool | None = None
-    validation_path = run_dir / "validation.json"
+    validation_path = RunArtifacts(run_dir).path("validation")
     if validation_path.exists():
         validation_passed = _load_json(validation_path).get("passed")
 
     stochastic_p50_pct: float | None = None
-    stochastic_path = run_dir / "stochastic.json"
+    stochastic_path = RunArtifacts(run_dir).path("stochastic")
     if stochastic_path.exists():
         stochastic_p50_pct = _load_json(stochastic_path).get("result", {}).get("p50_pct")
 

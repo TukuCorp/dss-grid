@@ -14,6 +14,7 @@ from typing import Any
 
 from dss_grid import criteria as _criteria
 from dss_grid.reporting.csv import _controls_val, _read_run_csvs
+from dss_grid.run_artifacts import RunArtifacts
 
 CRITERIA_CITATIONS: dict[str, str] = {c.key: c.citation for c in _criteria.CRITERIA}
 
@@ -441,19 +442,19 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         )
         md += "\n".join(lines)
 
-    validation_path = run_dir / "validation.json"
+    validation_path = RunArtifacts(run_dir).path("validation")
     if validation_path.exists():
         md += _render_validation_section(validation_path)
 
-    protection_path = run_dir / "protection.csv"
+    protection_path = RunArtifacts(run_dir).path("protection")
     if protection_path.exists():
         md += _render_protection_section(protection_path)
 
-    stochastic_path = run_dir / "stochastic.json"
+    stochastic_path = RunArtifacts(run_dir).path("stochastic")
     if stochastic_path.exists():
         md += _render_stochastic_section(stochastic_path, run_dir)
 
-    out = run_dir / "STUDY_REPORT.md"
+    out = RunArtifacts(run_dir).path("study_report_md")
     out.write_text(md, encoding="utf-8")
     return out
 
@@ -557,7 +558,7 @@ def _render_stochastic_section(stochastic_path: Path, run_dir: Path) -> str:
 
         trial_df = pd.DataFrame({"HC (%)": result.get("trial_hc_pct", [])})
         fig = _fig_stochastic_hc(trial_df)
-        png_path = run_dir / "stochastic_hc.png"
+        png_path = RunArtifacts(run_dir).path("stochastic_png")
         fig.write_image(str(png_path), width=1200, height=675, scale=2)
         lines.append(f"\n![Stochastic hosting-capacity distribution]({png_path.name})")
     except ImportError:

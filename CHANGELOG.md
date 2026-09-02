@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [3.1.0] - 2026-09-02
+
+Four architecture deepenings from a `/codebase` review of `main@99b38da`.
+One is a real bug fix; the rest narrow interfaces without changing results.
+
+### Fixed
+- **The agent and MCP hosting-capacity path ran unprovenanced and ignored the study config.** `agent._tool_sweep_hosting_capacity` called `sweep(master, pens)` with library-default thresholds, hard-coded its own penetration ladder, and never called `write_run_provenance` (0 calls in `agent.py` against 11 in `cli.py`), so agent- and MCP-driven runs produced no `manifest.json`/`run_meta.json` and silently screened against the wrong criteria. `test_agent_registry_parity.py` could not catch it: it checks tool count and schema shape, not that two paths produce the same run.
+
+### Added
+- `dss_grid.criteria.Screen` — one frozen module carrying all eight criterion thresholds plus the rules for defaulting them (`defaults()`, `from_config()`, `merged()`, `as_cache_params()`).
+- `dss_grid.runs.HcaRun` / `RunResult` — the run driver. `cli.hca`, `studies.run_study` and the agent tool all go through it; the CLI parses flags, the agent tool marshals JSON, neither orchestrates.
+- `dss_grid.pv_placement` — the OpenDSS PV/DER placement primitives, moved out of the criteria layer so `engine.py` stops importing it.
+- `dss_grid.run_artifacts.RunArtifacts` / `ARTIFACTS` — one declaration of the run directory's ~30 artifact names, replacing the copies in six modules.
+- Tests: `test_screen.py`, `test_run_driver_parity.py`, `test_session_ownership_shape.py`, `test_run_artifacts.py` (515 total, up from 488).
+
+### Changed — breaking
+- Sweep interfaces take `screen=Screen(...)` instead of eight threshold keywords: `sweep`, `exact_hosting_capacity`, `load_sweep`, `locational_hosting_capacity`, `stochastic_hosting_capacity`, `controls_comparison`, `smart_inverter_comparison`, `protection_report`, `hosting_capacity_hourly`, `solver.solve_timeseries`, `evaluation.evaluate_sample`. `sensitivity_sweep`'s `base_params=` dict is now `base_screen=`.
+- The `dss=None` twin pattern is gone from `solve_snapshot`, `analyze_snapshot`, `fault_study`, `solve_timeseries`, `exact_hosting_capacity`, `load_sweep` and `load_hosting_capacity` — every entry point opens a `DssSession` (the engine lock is re-entrant, so nesting is free). `sweep()`'s long-ignored `dss=` pass-through is deleted.
+
+### Interface narrowing (measured)
+| | before | after |
+|---|---|---|
+| `sweep` parameters | 20 | 12 |
+| `_exact_hosting_capacity` parameters | 18 | 14 |
+| `evaluate_sample` parameters | 12 | 5 |
+| `upper_pu` mentions in `hosting_capacity.py` | 44 | 10 |
+| `_pick()` uses in `cli.py` | 17 | 4 |
+| modules spelling run-artifact filenames | 6 | 1 |
+
+### Notes
+- Solve-cache keys are unchanged (`Screen.as_cache_params()` reproduces the previous block byte-for-byte), so existing cache directories stay valid. No golden values changed.
+- `RunArtifacts` owns *where* run artifacts live and how they are read/written. Analyses still serialise to CSV and the report still parses the frames back; carrying typed results end-to-end is a separate, larger change to the reporting stack.
+
 ## [3.0.0] - 2026-09-01
 
 ### Changed — breaking

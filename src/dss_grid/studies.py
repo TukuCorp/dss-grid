@@ -13,6 +13,7 @@ from typing import Any
 import pandas as pd
 
 from dss_grid.config import PrivateWireConfig, TEAConfig
+from dss_grid.run_artifacts import RunArtifacts
 
 
 def run_tea_study(
@@ -124,11 +125,11 @@ def run_tea_study(
     write_tea_outputs(output_dir, results, cashflows)
     if sweep_distance:
         sweep = breakeven_distance_sweep(cfg, profiles, inputs, client, far=scenario == "far")
-        pd.DataFrame(sweep).to_csv(output_dir / "tea_sweep.csv", index=False)
+        pd.DataFrame(sweep).to_csv(RunArtifacts(output_dir).path("tea_sweep"), index=False)
     if tornado:
         base = next((r for r in results if r.scenario == "private-wire"), results[0])
         pd.DataFrame(tornado_sensitivity(cfg, base)).to_csv(
-            output_dir / "tea_tornado.csv", index=False
+            RunArtifacts(output_dir).path("tea_tornado"), index=False
         )
     extra_inputs = [p for p in (load_profile_csv, pv_profile_csv) if p is not None]
     write_run_provenance(
@@ -286,7 +287,7 @@ def run_private_wire_study(
             "Remote BESS (kWh)": remote_bess_kwh,
         },
     ]
-    csv_path = output_dir / "private_wire.csv"
+    csv_path = RunArtifacts(output_dir).path("private_wire")
     pd.DataFrame(rows).to_csv(csv_path, index=False)
 
     return {

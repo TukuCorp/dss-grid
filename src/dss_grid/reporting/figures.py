@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dss_grid.reporting.csv import _controls_val, _read_run_csvs
+from dss_grid.run_artifacts import RunArtifacts
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -566,7 +567,7 @@ def write_html_report(run_dir: Path) -> Path:
         f"<h1>dss-grid run report &mdash; {run_dir.name}</h1>"
         f"<div class='wrap'>{body}</div></body></html>"
     )
-    out = run_dir / "report.html"
+    out = RunArtifacts(run_dir).path("report_html")
     out.write_text(page, encoding="utf-8")
     return out
 

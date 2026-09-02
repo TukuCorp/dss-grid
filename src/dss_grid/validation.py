@@ -17,6 +17,8 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
+from dss_grid.run_artifacts import RunArtifacts
+
 DEFAULT_TOLERANCES: dict[str, float] = {
     "voltage_rmse_pu": 1e-3,
     "voltage_max_abs_err_pu": 5e-3,
@@ -77,26 +79,33 @@ def _read_key_value_map(path: Path, key_col: str, value_col: str) -> dict[str, f
 
 
 def _voltage_map(directory: Path) -> dict[str, float]:
-    return _read_key_value_map(directory / "peak_voltages.csv", "Bus", "OpenDSS Value (p.u.)")
+    return _read_key_value_map(
+        RunArtifacts(directory).path("peak_voltages"), "Bus", "OpenDSS Value (p.u.)"
+    )
 
 
 def _violation_bus_set(directory: Path) -> set[str]:
     voltage_col = "OpenDSS Value (p.u.)"
     loading_col = "Loading (p.u.)"
     buses: set[str] = set()
-    buses |= set(_read_key_value_map(directory / "peak_under_voltages.csv", "Bus", voltage_col))
-    buses |= set(_read_key_value_map(directory / "peak_over_voltages.csv", "Bus", voltage_col))
+    buses |= set(_read_key_value_map(RunArtifacts(directory).path("under"), "Bus", voltage_col))
+    buses |= set(_read_key_value_map(RunArtifacts(directory).path("over"), "Bus", voltage_col))
     buses |= set(
-        _read_key_value_map(directory / "peak_transformer_overloads.csv", "Name", loading_col)
+        _read_key_value_map(RunArtifacts(directory).path("xfmr"), "Name", loading_col)
     )
-    buses |= set(_read_key_value_map(directory / "peak_line_overloads.csv", "Name", loading_col))
+    buses |= set(_read_key_value_map(RunArtifacts(directory).path("line"), "Name", loading_col))
     return buses
 
 
-def _loading_max_abs_err(computed_dir: Path, partner_dir: Path, fname: str) -> tuple[float, int]:
-    """Return ``(max_abs_error, n_shared)`` for a loading CSV's shared element names."""
-    got = _read_key_value_map(computed_dir / fname, "Name", "Loading (p.u.)")
-    exp = _read_key_value_map(partner_dir / fname, "Name", "Loading (p.u.)")
+def _loading_max_abs_err(computed_dir: Path, partner_dir: Path, kind: str) -> tuple[float, int]:
+    """Return ``(max_abs_error, n_shared)`` for a loading table's shared element names.
+
+    Takes a logical artifact kind rather than a file name: the partner snapshot
+    directories use the same layout as ours, so both sides resolve through
+    :class:`~dss_grid.run_artifacts.RunArtifacts`.
+    """
+    got = _read_key_value_map(RunArtifacts(computed_dir).path(kind), "Name", "Loading (p.u.)")
+    exp = _read_key_value_map(RunArtifacts(partner_dir).path(kind), "Name", "Loading (p.u.)")
     shared = set(got) & set(exp)
     if not shared:
         return 0.0, 0
@@ -106,7 +115,7 @@ def _loading_max_abs_err(computed_dir: Path, partner_dir: Path, fname: str) -> t
 def _summary_loss(directory: Path) -> float:
     import pandas as pd
 
-    path = directory / "Summary_data.csv"
+    path = RunArtifacts(directory).path("summary")
     if not path.exists():
         return 0.0
     df = pd.read_csv(path)
@@ -137,9 +146,9 @@ def compare_snapshot(computed_dir: Path, partner_dir: Path) -> ValidationMetrics
     violation_jaccard = 1.0 if not union else len(sc & sp) / len(union)
 
     xfmr_err, xfmr_n = _loading_max_abs_err(
-        computed_dir, partner_dir, "peak_transformer_overloads.csv"
+        computed_dir, partner_dir, "xfmr"
     )
-    line_err, line_n = _loading_max_abs_err(computed_dir, partner_dir, "peak_line_overloads.csv")
+    line_err, line_n = _loading_max_abs_err(computed_dir, partner_dir, "line")
 
     loss_c = _summary_loss(computed_dir)
     loss_p = _summary_loss(partner_dir)
@@ -274,8 +283,8 @@ def validate(
     passed = metrics.passes(tol)
 
     payload = {"metrics": metrics.to_dict(), "passed": passed, "tolerances": tol}
-    (output_dir / "validation.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    _write_validation_md(output_dir / "VALIDATION.md", metrics, tol, passed)
+    RunArtifacts(output_dir).write_json("validation", payload)
+    _write_validation_md(RunArtifacts(output_dir).path("validation_md"), metrics, tol, passed)
     write_run_provenance(
         output_dir,
         command="validate",

@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dss_grid.reporting.csv import _read_run_csvs
+from dss_grid.run_artifacts import RunArtifacts
 
 
 def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
@@ -159,7 +160,7 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         hca_block=hca_block,
         narrative=narrative,
     )
-    out = run_dir / "REPORT.md"
+    out = RunArtifacts(run_dir).path("report_md")
     out.write_text(md, encoding="utf-8")
     return out
 

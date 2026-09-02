@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from dss_grid.config import TEAConfig
+from dss_grid.run_artifacts import RunArtifacts
 
 
 def build_8760_profiles(
@@ -281,7 +282,7 @@ def _harvest_run_dir(run_dir: Path) -> dict[str, float]:
         for key in ("distance_km", "remote_pv_kw", "remote_bess_kw", "remote_bess_kwh"):
             if key in meta:
                 values[key] = float(meta[key])
-    hca_path = run_dir / "hosting_capacity.csv"
+    hca_path = RunArtifacts(run_dir).path("hca")
     if hca_path.exists():
         frame = pd.read_csv(hca_path)
         feasible = frame[frame.get("Total violations", 1) == 0]
@@ -290,7 +291,7 @@ def _harvest_run_dir(run_dir: Path) -> dict[str, float]:
                 values["hca_cap_kw"] = float(feasible["PV (kW)"].max())
             else:
                 values["hca_cap_kw"] = float(feasible["PV penetration (%)"].max())
-    pw_path = run_dir / "private_wire.csv"
+    pw_path = RunArtifacts(run_dir).path("private_wire")
     if pw_path.exists():
         row = pd.read_csv(pw_path).iloc[-1]
         values.update(
@@ -307,7 +308,8 @@ def read_run_inputs(run_dir: Path | None) -> dict[str, float]:
     run_dir = Path(run_dir)
     values = _harvest_run_dir(run_dir)
     pw_subdir = run_dir / "private-wire"
-    if (pw_subdir / "run_meta.json").exists() or (pw_subdir / "private_wire.csv").exists():
+    pw = RunArtifacts(pw_subdir)
+    if (pw_subdir / "run_meta.json").exists() or pw.exists("private_wire"):
         values.update(_harvest_run_dir(pw_subdir))
     return values
 
@@ -321,9 +323,9 @@ def write_tea_outputs(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([result.to_dict() for result in results]).to_csv(
-        output_dir / "tea_results.csv", index=False
+        RunArtifacts(output_dir).path("tea_results"), index=False
     )
-    pd.DataFrame(cashflows).to_csv(output_dir / "tea_cashflow.csv", index=False)
+    pd.DataFrame(cashflows).to_csv(RunArtifacts(output_dir).path("tea_cashflow"), index=False)
 
 
 def wire_capex_usd(length_km: float, cfg: TEAConfig, *, far: bool = False) -> float:

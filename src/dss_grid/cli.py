@@ -8,6 +8,7 @@ from typing import Any
 import typer
 
 from dss_grid import criteria
+from dss_grid.run_artifacts import RunArtifacts
 
 app = typer.Typer(
     name="dss-grid",
@@ -580,7 +581,7 @@ def crosscheck(
                     "abs diff": float("nan"),
                 }
             )
-    csv_path = output_dir / "crosscheck.csv"
+    csv_path = RunArtifacts(output_dir).path("crosscheck")
     pd.DataFrame(rows).to_csv(csv_path, index=False)
 
     exceed = result.exceedances(tol)

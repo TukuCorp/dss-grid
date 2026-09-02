@@ -24,7 +24,7 @@ in dependency order. Vocabulary: module / interface / depth / seam / adapter / l
       already an `RLock`, so nesting `DssSession()` is safe and the parameter is dead
       weight (`sweep()` already ignores its copy, `# noqa: ARG001`). Delete the twins.
       Also fix the invariant `engine.py`'s docstring claims but `place_pv` breaks.
-- [ ] **PHASE-D — `RunArtifacts`: give the Run directory an interface** (review candidate 3)
+- [x] **PHASE-D — `RunArtifacts`: give the Run directory an interface** (review candidate 3)
       22 filenames + their column names are known independently by six modules
       (`_read_run_csvs` hard-codes 18). One module owns the Run directory's shape;
       writers `put`, readers `get` typed results.
@@ -375,3 +375,30 @@ far from universal despite the README's claim. All six phases shipped, one relea
   `reports/2026-07-17-final-phase-01-02-protection-stochastic.html` (phases 1–2 of this plan).
 - **Deck:** `present/dss-grid-hosting-capacity.pptx` (legacy, template-based) and the new
   generic `dss-grid study --deck` builder for any run.
+
+### Review / results (2026-09-02)
+
+All four **Strong** candidates shipped as v3.1.0 on `refactor/deepen-architecture`.
+515 tests pass (from 488); ruff and mypy clean; no golden values changed.
+
+- **PHASE-A** `criteria.Screen`. `sweep` 20p->12p, `_exact_hosting_capacity` 18p->14p,
+  `evaluate_sample` 12p->5p; `upper_pu` mentions in `hosting_capacity.py` 44->10;
+  `_pick()` uses in `cli.py` 17->4. Cache keys byte-identical, so existing cache
+  directories stay valid.
+- **PHASE-B** `runs.HcaRun`. Fixed a live divergence, not a smell: the agent/MCP
+  path ran with default thresholds and wrote no provenance at all.
+- **PHASE-C** the `dss=None` twins deleted (7 functions). Also moved the PV-placement
+  primitives to `pv_placement.py` so `engine.py` stops importing the criteria layer --
+  the layering its own docstring already asserted but `place_pv` broke.
+- **PHASE-D** `run_artifacts.RunArtifacts`. Modules spelling run-artifact filenames
+  6 -> 1, enforced by a test.
+
+**Not done (deliberately, scoped out):** the deeper half of review candidate 3 --
+carrying typed results end-to-end so `write_study_report` (394 lines) stops
+re-parsing CSVs it wrote minutes earlier. `RunArtifacts` owns *where* artifacts
+live and how they are read/written; the serialise-then-reparse round trip
+remains. That is a rewrite of the reporting stack and wants its own plan.
+
+**Also not done:** review candidates 5 (retire the `reporter.py` facade -- 102 lines,
+0 definitions, 20 private re-exports) and 6 (a `Criterion` that evaluates itself),
+which were rated *Worth exploring* and *Speculative*.
