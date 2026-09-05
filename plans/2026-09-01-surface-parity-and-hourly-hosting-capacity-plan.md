@@ -425,40 +425,40 @@ route every call site through them, give the stochastic path a scenario axis and
 aggregation rule, and add the parity test that would have caught the divergence.
 
 **Tasks**
-- [ ] TASK-01-01: Add `DEFAULT_SCENARIOS`, `DEFAULT_PENETRATIONS_PCT`, `default_scenarios()`
+- [x] TASK-01-01: Add `DEFAULT_SCENARIOS`, `DEFAULT_PENETRATIONS_PCT`, `default_scenarios()`
       and `default_penetrations_pct()` to `src/dss_grid/criteria.py` per S1, placed
       immediately after `LOCATIONAL_CRITERIA`. Use only the standard library (CON-001).
       Document in each docstring that the accessors return fresh mutable copies and why.
-- [ ] TASK-01-02: Change `sweep`'s `scenarios is None` branch
+- [x] TASK-01-02: Change `sweep`'s `scenarios is None` branch
       (`src/dss_grid/hosting_capacity.py:329-330`) from
       `[{"name": "peak", "load_mult": 1.0}]` to `criteria.default_scenarios()`. This is the
       F1 fix. Leave every other line of `sweep` unchanged.
-- [ ] TASK-01-03: Replace the four remaining inline `peak + min_load` literals in
+- [x] TASK-01-03: Replace the four remaining inline `peak + min_load` literals in
       `src/dss_grid/hosting_capacity.py` (`:1274-1279` in `locational_hosting_capacity`,
       `:1775-1780` in `controls_comparison`, `:1854-1859` in `smart_inverter_comparison`,
       `:1926-1931` in `sensitivity_sweep`) with `criteria.default_scenarios()`.
-- [ ] TASK-01-04: Replace the two inline `peak + min_load` literals in `src/dss_grid/cli.py`
+- [x] TASK-01-04: Replace the two inline `peak + min_load` literals in `src/dss_grid/cli.py`
       (`:280-285` in `hca`, `:425-430` in `hca_map`) with `criteria.default_scenarios()`,
       and the ladder literal at `:277` with `criteria.default_penetrations_pct()`.
-- [ ] TASK-01-05: Change `ScenarioConfig.scenarios`' `default_factory`
+- [x] TASK-01-05: Change `ScenarioConfig.scenarios`' `default_factory`
       (`src/dss_grid/config.py:18-22`) to build `Scenario` models from
       `criteria.DEFAULT_SCENARIOS`, and both ladder `default_factory` lambdas
       (`config.py:49`, `config.py:157`) to `list(criteria.DEFAULT_PENETRATIONS_PCT)`.
       Keep the field names, types, and YAML schema byte-identical.
-- [ ] TASK-01-06: Replace the ladder literal at `hosting_capacity.py:1774`
+- [x] TASK-01-06: Replace the ladder literal at `hosting_capacity.py:1774`
       (`controls_comparison`) with `criteria.default_penetrations_pct()`. Leave
       `smart_inverter_comparison`'s `[0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0]`
       (`:1853`) and `sensitivity_sweep`'s `[0.0, 50.0, 100.0, 150.0, 200.0]` (`:1924`)
       as literals per ASM-002, adding a one-line comment at each explaining that the wider /
       narrower ladder is deliberate and naming the reason.
-- [ ] TASK-01-07: Add a `scenarios: list[dict[str, Any]] | None = None` keyword parameter to
+- [x] TASK-01-07: Add a `scenarios: list[dict[str, Any]] | None = None` keyword parameter to
       `stochastic_hosting_capacity` (`hosting_capacity.py:1450`), resolving `None` to
       `criteria.default_scenarios()`. Thread the resolved scenario's name and `load_mult`
       into `_stochastic_trial_violation_free`, replacing its hardcoded
       `scenario="peak"` (`:1437`) and adding a `load_mult: float` parameter it passes to the
       solve. Add the resolved scenarios to `StochasticHCResult` as
       `scenarios: list[dict[str, Any]]` so provenance can record them.
-- [ ] TASK-01-08: Replace `max(violation_free_levels) if violation_free_levels else 0.0`
+- [x] TASK-01-08: Replace `max(violation_free_levels) if violation_free_levels else 0.0`
       (`hosting_capacity.py:1536`) with a call to `criteria.hosting_capacity_overall` over
       the trial's `(scenario, penetration_pct, converged, violations)` entries per S2. A
       trial evaluates every `(scenario, level)` pair, so its HC is already the minimum across
@@ -467,16 +467,16 @@ aggregation rule, and add the parity test that would have caught the divergence.
 - [ ] TASK-01-09: Record the resolved scenarios in `stochastic.json` beside the existing
       `criteria_evaluated`, via `src/dss_grid/cli.py`'s `stochastic` command provenance
       block and `dump_result_json`.
-- [ ] TASK-01-10: Add `tests/test_surface_parity.py` asserting that, for
+- [x] TASK-01-10: Add `tests/test_surface_parity.py` asserting that, for
       `tests/fixtures/mini/Master.dss` and `tests/fixtures/regulated/Master.dss`, the
       hosting capacity returned by (a) `hosting_capacity.sweep` with no `scenarios`,
       (b) the agent registry's `sweep_hosting_capacity` tool, and (c) `dss-grid hca` invoked
       through `typer.testing.CliRunner` are all equal, for both ICA-SG and ICA-OF.
-- [ ] TASK-01-11: Add `tests/test_default_envelope.py` — a structural guard asserting that
+- [x] TASK-01-11: Add `tests/test_default_envelope.py` — a structural guard asserting that
       `grep`-equivalent scans of `src/dss_grid/**/*.py` find no literal
       `"load_mult": 0.3` and no literal `[0.0, 25.0, 50.0, 100.0, 150.0, 200.0]` outside
       `criteria.py`. Implement with `pathlib.Path.rglob` + string search, no subprocess.
-- [ ] TASK-01-12: Run the full suite. Record every test whose literal moved and update only
+- [x] TASK-01-12: Run the full suite. Record every test whose literal moved and update only
       those, to the newly measured value. Do not weaken any assertion (ASM-003). Expect
       movement in `tests/test_agent_registry_parity.py`, `tests/test_phase5_agent.py`, and
       any golden captured from a `scenarios`-less `sweep`.
@@ -484,7 +484,7 @@ aggregation rule, and add the parity test that would have caught the divergence.
       envelope and the `0/25/50/100/150/200` ladder are single-sourced in
       `dss_grid.criteria`, and that the agent, MCP, CLI, and `dss-grid study` surfaces are
       guaranteed by test to return the same headline number.
-- [ ] TASK-01-14: Bump `pyproject.toml` to `3.0.0`, add a `## [3.0.0]` CHANGELOG entry with a
+- [x] TASK-01-14: Bump `pyproject.toml` to `3.0.0`, add a `## [3.0.0]` CHANGELOG entry with a
       `### Changed — breaking` block giving the before/after agent-surface hosting capacity
       for `mini` (200→150 ICA-SG, 50→25 ICA-OF) and stating that stochastic P10/P50/P90 now
       bind on the minimum scenario. Push, verify CI green, then push the tag `v3.0.0` alone.
@@ -589,15 +589,15 @@ Replace the name-suffix confinement heuristic with a declared, test-enforced con
 happen to end in `_file` or `_dir`.
 
 **Tasks**
-- [ ] TASK-02-01: Add `PathArg = Annotated[str, "dss-grid:path"]` to `src/dss_grid/agent.py`
+- [x] TASK-02-01: Add `PathArg = Annotated[str, "dss-grid:path"]` to `src/dss_grid/agent.py`
       near the `Provider` alias, and export it from the module's public names.
-- [ ] TASK-02-02: Add `_path_args_from_signature(fn)` to `src/dss_grid/agent.py` per S3,
+- [x] TASK-02-02: Add `_path_args_from_signature(fn)` to `src/dss_grid/agent.py` per S3,
       raising `TypeError` naming the function when `typing.get_type_hints(fn, include_extras=True)`
       cannot be resolved — matching `_schema_from_signature`'s existing loud-failure contract.
-- [ ] TASK-02-03: Add `path_args: tuple[str, ...] = ()` to the `Tool` dataclass
+- [x] TASK-02-03: Add `path_args: tuple[str, ...] = ()` to the `Tool` dataclass
       (`agent.py:46-53`) and populate it in `build_default_registry`'s local `_register`
       helper (`agent.py:470-472`) from `_path_args_from_signature(fn)`.
-- [ ] TASK-02-04: Annotate every path parameter of every `_tool_*` function in
+- [x] TASK-02-04: Annotate every path parameter of every `_tool_*` function in
       `src/dss_grid/agent.py` with `PathArg`: `discover_feeders(root)`,
       `solve_snapshot(master_file, output_dir)`, `sweep_hosting_capacity(master_file, output_dir)`,
       `write_report(run_dir)`, `locational_hc_map(master_file, output_dir)`,
@@ -610,11 +610,11 @@ happen to end in `_file` or `_dir`.
       `batch_solve(root, output_dir)`, `write_charts(run_dir, output_dir)`,
       `runs_list(runs_root)`, `runs_diff(run_a, run_b)`. Verify no schema changes result
       (see Test Specs).
-- [ ] TASK-02-05: Change `build_server`'s confinement loop (`src/dss_grid/mcp_server.py:147-159`)
+- [x] TASK-02-05: Change `build_server`'s confinement loop (`src/dss_grid/mcp_server.py:147-159`)
       to iterate the tool's declared `path_args` intersected with the supplied arguments.
       Look the tool up by name from the registry; when a name is unknown, reject the call with
       the existing JSON error shape rather than dispatching it.
-- [ ] TASK-02-06: Delete `_PATH_ARG_SUFFIXES` (`mcp_server.py:39`) and `_path_arg_keys`
+- [x] TASK-02-06: Delete `_PATH_ARG_SUFFIXES` (`mcp_server.py:39`) and `_path_arg_keys`
       (`mcp_server.py:64-66`), and update the module docstring (`:14-16`) and
       `build_server`'s docstring (`:110-115`) to describe the declared contract instead of
       the suffix rule.
@@ -623,11 +623,11 @@ happen to end in `_file` or `_dir`.
       tests that a call to `batch_solve`, `discover_feeders`, `runs_diff`, `runs_list`, and
       `tea_study` with an argument outside `root` is rejected with the
       `"resolves outside the permitted root"` error and never reaches the tool.
-- [ ] TASK-02-08: Update the MCP trust-boundary paragraph in `README.md` (currently
+- [x] TASK-02-08: Update the MCP trust-boundary paragraph in `README.md` (currently
       "confine every tool's `*_file`/`*_dir` arguments") to state that confinement now covers
       every declared path argument and is test-enforced, and fix the stale "15 tools" in the
       same section to 20.
-- [ ] TASK-02-09: Extend `tests/test_cli_surface.py` with
+- [x] TASK-02-09: Extend `tests/test_cli_surface.py` with
       `test_readme_tool_count_matches_registry`, parsing the MCP paragraph's tool count from
       `README.md` and asserting it equals `len(build_default_registry().names())`.
 - [ ] TASK-02-10: Bump `pyproject.toml` to `3.1.0`, add the `## [3.1.0]` CHANGELOG entry
@@ -746,7 +746,7 @@ quickstart.
       (`locational_hca.csv`, `controls_comparison.csv`, `smart_inverter.csv`,
       `stochastic_hca.csv` + `stochastic.json`), each CSV is non-empty, and with all four
       false none of them exists. Mark the all-four-enabled test `@pytest.mark.slow`.
-- [ ] TASK-03-08: Add `hosting_capacity_kw(samples: list[HCSample]) -> float` and
+- [x] TASK-03-08: Add `hosting_capacity_kw(samples: list[HCSample]) -> float` and
       `binding_scenario(samples: list[HCSample]) -> str` to
       `src/dss_grid/hosting_capacity.py` per S5.
 - [ ] TASK-03-09: Use them in `_study_executive_summary`
@@ -1112,18 +1112,18 @@ repository it did not author, using it to validate the new path on an unbalanced
 regulator-equipped circuit.
 
 **Tasks**
-- [ ] TASK-06-01: Add `pv_mult` support to the sweep loop per ASM-005/S4. In
+- [x] TASK-06-01: Add `pv_mult` support to the sweep loop per ASM-005/S4. In
       `src/dss_grid/hosting_capacity/sweep.py`, read `sc.get("pv_mult", 1.0)` alongside
       `load_mult` and multiply the placement factor by it before calling
       `session.place_pv(factor)`. A scenario dict without `pv_mult` must behave exactly as
       today — assert this with the existing goldens.
-- [ ] TASK-06-02: Add `hourly_scenarios(n_steps: int = 24, load_shape=None, pv_shape=None)`
+- [x] TASK-06-02: Add `hourly_scenarios(n_steps: int = 24, load_shape=None, pv_shape=None)`
       to `src/dss_grid/criteria.py`… **no** — put it in `src/dss_grid/profiles.py`, which
       already owns shape ingestion and has no OpenDSS dependency. It builds the S4 scenario
       list, defaulting to `solver.synthetic_load_shape(n_steps)` and
       `solver.synthetic_pv_shape(n_steps)` when shapes are not supplied, and validating that
       any supplied shape has length `n_steps` (raising `ValueError` naming the mismatch).
-- [ ] TASK-06-03: Add `hosting_capacity_hourly(...)` to
+- [x] TASK-06-03: Add `hosting_capacity_hourly(...)` to
       `src/dss_grid/hosting_capacity/sweep.py`, returning an `HourlyHCResult` dataclass
       carrying the sample list, the per-hour ICA-SG and ICA-OF dicts, the overall values, and
       the binding hour label (lowest HC, ties broken by lowest hour index).
