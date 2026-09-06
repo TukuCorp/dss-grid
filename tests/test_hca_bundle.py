@@ -182,6 +182,68 @@ def test_hourly_cli_path_persists_typed_envelope(tmp_path: Path, monkeypatch) ->
     assert (out / "hosting_capacity.csv").exists()
 
 
+def test_reported_hc_equals_hcarun_hc_without_csv(tmp_path: Path) -> None:
+    """Reported HC equals HcaRun HC — even when the CSV adapter is gone.
+
+    This is the correctness bug candidate 4 exists to close: headlines must
+    come from the typed envelope, never from CSV strings.
+    """
+    import pytest as _pytest
+
+    _pytest.importorskip("opendssdirect")
+
+    from dss_grid.reporting.narrative import write_markdown_report
+    from dss_grid.reporting.study import write_study_report
+    from dss_grid.runs import HcaRun
+
+    mini = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
+    run = HcaRun(
+        master_file=mini, output_dir=tmp_path, penetrations_pct=[0.0, 50.0]
+    ).execute()
+    assert run.hc_sg_pct > 0, "ladder must yield a nonzero HC for this test"
+    (tmp_path / "hosting_capacity.csv").unlink()
+
+    study = write_study_report(tmp_path).read_text(encoding="utf-8")
+    assert f"is {run.hc_sg_pct:g}% overall" in study
+    assert run.binding_criterion_sg in study
+
+    narrative = write_markdown_report(tmp_path).read_text(encoding="utf-8")
+    assert f"{run.hc_sg_pct:g}%" in narrative
+
+
+def test_reported_hc_ignores_divergent_csv(tmp_path: Path) -> None:
+    """A tampered CSV must not move the reported headline off the typed truth."""
+    import pytest as _pytest
+
+    _pytest.importorskip("opendssdirect")
+
+    from dss_grid.reporting.study import write_study_report
+    from dss_grid.runs import HcaRun
+
+    mini = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
+    run = HcaRun(
+        master_file=mini, output_dir=tmp_path, penetrations_pct=[0.0, 50.0]
+    ).execute()
+    assert run.hc_sg_pct > 0, "ladder must yield a nonzero HC for this test"
+
+    csv_path = tmp_path / "hosting_capacity.csv"
+    lines = csv_path.read_text(encoding="utf-8").splitlines()
+    header, rows = lines[0], lines[1:]
+    # Poison every data row: a violation at every level, so a CSV-derived
+    # overall HC would collapse to 0%.
+    cols = header.split(",")
+    poisoned = []
+    for row in rows:
+        cells = row.split(",")
+        for col in ("Overvoltages", "Undervoltages", "Transformer overloads", "Line overloads"):
+            cells[cols.index(col)] = "99"
+        poisoned.append(",".join(cells))
+    csv_path.write_text("\n".join([header, *poisoned]) + "\n", encoding="utf-8")
+
+    study = write_study_report(tmp_path).read_text(encoding="utf-8")
+    assert f"is {run.hc_sg_pct:g}% overall" in study
+
+
 def test_registry_agrees_with_bundle(tmp_path: Path) -> None:
     from dss_grid.runs_registry import _hc_from_result_samples
 

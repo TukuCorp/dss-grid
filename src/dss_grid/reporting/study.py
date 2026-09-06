@@ -100,12 +100,30 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
 
     hca = data.get("hca")
     hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
+    # Headlines come from the typed HCA bundle, never from CSV strings: the
+    # CSV is an adapter rendering, so a tampered or stale CSV must not move
+    # the reported numbers. Legacy run dirs (CSV, no JSON) keep the old
+    # recompute verbatim as a fallback.
+    bundle = RunArtifacts(run_dir).get_hca()
     hc_sg_peak = hc_of_peak = hc_sg_min = hc_of_min = 0.0
     hc_sg_overall = hc_of_overall = 0.0
     hc_sg_kw = 0.0
     binding = binding_sg = binding_of = "none"
     binding_scenario = "n/a"
-    if hca_rows:
+    if bundle is not None:
+        summary = bundle.summary
+        hc_sg_peak = summary.hc_sg_by_scenario.get("peak", 0.0)
+        hc_sg_min = summary.hc_sg_by_scenario.get("min_load", 0.0)
+        hc_of_peak = summary.hc_of_by_scenario.get("peak", 0.0)
+        hc_of_min = summary.hc_of_by_scenario.get("min_load", 0.0)
+        hc_sg_overall = summary.hc_sg_pct
+        hc_of_overall = summary.hc_of_pct
+        hc_sg_kw = summary.hc_sg_kw
+        binding_sg = summary.binding_sg
+        binding_of = summary.binding_of
+        binding = summary.binding_of
+        binding_scenario = summary.binding_scenario
+    elif hca_rows:
         def _scenario_entries(
             rows: list[dict[str, Any]], of: bool
         ) -> list[tuple[str, float, bool, int]]:
@@ -191,20 +209,31 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
                 "those buses."
             )
 
+    if bundle is not None:
+        typed_samples = bundle.samples
+
+        def _violations(key: str, scenario: str) -> int:
+            criterion = _criteria.criterion_by_key(key)
+            return sum(
+                _criteria.count_from(sample, criterion)
+                for sample in typed_samples
+                if sample.get("scenario", "peak") == scenario
+            )
+    else:
+
+        def _violations(key: str, scenario: str) -> int:
+            if key == "reverse_flow":
+                return _count_rev(hca_rows, scenario)
+            return _count_col(
+                hca_rows, _criteria.criterion_by_key(key).csv_column, scenario
+            )
+
     criteria_results = [
         {
             "name": c.label,
             "description": c.description,
-            "violations_peak": (
-                _count_rev(hca_rows, "peak")
-                if c.key == "reverse_flow"
-                else _count_col(hca_rows, c.csv_column, "peak")
-            ),
-            "violations_min_load": (
-                _count_rev(hca_rows, "min_load")
-                if c.key == "reverse_flow"
-                else _count_col(hca_rows, c.csv_column, "min_load")
-            ),
+            "violations_peak": _violations(c.key, "peak"),
+            "violations_min_load": _violations(c.key, "min_load"),
             "binding": binding == c.key,
         }
         for c in _criteria.CRITERIA
@@ -360,11 +389,11 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         binding_sg=binding_sg,
         binding_of=binding_of,
         binding_scenario=binding_scenario,
-        n_under=_count_col(hca_rows, "Undervoltages", "peak"),
-        n_over=_count_col(hca_rows, "Overvoltages", "peak"),
-        n_xfmr=_count_col(hca_rows, "Transformer overloads", "peak"),
-        n_line=_count_col(hca_rows, "Line overloads", "peak"),
-        n_rev=_count_rev(hca_rows, "peak"),
+        n_under=_violations("undervoltage", "peak"),
+        n_over=_violations("overvoltage", "peak"),
+        n_xfmr=_violations("xfmr_overload", "peak"),
+        n_line=_violations("line_overload", "peak"),
+        n_rev=_violations("reverse_flow", "peak"),
         use_llm=use_llm,
     )
     recommendations = (
