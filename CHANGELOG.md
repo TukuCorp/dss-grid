@@ -4,6 +4,96 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [3.5.0] - 2026-09-06
+
+Hourly hosting capacity, validated on the first feeder this repo did not
+author itself — the IEEE 13 Node Test Feeder.
+
+### Added
+- `dss-grid hca --hourly` (with `--n-steps`, default 24, plus
+  `--load-profile` / `--pv-profile`): sweeps the `profiles.hourly_scenarios`
+  set, prints the overall ICA-SG/ICA-OF plus the binding hour, and writes
+  `hourly_hca.csv` (`Hour,Load multiplier,PV multiplier,ICA-SG (%),ICA-OF (%)`)
+  beside the usual `hosting_capacity.csv`. Run provenance records `n_steps`,
+  the profile sources, and the resolved scenarios.
+- `hosting_capacity.hosting_capacity_hourly` + `HourlyHCResult` (samples,
+  per-hour ICA-SG/ICA-OF, overall values, binding hour — lowest HC, ties by
+  lowest hour index); `pv_mult` on the sweep scenario dict (default 1.0,
+  scales the placed rating, never the ladder label).
+- `docs/methodology.md`: all 8 criteria with definitions and default
+  thresholds, the ICA-SG/ICA-OF split, the S1 clean-prefix rule, why the
+  overall value is the minimum across scenarios, and the hourly method.
+- `tests/fixtures/ieee13/`: the IEEE 13 Node Test Feeder vendored
+  byte-identical from `dss-extensions/electricdss-tst` (BSD-3-Clause; notice,
+  licence text, and source URLs in `LICENSE-NOTICE.md`) with this repo's own
+  `Master.dss` redirect and study bounds (`upper_pu: 1.06`, `lower_pu: 0.90`,
+  `transformer_max_pu: 1.25`, `line_max_pu: 1.55`).
+- Tests: `test_hourly_hc.py`, `test_ieee13_fixture.py`; `## Hourly hosting
+  capacity` study section; hourly HC-vs-hour figure (binding hour marked) in
+  the HTML report and PNG charts.
+
+### Fixed
+- `cli.hca` now resolves the binding scenario via
+  `hosting_capacity.binding_scenario` (S5 sorted-name ties) instead of an
+  insertion-order `min()` over per-scenario values.
+
+### Measured
+- `mini` hourly (ladder `0/25/50/100/150/200`, 24 steps, 144 samples):
+  overall ICA-SG 200 (binding hour `h00`; every hour clean through 200 —
+  night hours place no PV, midday load absorbs full PV), ICA-OF 50.
+- `ieee13` under its study bounds: base case clean at pen-0 in both
+  scenarios; ICA-SG 25.0 / ICA-OF 25.0 binding on `flicker`;
+  `candidate_buses` 10; locational 10 results spanning 0 kVA to positive;
+  hourly 144 samples at ICA-SG/OF 25.0, binding hour `h10`.
+
+## [3.4.0] - 2026-09-04
+
+Pure-move split of `hosting_capacity.py` into the `hosting_capacity/`
+package — no behaviour change, no signature change.
+
+### Changed
+- `src/dss_grid/hosting_capacity.py` (1,971 lines) becomes six modules:
+  `placement.py`, `aggregate.py`, `sweep.py`, `locational.py`,
+  `comparisons.py`, plus `__init__.py` with explicit re-exports and
+  `__all__`; `protection_report` moves to its natural home in
+  `protection.py` (re-exported so existing imports keep working).
+- Proven value-neutral by the six `*_pre_inplace.json` goldens, the three
+  `*_pre_multitrial.json` goldens, and the committed
+  `hosting_capacity_exports.json` export-set golden (every pre-split name,
+  including the private placement helpers `engine.place_pv` imports, still
+  resolves; no test file's imports changed).
+
+## [3.3.0] - 2026-09-03
+
+Solve-protocol parity across every multi-solve path: one circuit parse per
+scenario, in-place element resizing between levels.
+
+### Changed
+- `Redirect` counts collapse: stochastic 41→1 per 10-trial run, locational
+  3→1 per job, sweep 12→2 per scenario set — via `DssSession.trials` /
+  `MultiTrialHandle` and the memoized QSTS step evaluator.
+- `CACHE_SCHEMA` 3→4: the in-place protocol converges to
+  tolerance-slop-different continuous values than pre-change entries stored
+  under identical keys, so stale entries are never served. Sweep goldens
+  re-baselined on continuous fields only (discrete verdict fields identical).
+
+## [3.2.0] - 2026-09-02
+
+Every run output reaches a reader, and the published wheel runs end to end.
+
+### Added
+- `## Smart-inverter hosting-capacity uplift` study section plus the grouped
+  plain-vs-smart bar in the HTML report and PNG charts (`smart_inverter.csv`
+  is no longer write-only).
+- `run_study`'s opt-in analyses (`run_locational`, `run_controls`,
+  `run_smart_inverter`, `run_stochastic`) now receive the study's `cache`
+  and resolved scenarios instead of library defaults.
+- Hosting capacity reported in MW/kW alongside percent
+  (`format_capacity_kw`: `8.40 MW (150% of connected load)`).
+- REopt replay fixtures packaged at `src/dss_grid/data/reopt/` (shipped in
+  the wheel) with `tests/fixtures/reopt/` kept as a source-checkout fallback,
+  so `dss-grid tea --scenario all` works from a `pip install`.
+
 ## [3.1.0] - 2026-09-02
 
 Four architecture deepenings from a `/codebase` review of `main@99b38da`.

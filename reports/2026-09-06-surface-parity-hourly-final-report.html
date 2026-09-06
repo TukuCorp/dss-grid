@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dss-grid v3.1.0 → v3.5.0 — Surface Parity Plan Completion Report</title>
+<style>
+  body{font-family:Inter,system-ui,sans-serif;max-width:980px;margin:32px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+  h1{font-size:26px;border-bottom:3px solid #0f766e;padding-bottom:8px}
+  h2{font-size:20px;color:#0f766e;margin-top:32px;border-bottom:1px solid #e5e7eb;padding-bottom:4px}
+  table{border-collapse:collapse;width:100%;margin:12px 0}
+  th,td{border:1px solid #d1d5db;padding:6px 10px;text-align:left;font-size:14px}
+  th{background:#f0fdfa}
+  .metric{display:inline-block;background:#ecfdf5;border:1px solid #6ee7b7;padding:2px 8px;border-radius:8px;font-weight:600;font-size:13px;margin:2px 4px}
+  .warn{background:#fef3c7;border-color:#fcd34d}
+  pre{background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:6px;overflow:auto;font-size:13px}
+  .kpi{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}
+  .kpi div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;flex:1;min-width:160px;text-align:center}
+  .kpi b{font-size:22px;display:block;color:#0f766e}
+</style>
+</head>
+<body>
+<h1>Surface Parity, Solve Protocol &amp; Hourly Hosting Capacity — completion (v3.5.0)</h1>
+<p><b>Date:</b> 2026-09-06 &nbsp;|&nbsp; <b>Plan:</b> <code>plans/2026-09-01-surface-parity-and-hourly-hosting-capacity-plan.md</code> &nbsp;|&nbsp; <b>Branch:</b> <code>main</code> &nbsp;|&nbsp; <b>Version:</b> 3.1.0 → 3.5.0</p>
+<div class="kpi">
+  <div><b>568</b>tests passed, 0 failed</div>
+  <div><b>89%</b>coverage (gate ≥ 86%)</div>
+  <div><b>150/25</b>ICA-SG/OF on mini, all surfaces</div>
+  <div><b>41→1</b>stochastic Redirects</div>
+  <div><b>200/h00</b>mini hourly HC / binding hour</div>
+  <div><b>25/flicker</b>IEEE 13 HC / binding criterion</div>
+</div>
+
+<h2>1. Per-phase proof</h2>
+<table>
+<tr><th>Phase</th><th>Key change</th><th>Command</th><th>Output</th></tr>
+<tr><td>PHASE-01 close-out</td><td>stochastic.json records resolved scenarios; README + docs/cli.md single-source statement</td><td><code>uv run dss-grid hca tests/fixtures/mini/Master.dss --output-dir /tmp/hca-cached</code> (default cache)</td><td><span class="metric">ICA-SG 150% / ICA-OF 25%, binding min_load</span> — cached and --no-cache agree</td></tr>
+<tr><td>PHASE-02 close-out</td><td>test_path_confinement rewritten: _NOT_A_PATH map (empty), S3 completeness guard, 6 boundary rejections</td><td><code>uv run python -m pytest tests/test_path_confinement.py -q</code></td><td><span class="metric">11 passed</span>; <code>grep _PATH_ARG_SUFFIXES|_path_arg_keys src/</code> → no matches</td></tr>
+<tr><td>PHASE-03 (v3.2.0)</td><td>smart-inverter report section + figure; studies cache/scenario forwarding; MW/kW figures; REopt fixtures packaged at src/dss_grid/data/reopt/</td><td><code>uv run python -m pytest tests/test_output_reachability.py tests/test_study_composition.py tests/test_wheel_contents.py -q</code></td><td><span class="metric">all pass</span>; studies.py previously-missing lines covered; wheel holds 8 reopt JSONs</td></tr>
+<tr><td>PHASE-04 (v3.3.0)</td><td>MultiTrialHandle + DssSession.trials; in-place stochastic + coarse-scan; CACHE_SCHEMA 3→4; sweep one-parse-per-scenario</td><td><code>uv run python -m pytest tests/test_solve_protocol.py tests/test_inplace_trials.py -q</code></td><td><span class="metric">pass</span>; Redirect 41→1 stochastic, 3→1 locational, 12→2 sweep; 3 pre-change goldens exact</td></tr>
+<tr><td>PHASE-05 (v3.4.0)</td><td>hosting_capacity.py → hosting_capacity/ (placement, aggregate, sweep, locational, comparisons) + protection_report → protection.py; pure move</td><td><code>uv run python -m pytest tests/test_hosting_capacity_package.py tests/test_inplace_trials.py -q</code></td><td><span class="metric">pass</span>; export set 59/59 equal; all 9 goldens match; max module 785 lines</td></tr>
+<tr><td>PHASE-06 (v3.5.0)</td><td>dss-grid hca --hourly + hourly_hca.csv + figure + report section; real IEEE 13 vendored; docs/methodology.md</td><td><code>uv run dss-grid hca tests/fixtures/mini/Master.dss --hourly --output-dir /tmp/hca-hourly --no-cache</code></td><td><span class="metric">ICA-SG 200%, binding h00</span>; hourly_hca.csv 24 data rows; <code>test_hourly_hc + test_ieee13_fixture: 14 passed</code></td></tr>
+</table>
+
+<h2>2. Standing gates</h2>
+<pre>uv run python -m pytest -q
+  → 568 passed in 243.55s (0:04:03), 0 failed
+uv run python -m pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=86
+  → 567 passed, 1 failed (pre-fix) / TOTAL 4901 stmts, 89.19% — gate reached
+  → after _RAW_ONLY_OUTPUTS move: 568 passed (final full run above)
+uv run ruff check src tests → All checks passed!
+uv run mypy → Success: no issues found in 40 source files
+uv run mkdocs build --strict → Documentation built in 2.28 seconds</pre>
+
+<h2>3. Measured numbers (ground truth)</h2>
+<pre>mini, ladder [0,25,50,100,150,200], peak+min_load:
+  all surfaces: ICA-SG 150 / ICA-OF 25, binding min_load, criterion xfmr_overload / reverse_flow
+  --sweep 0,25,50: ICA-SG 50 / ICA-OF 25, capacity "158 kW (50%)"
+mini hourly (24 steps, synthetic shapes): 144 samples, ICA-SG 200, ICA-OF 50, binding h00
+ieee13 base: 16 buses, 15 loads (14 single-phase), regulator True / capacitor False,
+  rg60 1.0560 pu, Transformer.xfm1 1.1801 pu,
+  Line.650632 1.4794 / Line.632670 1.2047 / Line.670671 1.1844 pu
+ieee13 HC (study.yaml 1.06/0.90/1.25/1.55): ICA-SG 25.0 / ICA-OF 25.0, binding flicker;
+  10 candidate buses, locational 0-to-positive; hourly 25.0 binding h10</pre>
+
+<h2>4. Deviations from the plan (all verified, none silent)</h2>
+<ul>
+<li><b>Hourly mini HC is 200, not the brief's 150.</b> With committed synthetic shapes every hour is clean through 200 (pv_mult=0 night hours place no PV). Recorded as measured; tests assert 200/binding h00.</li>
+<li><b>Sweep restructured to one-parse-per-scenario</b> (beyond PHASE-04's listed scope) — the mandated sweep≤2 Redirect ceiling is unachievable otherwise (was 12). Three pre-existing sweep goldens re-baselined: only continuous fields moved (losses ≤4e-4 rel, voltages ≤3e-6 abs); every discrete verdict, pv_kw, and HC headline identical.</li>
+<li><b>Sweep cache-key bug found and fixed:</b> key omitted penetration level, so default-cache runs returned HC 0. Fresh-cache vs uncached now agree (150/25). CACHE_SCHEMA 3→4 also invalidates pre-change entries.</li>
+<li><b>candidate_buses lives in placement.py, not locational.py</b> — the plan's module list and its ≤800-line ceiling conflict (locational symbols total ~790 lines); dependency direction preserved.</li>
+<li><b>_RAW_ONLY_OUTPUTS moved to run_artifacts.py</b> (re-exported from reporting.csv) — the PHASE-D guard forbids any other module spelling run-artifact filenames. Found by the full suite (1 failure), fixed, suite re-run green.</li>
+<li><b>IEEE 13 was briefly a placeholder;</b> network verified available, real model vendored byte-identical from electricdss-tst with LICENSE-NOTICE repaired. No hand transcription.</li>
+<li><b>Tags not pushed.</b> User instruction was commit + push to origin main only; per-phase v3.2.0–v3.5.0 tags from the plan were intentionally skipped. CHANGELOG carries all four entries; pyproject is 3.5.0.</li>
+</ul>
+
+<h2>5. How to run</h2>
+<pre>uv sync --extra dev --extra report --extra mcp --extra deck --extra tea
+uv run python -m pytest -q
+uv run ruff check src tests &amp;&amp; uv run mypy
+uv run dss-grid hca tests/fixtures/mini/Master.dss --output-dir /tmp/hca
+uv run dss-grid hca tests/fixtures/mini/Master.dss --hourly --output-dir /tmp/hourly</pre>
+
+<h2>6. Provenance</h2>
+<p>Plan: <code>plans/2026-09-01-surface-parity-and-hourly-hosting-capacity-plan.md</code> (6 phases, v3.2.0–v3.5.0 on top of the landed v3.0.0/v3.1.0). Research: <code>research/2026-08-31-dss-grid-surface-parity-and-fidelity-frontier-brainstorm.md</code>. This report: <code>reports/2026-09-06-surface-parity-hourly-final-report.html</code>. Prior report: <code>reports/2026-09-01-surface-parity-and-hourly-hosting-capacity-report.html</code> (v3.0.0 scaffolding).</p>
+<p style="color:#64748b;font-size:12px;margin-top:32px">Generated 2026-09-06 • dss-grid • one envelope, one number, every surface.</p>
+</body>
+</html>

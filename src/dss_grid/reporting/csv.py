@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from dss_grid.run_artifacts import _RAW_ONLY_OUTPUTS as _RAW_ONLY_OUTPUTS
 from dss_grid.run_artifacts import RunArtifacts
 
 if TYPE_CHECKING:
@@ -173,6 +174,33 @@ def write_hca_csv(result_dir: Path, samples: list) -> Path:
         for s in samples
     ]
     path = RunArtifacts(result_dir).path("hca")
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
+def write_hourly_hca_csv(result_dir: Path, result: Any) -> Path:
+    """Write per-hour hosting capacity to ``hourly_hca.csv``.
+
+    ``result`` is a :class:`dss_grid.hosting_capacity.sweep.HourlyHCResult`
+    (typed as ``Any`` so this module never imports the engine-backed
+    hosting-capacity package at module scope). One row per hour with the
+    scenario's ``load_mult``/``pv_mult`` and that hour's ICA-SG/ICA-OF.
+    Returns the path.
+    """
+    import pandas as pd
+    result_dir = Path(result_dir)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {
+            "Hour": sc["name"],
+            "Load multiplier": float(sc.get("load_mult", 1.0)),
+            "PV multiplier": float(sc.get("pv_mult", 1.0)),
+            "ICA-SG (%)": float(result.by_hour_sg.get(sc["name"], 0.0)),
+            "ICA-OF (%)": float(result.by_hour_of.get(sc["name"], 0.0)),
+        }
+        for sc in result.scenarios
+    ]
+    path = RunArtifacts(result_dir).path("hourly_hca")
     pd.DataFrame(rows).to_csv(path, index=False)
     return path
 
@@ -347,6 +375,11 @@ def write_controls_comparison_csv(result_dir: Path, result: dict[str, Any]) -> P
     path = RunArtifacts(result_dir).path("controls")
     pd.DataFrame(rows).to_csv(path, index=False)
     return path
+
+#: :data:`_RAW_ONLY_OUTPUTS` lives in :mod:`dss_grid.run_artifacts` (the single
+#: owner of on-disk names) and is re-exported here so existing
+#: ``from dss_grid.reporting.csv import _RAW_ONLY_OUTPUTS`` imports keep
+#: working.
 
 
 def _read_run_csvs(run_dir: Path) -> dict:

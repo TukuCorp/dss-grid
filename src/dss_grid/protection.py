@@ -11,6 +11,14 @@ the in-place (PV-scaling-preserving) fault study this module consumes.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
+
+from dss_grid.criteria import Screen
+from dss_grid.pv_placement import (
+    _existing_pv_names,
+    _scale_existing_pv,
+    _synthesize_pv,
+)
 
 
 def parse_interrupting_ratings(master_file: Path) -> dict[str, float]:
@@ -73,3 +81,75 @@ def check_protection_impact(
         if exceeds or margin_eroded:
             count += 1
     return count
+
+
+def protection_report(
+    master_file: Path,
+    penetrations_pct: list[float],
+    screen: Screen | None = None,
+) -> list[dict[str, Any]]:
+    """Build per-bus protection-impact rows at baseline vs max-penetration PV.
+
+    Runs an in-place fault study at ``min(penetrations_pct)`` (the baseline,
+    least PV) and at ``max(penetrations_pct)`` (the most PV-scaled state), and
+    returns one row per bus that appears in the max-penetration fault study:
+    ``Bus``, ``Baseline Isc (kA)``, ``Max-penetration Isc (kA)``,
+    ``Delta (kA)``, ``Rating (kA)`` (empty string when unrated), and
+    ``Flagged`` (bool), using the same binding rule as
+    :func:`dss_grid.protection.check_protection_impact`. Returns ``[]`` when
+    ``penetrations_pct`` is empty.
+    """
+    from dss_grid.engine import DssSession
+    from dss_grid.solver import _command, fault_study_in_place
+
+    if not penetrations_pct:
+        return []
+    if screen is None:
+        screen = Screen.defaults()
+    ratings = dict(screen.interrupting_ratings)
+    master_file = Path(master_file)
+
+    with DssSession() as session:
+        dss = session.raw()
+
+        def _solve_at(pct: float) -> dict[str, float]:
+            factor = pct / 100.0
+            _command(dss, "Clear")
+            _command(dss, f'Redirect "{master_file}"')
+            if _existing_pv_names(dss):
+                _scale_existing_pv(dss, factor)
+            else:
+                _synthesize_pv(dss, factor)
+            _command(dss, "Solve")
+            return fault_study_in_place(dss)
+
+        faults_base = _solve_at(min(penetrations_pct))
+        faults_max = _solve_at(max(penetrations_pct))
+
+    rows: list[dict[str, Any]] = []
+    for bus in sorted(faults_max):
+        isc_max = faults_max[bus]
+        isc_base = faults_base.get(bus, 0.0)
+        rating = ratings.get(bus)
+        if rating is None:
+            flagged = False
+        else:
+            exceeds = isc_max > rating
+            margin_eroded = (
+                screen.protection_margin_pct is not None
+                and isc_base > 0
+                and isc_max > isc_base * (1 + screen.protection_margin_pct / 100)
+                and isc_max > rating * (1 - screen.protection_margin_pct / 100)
+            )
+            flagged = exceeds or margin_eroded
+        rows.append(
+            {
+                "Bus": bus,
+                "Baseline Isc (kA)": isc_base,
+                "Max-penetration Isc (kA)": isc_max,
+                "Delta (kA)": isc_max - isc_base,
+                "Rating (kA)": rating if rating is not None else "",
+                "Flagged": flagged,
+            }
+        )
+    return rows

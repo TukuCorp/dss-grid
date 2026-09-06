@@ -24,9 +24,9 @@ for complete working examples.
 | `protection_margin_pct` | `float` or `null` | `null` | Coordination-margin erosion threshold (percent) for the protection criterion; `null` disables margin checking (outright-exceedance checking still applies when ratings are set). |
 | `losses_max_increase_pct` | `float` or `null` | `null` | Losses-increase threshold (percent) above a scenario's minimum-penetration baseline; `null` disables the losses criterion. |
 | `run_locational` | `bool` | `false` | Also run the per-bus locational HC map into the study output directory (`locational_hca.csv`). |
-| `run_controls` | `bool` | `false` | Also run the controls on/off comparison (`controls.csv`). |
-| `run_smart_inverter` | `bool` | `false` | Also run the volt-var smart-inverter comparison (`smart_inverter.csv`). |
-| `run_stochastic` | `bool` | `false` | Also run the Monte-Carlo HC distribution (`stochastic.csv` + `stochastic.json`). |
+| `run_controls` | `bool` | `false` | Also run the controls on/off comparison (`controls_comparison.csv`). |
+| `run_smart_inverter` | `bool` | `false` | Also run the volt-var smart-inverter comparison (`smart_inverter.csv`). `STUDY_REPORT.md` gains a `## Smart-inverter hosting-capacity uplift` section (plain-vs-smart ICA-SG/ICA-OF table) and the HTML/PNG charts gain a grouped plain-vs-smart bar. |
+| `run_stochastic` | `bool` | `false` | Also run the Monte-Carlo HC distribution (`stochastic_hca.csv` + `stochastic.json`). |
 | `stochastic_trials` | `int` | `50` | Trial count for the stochastic analysis. |
 | `stochastic_seed` | `int` | `0` | RNG seed for the stochastic analysis. |
 
@@ -44,6 +44,14 @@ beats the built-in default**. From the config they take `voltage`, `loading`,
 records its evaluated criteria set (`criteria.LOCATIONAL_CRITERIA`), resolved
 scenarios, and bounds in the run provenance `config` block, and accepts
 `--cache-dir`/`--no-cache`.
+
+`dss-grid hca --hourly` additionally writes `hourly_hca.csv` (one row per
+hour: `Hour`, `Load multiplier`, `PV multiplier`, `ICA-SG (%)`, `ICA-OF (%)`)
+beside the usual `hosting_capacity.csv`; the study report gains a
+`## Hourly hosting capacity` section naming the binding hour, and the
+HTML/PNG charts gain an hourly HC-vs-hour figure with the binding hour
+marked. Run provenance records `hourly: true`, `n_steps`, the profile
+sources, and the resolved hourly scenarios.
 
 ## `VoltageBounds`
 

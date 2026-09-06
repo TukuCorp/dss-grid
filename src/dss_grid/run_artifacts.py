@@ -45,6 +45,7 @@ ARTIFACTS: dict[str, str] = {
     "blown_fuses": "blown_fuses.csv",
     # --- hosting capacity ---
     "hca": "hosting_capacity.csv",
+    "hourly_hca": "hourly_hca.csv",
     "locational_hca": "locational_hca.csv",
     "stochastic_hca": "stochastic_hca.csv",
     "smart_inverter": "smart_inverter.csv",
@@ -87,17 +88,39 @@ TABLE_KINDS: tuple[str, ...] = (
     "line",
     "summary",
     "hca",
+    "hourly_hca",
     "crosscheck",
     "locational_hca",
     "sensitivity",
     "timeseries",
     "controls",
+    "smart_inverter",
     "private_wire",
     "tea_results",
     "tea_sweep",
     "tea_tornado",
     "tea_dispatch",
 )
+#: Run outputs that are deliberately raw-only: written to the run directory
+#: but never rendered into the narrative report or the HTML/PNG figures.
+#: ``tests/test_output_reachability.py`` enforces that every other writer
+#: target reaches a reader, and that these three stay exactly these three.
+#: Defined here (not in ``reporting/csv.py``) so the on-disk names live in
+#: exactly one module per ``tests/test_run_artifacts.py``.
+_RAW_ONLY_OUTPUTS: dict[str, str] = {
+    "blown_fuses.csv": (
+        "single-column partner-compatibility diagnostic; the snapshot section "
+        "quotes only the blown-fuse count"
+    ),
+    "de-energized_nodes.csv": (
+        "single-column partner-compatibility diagnostic; the snapshot section "
+        "quotes only the de-energized-bus count"
+    ),
+    "tea_cashflow.csv": (
+        "per-year cashflow detail behind the TEA summary table; the report "
+        "renders the per-scenario NPV/LCOE/IRR row, not the yearly series"
+    ),
+}
 
 
 class UnknownArtifact(KeyError):

@@ -19,7 +19,11 @@ from typing import Any
 # most releases don't change check semantics, and keying on the package
 # version would discard the entire cache (defeating its purpose for
 # Monte-Carlo workloads) on every routine patch release.
-CACHE_SCHEMA: str = "3"
+# v3.3.0 (PHASE-04): the in-place trial protocol shares one circuit across
+# trials and levels, so a cached verdict/sample converges to
+# tolerance-slop-different continuous values than a pre-change entry stored
+# under an identical key — bump to keep stale entries from being served.
+CACHE_SCHEMA: str = "4"
 
 
 class SolveCache:

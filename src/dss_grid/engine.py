@@ -25,6 +25,7 @@ that they sat in ``hosting_capacity`` and this module reached up into it.
 from __future__ import annotations
 
 import threading
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
@@ -122,6 +123,133 @@ class _TrialContext(AbstractContextManager[TrialHandle]):
             self._handle.disable()
         except Exception:
             pass
+
+
+class MultiTrialHandle:
+    """Reusable trial PVSystems on the loaded circuit, one per declared site.
+
+    Generalises :class:`TrialHandle` to a whole siting subset: one PVSystem
+    element is created per site on first use and thereafter only ``Edit``-ed,
+    so a Monte-Carlo trial over many buses never re-parses the circuit.
+    ``set_kva`` with ``kva <= 0`` disables that site's element instead of
+    resizing it (OpenDSS rejects ``kVA=0``); :meth:`disable_all` disables
+    every site without removing it; the owning context manager guarantees
+    every element is disabled on exit. :meth:`solve` returns the converged
+    flag.
+    """
+
+    def __init__(
+        self,
+        dss: Any,
+        session: DssSession,
+        *,
+        sites: Sequence[tuple[str, str, float, int]],
+        name_prefix: str = "dssgrid_mtrial",
+    ) -> None:
+        self._dss = dss
+        self._session = session
+        self._prefix = name_prefix.replace(".", "_").replace(" ", "_")
+        self._sites: dict[str, tuple[str, float, int]] = {}
+        self._created: dict[str, bool] = {}
+        self._enabled: dict[str, bool] = {}
+        for site_name, bus, kv, phases in sites:
+            site = site_name.replace(".", "_").replace(" ", "_")
+            self._sites[site] = (bus, kv, phases)
+            self._created[site] = False
+            self._enabled[site] = False
+
+    @property
+    def site_names(self) -> list[str]:
+        """Declared site names (sanitized) in declaration order."""
+        return list(self._sites)
+
+    def element_name(self, site_name: str) -> str:
+        """Return the PVSystem element name owned for ``site_name``."""
+        site = site_name.replace(".", "_").replace(" ", "_")
+        return f"{self._prefix}_{site}"
+
+    def set_kva(self, site_name: str, kva: float) -> None:
+        """Create / re-enable / re-size one site's PVSystem at ``kva``."""
+        site = site_name.replace(".", "_").replace(" ", "_")
+        if site not in self._sites:
+            raise KeyError(f"unknown trial site: {site_name!r}")
+        name = f"{self._prefix}_{site}"
+        bus, kv, phases = self._sites[site]
+        if kva <= 0:
+            # OpenDSS rejects kVA=0; a zero-kVA site IS the base case.
+            self.disable(site)
+            return
+        if not self._created[site]:
+            # A previous trial (earlier call, same engine) may have left an
+            # element of this name on the circuit — reuse it instead of
+            # re-issuing New (OpenDSS raises on duplicate definitions).
+            names = self._dss.PVsystems.AllNames()
+            existing = bool(names) and names != ["NONE"] and name in [
+                str(n) for n in names
+            ]
+            if not existing:
+                _command(
+                    self._dss,
+                    f"New PVSystem.{name} bus1={bus} phases={phases} "
+                    f"kV={kv} kVA={kva} Pmpp={kva} pf=1.0 irradiance=1 Model=1 "
+                    f"%Cutin=0.1 %Cutout=0.1",
+                )
+                self._created[site] = True
+                self._enabled[site] = True
+                return
+            self._created[site] = True
+        _command(
+            self._dss,
+            f"Edit PVSystem.{name} enabled=yes bus1={bus} "
+            f"phases={phases} kV={kv} kVA={kva} Pmpp={kva}",
+        )
+        self._enabled[site] = True
+
+    def disable(self, site_name: str) -> None:
+        """Disable one site's PVSystem without removing it."""
+        site = site_name.replace(".", "_").replace(" ", "_")
+        if site not in self._sites:
+            raise KeyError(f"unknown trial site: {site_name!r}")
+        if self._created[site] and self._enabled[site]:
+            _command(self._dss, f"Edit PVSystem.{self._prefix}_{site} enabled=no")
+        self._enabled[site] = False
+
+    def disable_all(self) -> None:
+        """Disable every site's PVSystem without removing it."""
+        for site in self._sites:
+            self.disable(site)
+
+    def solve(self, *, load_mult: float = 1.0) -> bool:
+        """Solve with the trial elements in their current state; return converged."""
+        result = self._session.solve(load_mult=load_mult)
+        return bool(result.converged)
+
+
+class _MultiTrialContext(AbstractContextManager[MultiTrialHandle]):
+    """Context manager yielding a :class:`MultiTrialHandle`; disables all on exit."""
+
+    def __init__(
+        self,
+        dss: Any,
+        session: DssSession,
+        *,
+        sites: Sequence[tuple[str, str, float, int]],
+        name_prefix: str,
+    ) -> None:
+        self._handle = MultiTrialHandle(
+            dss, session, sites=sites, name_prefix=name_prefix
+        )
+
+    def __enter__(self) -> MultiTrialHandle:
+        return self._handle
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        # Guarantee no trial element survives the trial session.
+        try:
+            self._handle.disable_all()
+        except Exception:
+            pass
+
 
 
 class DssSession:
@@ -229,6 +357,34 @@ class DssSession:
                     pv.disable()   # e.g. for the flicker DER-off re-solve
         """
         return _TrialContext(self._dss, self, bus=bus, kv=kv, phases=phases, name=name)
+
+    def trials(
+        self,
+        *,
+        sites: Sequence[tuple[str, str, float, int]],
+        name_prefix: str = "dssgrid_mtrial",
+    ) -> AbstractContextManager[MultiTrialHandle]:
+        """Own one reusable trial PVSystem per site on the loaded circuit.
+
+        Yields a :class:`MultiTrialHandle` that places, re-sizes, solves, and
+        disables one trial PVSystem per declared site *without reloading the
+        circuit*. Each ``sites`` entry is ``(site_name, bus, kv, phases)``.
+        Every element is guaranteed disabled on exit. Use inside an active
+        session after ``load``::
+
+            sites = [(name, bus, kv, phases) for name, bus, kv, phases, _ in loads]
+            with session.trials(sites=sites) as mtrial:
+                for subset in trials:
+                    mtrial.disable_all()
+                    for site in subset:
+                        mtrial.set_kva(site, kva)
+                    if not mtrial.solve(load_mult=lm):
+                        ...
+        """
+        return _MultiTrialContext(
+            self._dss, self, sites=sites, name_prefix=name_prefix
+        )
+
 
     def solve(self, *, load_mult: float = 1.0) -> Any:
         """Set ``LoadMult`` unconditionally, solve, and return a ``SolveResult``.

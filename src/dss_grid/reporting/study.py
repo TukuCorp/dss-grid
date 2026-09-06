@@ -102,6 +102,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
     hc_sg_peak = hc_of_peak = hc_sg_min = hc_of_min = 0.0
     hc_sg_overall = hc_of_overall = 0.0
+    hc_sg_kw = 0.0
     binding = binding_sg = binding_of = "none"
     binding_scenario = "n/a"
     if hca_rows:
@@ -152,6 +153,15 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         )
         if sg_by_scenario:
             binding_scenario = min(sg_by_scenario, key=lambda s: sg_by_scenario[s])
+        # S5: the PV nameplate in kW placed at the overall ICA-SG level in the
+        # binding scenario (0.0 when no level is clean).
+        placed_kw = [
+            float(r.get("PV (kW)", 0.0))
+            for r in hca_rows
+            if str(r.get("Scenario", "peak")) == binding_scenario
+            and float(r.get("PV penetration (%)", -1.0)) == hc_sg_overall
+        ]
+        hc_sg_kw = max(placed_kw) if placed_kw else 0.0
         sg_keys = tuple(c.key for c in _criteria.sg_criteria())
         binding_sg = _binding_from_rows(hca_rows, keys=sg_keys)
         binding_of = _binding_from_rows(hca_rows)
@@ -346,6 +356,7 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         hc_of_overall=hc_of_overall,
         hc_sg_peak=hc_sg_peak,
         hc_of_peak=hc_of_peak,
+        hc_sg_kw=hc_sg_kw,
         binding_sg=binding_sg,
         binding_of=binding_of,
         binding_scenario=binding_scenario,
@@ -454,6 +465,13 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     if stochastic_path.exists():
         md += _render_stochastic_section(stochastic_path, run_dir)
 
+    smart_inverter_path = RunArtifacts(run_dir).path("smart_inverter")
+    if smart_inverter_path.exists():
+        md += _render_smart_inverter_section(smart_inverter_path)
+    hourly_hca = data.get("hourly_hca")
+    if hourly_hca is not None and len(hourly_hca):
+        md += _render_hourly_section(hourly_hca)
+
     out = RunArtifacts(run_dir).path("study_report_md")
     out.write_text(md, encoding="utf-8")
     return out
@@ -518,6 +536,67 @@ def _render_protection_section(protection_path: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _render_smart_inverter_section(smart_inverter_path: Path) -> str:
+    """Markdown for a ``smart_inverter.csv`` (plain-vs-smart HC comparison)."""
+    import pandas as pd
+
+    df = pd.read_csv(smart_inverter_path)
+    mode = _controls_val(df, "mode", "volt-var")
+    plain_sg = _controls_val(df, "hc_plain_sg", 0.0)
+    smart_sg = _controls_val(df, "hc_smart_sg", 0.0)
+    delta_sg = _controls_val(df, "delta_sg", 0.0)
+    plain_of = _controls_val(df, "hc_plain_of", 0.0)
+    smart_of = _controls_val(df, "hc_smart_of", 0.0)
+    delta_of = _controls_val(df, "delta_of", 0.0)
+    lines = [
+        "\n## Smart-inverter hosting-capacity uplift\n",
+        (
+            f"With IEEE 1547-2018 `{mode}` control, hosting capacity rises from "
+            f"{plain_sg:g}% to {smart_sg:g}% ICA-SG (uplift {delta_sg:g} pp) and from "
+            f"{plain_of:g}% to {smart_of:g}% ICA-OF (uplift {delta_of:g} pp)."
+        ),
+        "",
+        "| Definition | Plain PV HC (%) | Smart-inverter HC (%) | Uplift (pp) |",
+        "|---|---:|---:|---:|",
+        f"| ICA-SG | {plain_sg:g} | {smart_sg:g} | {delta_sg:g} |",
+        f"| ICA-OF | {plain_of:g} | {smart_of:g} | {delta_of:g} |",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _render_hourly_section(hourly: Any) -> str:
+    """Markdown for an ``hourly_hca`` table (per-hour hosting capacity).
+
+    Names the binding hour — the lowest ICA-SG hour, ties broken by hour
+    order — and tabulates every hour's multipliers and ICA-SG/ICA-OF.
+    """
+    rows = hourly.to_dict("records") if len(hourly) else []
+    sg = [(str(r.get("Hour", "")), float(r.get("ICA-SG (%)", 0.0))) for r in rows]
+    binding = min(sg, key=lambda t: (t[1], t[0]))[0] if sg else "n/a"
+    overall_sg = min((v for _, v in sg), default=0.0)
+    overall_of = min((float(r.get("ICA-OF (%)", 0.0)) for r in rows), default=0.0)
+    lines = [
+        "\n## Hourly hosting capacity\n",
+        (
+            f"Across {len(rows)} hourly scenarios, the overall hosting capacity is "
+            f"{overall_sg:g}% ICA-SG / {overall_of:g}% ICA-OF, and the binding hour is "
+            f"'{binding}' — the lowest ICA-SG hour (ties broken by hour order), "
+            "so the minimum across hours decides, exactly as the minimum across "
+            "the peak+min_load envelope decides the headline number."
+        ),
+        "",
+        "| Hour | Load multiplier | PV multiplier | ICA-SG (%) | ICA-OF (%) |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for r in rows:
+        lines.append(
+            f"| {r.get('Hour', '')} | {float(r.get('Load multiplier', 0.0)):.3f} | "
+            f"{float(r.get('PV multiplier', 0.0)):.3f} | "
+            f"{float(r.get('ICA-SG (%)', 0.0)):g} | {float(r.get('ICA-OF (%)', 0.0)):g} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def _render_stochastic_section(stochastic_path: Path, run_dir: Path) -> str:
     """Markdown for a ``stochastic.json`` (Monte-Carlo HC uncertainty).
 
@@ -577,12 +656,26 @@ def _count_rev(rows: list[dict[str, Any]], scenario: str) -> int:
     return sum(1 for r in rows if r.get("Scenario") == scenario and r.get("Reverse flow", False))
 
 
+def format_capacity_kw(hc_kw: float, hc_pct: float) -> str:
+    """Format a hosting capacity as ``8.40 MW (150% of connected load)`` or ``412 kW (50%)``.
+
+    Penetration is percent of connected load kVA; ``hc_kw`` is the PV nameplate
+    in kW placed at that level in the binding scenario (S5 of the
+    surface-parity plan). Shared by the study executive summary and the
+    ``dss-grid hca`` console output so both surfaces quote the same figure.
+    """
+    if hc_kw >= 1000:
+        return f"{hc_kw / 1000:.2f} MW ({hc_pct:g}% of connected load)"
+    return f"{hc_kw:.0f} kW ({hc_pct:g}%)"
+
+
 def _study_executive_summary(
     *,
     hc_sg_overall: float,
     hc_of_overall: float,
     hc_sg_peak: float,
     hc_of_peak: float,
+    hc_sg_kw: float,
     binding_sg: str,
     binding_of: str,
     binding_scenario: str,
@@ -598,7 +691,9 @@ def _study_executive_summary(
     Quotes the *overall* ICA-SG/ICA-OF numbers (minimum across evaluated
     scenarios — the binding scenario decides), names the SG- and OF-binding
     criteria separately, and states which scenario binds. The per-scenario
-    peak values are kept for context.
+    peak values are kept for context. The ICA-SG figure is also stated as a
+    PV nameplate (``hc_sg_kw`` kW at the overall level in the binding
+    scenario) per S5.
     """
     if use_llm:
         try:
@@ -607,12 +702,13 @@ def _study_executive_summary(
             return narrate_run(n_under, n_over, n_xfmr, n_line, None, None, hc_sg_peak)
         except Exception:
             pass
+    capacity = format_capacity_kw(hc_sg_kw, hc_sg_overall)
     thermal_voltage = n_under + n_over + n_xfmr + n_line
     if thermal_voltage == 0 and n_rev == 0:
         if hc_sg_overall > 0:
             return (
-                f"The feeder is clean at the base case and can host up to {hc_sg_overall:g}% "
-                f"PV penetration overall (the binding scenario is '{binding_scenario}') before "
+                f"The feeder is clean at the base case and can host up to {capacity} "
+                f"of PV overall (the binding scenario is '{binding_scenario}') before "
                 "voltage or thermal limits bind."
             )
         return (
@@ -624,17 +720,17 @@ def _study_executive_summary(
         return (
             f"The feeder is electrically healthy from a voltage and thermal standpoint, but "
             f"reverse power flow binds the ICA-OF hosting capacity at {hc_of_overall:g}%. "
-            f"The ICA-SG hosting capacity is {hc_sg_overall:g}%{scenario_note}."
+            f"The ICA-SG hosting capacity is {capacity}{scenario_note}."
         )
     if binding_of != "none":
         return (
             f"The ICA-SG binding criterion is '{binding_sg}' and the ICA-OF binding criterion "
-            f"is '{binding_of}'. The overall ICA-SG hosting capacity is {hc_sg_overall:g}% "
+            f"is '{binding_of}'. The overall ICA-SG hosting capacity is {capacity} "
             f"(peak {hc_sg_peak:g}%) and the overall ICA-OF hosting capacity is "
             f"{hc_of_overall:g}% (peak {hc_of_peak:g}%){scenario_note}."
         )
     return (
-        f"The overall ICA-SG hosting capacity is {hc_sg_overall:g}% and the overall ICA-OF "
+        f"The overall ICA-SG hosting capacity is {capacity} and the overall ICA-OF "
         f"hosting capacity is {hc_of_overall:g}%{scenario_note}."
     )
 

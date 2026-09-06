@@ -361,6 +361,7 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
             feeder_label=cfg.project_name,
             scenarios=scenarios,
             screen=screen,
+            cache=cache,
         )
         write_locational_hca_csv(cfg.output_dir, locational)
 
@@ -394,13 +395,14 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
         from dss_grid.hosting_capacity import stochastic_hosting_capacity
         from dss_grid.reporter import write_stochastic_csv
         from dss_grid.results import dump_result_json
-
         stoch = stochastic_hosting_capacity(
             cfg.master_file,
             list(cfg.hca_penetrations_pct),
             n_trials=cfg.stochastic_trials,
             seed=cfg.stochastic_seed,
             screen=screen,
+            cache=cache,
+            scenarios=scenarios,
         )
         write_stochastic_csv(cfg.output_dir, stoch)
         dump_result_json(cfg.output_dir, "stochastic", _asdict(stoch))

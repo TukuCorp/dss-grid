@@ -102,6 +102,50 @@ def _fig_hca_curve(hca: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _fig_hourly_hc(hourly: pd.DataFrame) -> go.Figure:
+    """Hourly hosting capacity vs hour, with the binding hour marked.
+
+    ``hourly`` is the ``hourly_hca`` table (``Hour``, ``ICA-SG (%)``,
+    ``ICA-OF (%)``). The binding hour is the lowest ICA-SG hour, ties
+    broken by hour order so the mark is deterministic.
+    """
+    import plotly.graph_objects as go
+
+    fig = go.Figure()
+    hours = hourly["Hour"].astype(str).tolist()
+    for col, color in (("ICA-SG (%)", "#1f77b4"), ("ICA-OF (%)", "#ff7f0e")):
+        if col in hourly.columns:
+            fig.add_trace(
+                go.Scatter(
+                    x=hours,
+                    y=hourly[col].tolist(),
+                    mode="lines+markers",
+                    name=col,
+                    line={"color": color},
+                )
+            )
+    binding = None
+    if "ICA-SG (%)" in hourly.columns and len(hourly):
+        vals = hourly["ICA-SG (%)"].tolist()
+        binding = hours[vals.index(min(vals))]
+        fig.add_trace(
+            go.Scatter(
+                x=[binding],
+                y=[min(vals)],
+                mode="markers",
+                name=f"binding hour ({binding})",
+                marker={"color": "#d62728", "size": 12, "symbol": "x"},
+            )
+        )
+    fig.update_layout(
+        title="Hourly hosting capacity vs hour",
+        xaxis_title="hour",
+        yaxis_title="hosting capacity (%)",
+        template="plotly_white",
+    )
+    return fig
+
+
 def _fig_violation_summary(data: dict[str, Any]) -> go.Figure | None:
     """Bar chart of baseline violation counts (row counts of the violation CSVs)."""
     import plotly.graph_objects as go
@@ -353,6 +397,34 @@ def _fig_controls(ctrl: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def _fig_smart_inverter(df: pd.DataFrame) -> go.Figure:
+    """Grouped bar chart of plain vs smart-inverter ICA-SG and ICA-OF."""
+    import plotly.graph_objects as go
+
+    plain_sg = _controls_val(df, "hc_plain_sg", 0.0)
+    smart_sg = _controls_val(df, "hc_smart_sg", 0.0)
+    plain_of = _controls_val(df, "hc_plain_of", 0.0)
+    smart_of = _controls_val(df, "hc_smart_of", 0.0)
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=["ICA-SG", "ICA-OF"], y=[plain_sg, plain_of], name="Plain PV"))
+    fig.add_trace(
+        go.Bar(
+            x=["ICA-SG", "ICA-OF"],
+            y=[smart_sg, smart_of],
+            name="Smart inverter",
+        )
+    )
+    fig.update_layout(
+        title="Hosting capacity: plain PV vs smart inverter",
+        xaxis_title="Hosting capacity definition",
+        yaxis_title="HC (% PV penetration)",
+        barmode="group",
+        template="plotly_white",
+    )
+    return fig
+
+
 def _fig_private_wire(pw: pd.DataFrame) -> go.Figure:
     """Bar chart of baseline vs augmented net feeder power."""
     import plotly.graph_objects as go
@@ -508,6 +580,10 @@ def write_html_report(run_dir: Path) -> Path:
     if hca is not None and len(hca):
         figures.append(to_html(_fig_hca_curve(hca), full_html=False, include_plotlyjs=False))
 
+    hourly = data.get("hourly_hca")
+    if hourly is not None and len(hourly):
+        figures.append(to_html(_fig_hourly_hc(hourly), full_html=False, include_plotlyjs=False))
+
     sens = data.get("sensitivity")
     if sens is not None and len(sens):
         figures.append(to_html(_fig_sensitivity(sens), full_html=False, include_plotlyjs=False))
@@ -519,6 +595,10 @@ def write_html_report(run_dir: Path) -> Path:
     ctrl = data.get("controls")
     if ctrl is not None and len(ctrl):
         figures.append(to_html(_fig_controls(ctrl), full_html=False, include_plotlyjs=False))
+
+    si = data.get("smart_inverter")
+    if si is not None and len(si):
+        figures.append(to_html(_fig_smart_inverter(si), full_html=False, include_plotlyjs=False))
 
     pw = data.get("private_wire")
     if pw is not None and len(pw):
@@ -608,6 +688,9 @@ def write_chart_pngs(
     hca = data.get("hca")
     if hca is not None and len(hca):
         jobs.append(("hosting_capacity", _fig_hca_curve(hca)))
+    hourly_hca = data.get("hourly_hca")
+    if hourly_hca is not None and len(hourly_hca):
+        jobs.append(("hourly_hc", _fig_hourly_hc(hourly_hca)))
     xc = data.get("crosscheck")
     if xc is not None and len(xc):
         jobs.append(("crosscheck", _fig_crosscheck(xc)))
@@ -625,6 +708,9 @@ def write_chart_pngs(
     ctrl = data.get("controls")
     if ctrl is not None and len(ctrl):
         jobs.append(("controls", _fig_controls(ctrl)))
+    si = data.get("smart_inverter")
+    if si is not None and len(si):
+        jobs.append(("smart_inverter", _fig_smart_inverter(si)))
     pw = data.get("private_wire")
     if pw is not None and len(pw):
         jobs.append(("private_wire", _fig_private_wire(pw)))

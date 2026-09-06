@@ -19,13 +19,16 @@ class FixtureMissingError(RuntimeError):
 
 
 def _default_seed_dir() -> Path:
-    """The repo's committed REopt fixtures, when running from a source checkout.
+    """The repo's committed REopt fixtures, packaged-first.
 
-    ``src/dss_grid/reopt_client.py`` -> repo root is three parents up; the seed
-    dir is ``<repo>/tests/fixtures/reopt``. Resolves to an empty/nonexistent
-    path for an installed wheel outside a source checkout, which is fine —
-    the offline fallback simply never matches there.
+    Returns ``src/dss_grid/data/reopt/`` (shipped inside the wheel hatchling
+    builds, so ``dss-grid tea --scenario all`` replays offline from an
+    installed wheel) when it exists, and the source-checkout path
+    ``<repo>/tests/fixtures/reopt`` otherwise.
     """
+    packaged = Path(__file__).resolve().parent / "data" / "reopt"
+    if packaged.is_dir():
+        return packaged
     return Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "reopt"
 
 
@@ -52,8 +55,8 @@ class REoptClient:
         self.poll_seconds = poll_seconds
         self.max_wait_seconds = max_wait_seconds
         self.cache_hits = 0
-        # Read-only source of committed offline responses (the repo's
-        # ``tests/fixtures/reopt/`` when running from a source checkout),
+        # Read-only source of committed offline responses (the packaged
+        # ``src/dss_grid/data/reopt/`` via :func:`_default_seed_dir`),
         # consulted after a cache miss and before raising FixtureMissingError.
         # Seeded by ``seed_fixture_cache`` so a clean checkout replays the
         # canonical scenario payloads without ever touching the network.

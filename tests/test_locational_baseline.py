@@ -131,10 +131,30 @@ def test_evaluate_bus_pv_detail_infeasible_baseline_reports_baseline_infeasible(
     assert verdict == "baseline_infeasible"
 
 
-def test_coarse_scan_no_longer_accepts_dss_argument() -> None:
+def test_coarse_scan_accepts_optional_live_dss_handle() -> None:
+    """PHASE-04 (v3.3.0): ``_coarse_scan`` reuses the caller's live handle.
+
+    Replaces ``test_coarse_scan_no_longer_accepts_dss_argument`` (v3.1.0 session
+    cleanup): the in-place protocol threads the live ``dss`` handle from
+    ``_exact_hosting_capacity`` into ``_coarse_scan`` so one locational search
+    parses the circuit once. The handle stays keyword-only, defaults to
+    ``None`` (open a session), and reusing it returns identical verdicts.
+    """
+    from dss_grid.engine import DssSession
     from dss_grid.hosting_capacity import _coarse_scan
 
-    assert "dss" not in inspect.signature(_coarse_scan).parameters
+    sig = inspect.signature(_coarse_scan)
+    assert "dss" in sig.parameters
+    param = sig.parameters["dss"]
+    assert param.kind is inspect.Parameter.KEYWORD_ONLY
+    assert param.default is None
+
+    bus, kv, phases = _mini_load_bus()
+    with DssSession() as session:
+        dss = session.raw()
+        reused = _coarse_scan(MINI, bus, kv, phases, 100.0, dss=dss)
+    fresh = _coarse_scan(MINI, bus, kv, phases, 100.0)
+    assert reused == fresh
 
 
 @pytest.mark.slow

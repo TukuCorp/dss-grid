@@ -22,3 +22,4 @@ nav:
   - Home: index.md
   - CLI Reference: cli.md
   - Study Config: study-config.md
+  - Methodology: methodology.md

@@ -64,6 +64,21 @@ dss-grid hca-map  ./models/TuyHaStation3T
 dss-grid study examples/study.yaml --deck
 ```
 
+## Repo map
+
+```text
+src/dss_grid/
+├── hosting_capacity/     # PV penetration sweep (pure-move package)
+│   ├── placement.py      # PV/BESS/load placement + candidate buses
+│   ├── aggregate.py      # ICA-SG/ICA-OF aggregation (S1 rule)
+│   ├── sweep.py          # system-wide, load, and hourly sweeps
+│   ├── locational.py     # per-bus exact search + locational map
+│   └── comparisons.py    # stochastic / controls / smart-inverter / sensitivity
+├── protection.py         # protection / fault-current criterion + protection_report
+├── engine.py             # DssSession — the only door into OpenDSS
+└── criteria.py           # the single criteria registry + S1 aggregation
+```
+
 ### Reproducible runs
 
 The repo is [uv](https://docs.astral.sh/uv/)-managed with a committed `uv.lock`. To run against

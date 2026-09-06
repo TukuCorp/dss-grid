@@ -221,3 +221,46 @@ def test_cli_cache_reuse_and_no_cache(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert cache_dir.exists()
+
+
+def test_stochastic_mini_matches_pre_multitrial_golden() -> None:
+    """PHASE-04 value neutrality: the in-place trial protocol moves no stochastic value."""
+    from dss_grid.hosting_capacity import stochastic_hosting_capacity
+
+    result = stochastic_hosting_capacity(MINI, [0, 25, 50, 100], n_trials=10, seed=0)
+    golden = _load("stochastic_mini_pre_multitrial.json")
+    assert result.n_trials == golden["n_trials"]
+    assert result.seed == golden["seed"]
+    assert result.trial_hc_pct == golden["trial_hc_pct"]
+    assert result.p10_pct == golden["p10_pct"]
+    assert result.p50_pct == golden["p50_pct"]
+    assert result.p90_pct == golden["p90_pct"]
+
+
+def test_stochastic_regulated_matches_pre_multitrial_golden() -> None:
+    """PHASE-04 value neutrality on the controls-equipped regulated feeder."""
+    from dss_grid.hosting_capacity import stochastic_hosting_capacity
+
+    regulated = _FIXTURES / "regulated" / "Master.dss"
+    result = stochastic_hosting_capacity(regulated, [0, 25, 50, 100], n_trials=10, seed=0)
+    golden = _load("stochastic_regulated_pre_multitrial.json")
+    assert result.n_trials == golden["n_trials"]
+    assert result.seed == golden["seed"]
+    assert result.trial_hc_pct == golden["trial_hc_pct"]
+    assert result.p10_pct == golden["p10_pct"]
+    assert result.p50_pct == golden["p50_pct"]
+    assert result.p90_pct == golden["p90_pct"]
+
+
+@pytest.mark.slow
+def test_locational_branched_matches_pre_multitrial_golden() -> None:
+    """PHASE-04 value neutrality: one parse per job moves no locational value."""
+    from dss_grid.hosting_capacity import locational_hosting_capacity
+
+    golden = _load("locational_branched_pre_multitrial.json")
+    results = locational_hosting_capacity(BRANCHED, max_workers=1)
+    assert len(results) == len(golden)
+    for r, g in zip(results, golden, strict=True):
+        assert r.bus == g["bus"]
+        assert r.hc_kva == pytest.approx(g["hc_kva"], rel=1e-9, abs=1e-9)
+        assert r.binding_criterion == g["binding_criterion"]

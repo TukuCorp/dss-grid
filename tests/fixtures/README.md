@@ -111,3 +111,38 @@ stable across repeated runs; flicker still binds inside the ladder (200%
 peak under control), so the fixture keeps binding on some criterion. The
 strict uplift assertions in `test_criteria_binding_matrix.py` and
 `test_feature_efficacy_matrix.py` now pass unmarked.
+## `ieee13/Master.dss` — IEEE 13 Node Test Feeder (v3.5.0, externally sourced)
+
+The first feeder in this repository it did not author: vendored byte-identical
+from `dss-extensions/electricdss-tst`
+(`Version8/Distrib/IEEETestCases/13Bus/`, BSD-3-Clause — see
+`ieee13/LICENSE-NOTICE.md` for the copyright notice, licence text, source URLs,
+and fetch date). `Master.dss` is this repo's own one-liner
+(`Redirect IEEE13Nodeckt.dss`) so the fixture is addressable by direct path;
+the vendored model files are never edited.
+
+Its value here is unbalanced topology (14 of 15 loads single-phase), real
+voltage-control equipment (a `RegControl`, no cap-bank control), external
+provenance, and scale (16 buses). It is a **solver-validation case, not a
+realistic planning envelope**: under dss-grid's default ANSI-A bounds the
+base case already violates, so `study.yaml` declares widened bounds
+(`upper_pu: 1.06`, `lower_pu: 0.90`, `transformer_max_pu: 1.25`,
+`line_max_pu: 1.55`) under which the base case is clean.
+
+Measured base case (controls enabled, locked `opendssdirect` version):
+
+- overvoltage `rg60` 1.0560 p.u. (no undervoltages) — motivates `upper_pu: 1.06`
+- `Transformer.xfm1` 1.1801 p.u. — motivates `transformer_max_pu: 1.25`
+- `Line.650632` 1.4794 p.u., `Line.632670` 1.2047 p.u., `Line.670671`
+  1.1844 p.u. (exactly these three) — motivate `line_max_pu: 1.55`
+
+Measured hosting capacity under those bounds (ladder `0/25/50/100/150/200`,
+peak + min_load): ICA-SG 25.0 / ICA-OF 25.0, binding on `flicker`.
+`candidate_buses` returns 10 buses. Hourly (`n_steps=24`, study bounds):
+midday hours bind at 25.0, binding hour `h10`.
+
+Discovery note (by intent): this directory has no `Loads.dss` marker sibling,
+so `discover.find_feeders` does not classify it as a leaf feeder and
+`dss-grid discover` / `batch` never pick it up. Address it by direct path
+(`tests/fixtures/ieee13/Master.dss`). Do not add a stub `Loads.dss` to game
+discovery.

@@ -1,0 +1,42 @@
+{
+  "penetrations_pct": [
+    0,
+    25,
+    50,
+    100
+  ],
+  "n_trials": 10,
+  "seed": 0,
+  "p10_pct": 0.0,
+  "p50_pct": 0.0,
+  "p90_pct": 0.0,
+  "trial_hc_pct": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "criteria_evaluated": [
+    "overvoltage",
+    "undervoltage",
+    "xfmr_overload",
+    "line_overload",
+    "reverse_flow"
+  ],
+  "scenarios": [
+    {
+      "name": "peak",
+      "load_mult": 1.0
+    },
+    {
+      "name": "min_load",
+      "load_mult": 0.3
+    }
+  ]
+}

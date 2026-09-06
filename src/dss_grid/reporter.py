@@ -11,6 +11,7 @@ callers and tests import directly (``_read_run_csvs``, ``_narrative``,
 from __future__ import annotations
 
 from dss_grid.reporting.csv import (
+    _RAW_ONLY_OUTPUTS,
     _controls_val,
     _read_run_csvs,
     write_controls_comparison_csv,
@@ -32,6 +33,7 @@ from dss_grid.reporting.figures import (
     _fig_hca_curve,
     _fig_private_wire,
     _fig_sensitivity,
+    _fig_smart_inverter,
     _fig_stochastic_hc,
     _fig_tea_dispatch_day,
     _fig_tea_metrics,
@@ -50,16 +52,17 @@ from dss_grid.reporting.study import (
     _binding_from_rows,
     _count_col,
     _count_rev,
+    _render_smart_inverter_section,
     _study_executive_summary,
+    format_capacity_kw,
     write_study_report,
 )
 from dss_grid.results import dump_result_json, write_manifest
 
-# Public API + the private symbols external tests/callers import from this path.
-# Listing the private re-exports here keeps them part of the compatibility surface.
 __all__ = [
     "CRITERIA_CITATIONS",
     # Re-exported private helpers (imported directly by existing tests/callers).
+    "_RAW_ONLY_OUTPUTS",
     "_binding_from_rows",
     "_controls_val",
     "_count_col",
@@ -72,6 +75,7 @@ __all__ = [
     "_fig_hca_curve",
     "_fig_private_wire",
     "_fig_sensitivity",
+    "_fig_smart_inverter",
     "_fig_stochastic_hc",
     "_fig_tea_dispatch_day",
     "_fig_tea_metrics",
@@ -82,8 +86,10 @@ __all__ = [
     "_fig_voltage_percentiles",
     "_narrative",
     "_read_run_csvs",
+    "_render_smart_inverter_section",
     "_study_executive_summary",
     "dump_result_json",
+    "format_capacity_kw",
     "write_chart_pngs",
     "write_controls_comparison_csv",
     "write_hca_csv",

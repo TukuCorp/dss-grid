@@ -10,7 +10,14 @@ import pandas as pd
 from dss_grid.config import load_tea_config
 from dss_grid.tea import TEAResult, extract_metrics, tornado_sensitivity
 
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "reopt" / "private-wire.json"
+
+def _fixture_path() -> Path:
+    from dss_grid.reopt_client import _default_seed_dir
+
+    return _default_seed_dir() / "private-wire.json"
+
+
+FIXTURE = _fixture_path()
 
 
 def _base_result() -> TEAResult:

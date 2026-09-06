@@ -124,6 +124,16 @@ dss-grid runs diff runs/study-a runs/study-b         # explain why two runs' res
 dss-grid mcp                                        # serve the full tool registry over MCP stdio
 ```
 
+### Operating envelope & penetration ladder
+
+Every hosting-capacity surface — `dss-grid hca`, `dss-grid study`, the agent tool
+`sweep_hosting_capacity`, and the MCP server — sweeps the same operating envelope
+(`peak` at `load_mult=1.0` plus `min_load` at `load_mult=0.3`) over the same penetration
+ladder (`0/25/50/100/150/200` % of connected load kVA) and reports the minimum across
+scenarios. Both defaults are single-sourced in `dss_grid.criteria` (`DEFAULT_SCENARIOS`,
+`DEFAULT_PENETRATIONS_PCT`); `tests/test_surface_parity.py` fails if any surface returns
+a different headline number.
+
 ### Private-wire BESS dispatch
 
 The private-wire (DPPA) study's remote BESS is dispatched by `--bess-dispatch
@@ -339,7 +349,12 @@ dss-grid/
 │   ├── discover.py                     # walk tree, find Master.dss, build feeder index
 │   ├── solver.py                       # OpenDSS solve wrapper + multi-feeder orchestration
 │   ├── checks.py                       # voltage / xfmr / line violations + blown fuses
-│   ├── hosting_capacity.py             # PV penetration sweep
+│   ├── hosting_capacity/               # PV penetration sweep (pure-move package)
+│   │   ├── placement.py                # PV/BESS/load placement + candidate buses
+│   │   ├── aggregate.py                # ICA-SG/ICA-OF aggregation (S1 rule)
+│   │   ├── sweep.py                    # system-wide, load, and hourly sweeps
+│   │   ├── locational.py               # per-bus exact search + locational map
+│   │   └── comparisons.py              # stochastic / controls / smart-inverter
 │   ├── crosscheck.py                   # independent pandapower power-flow validation
 │   ├── reporter.py                     # CSV + Plotly HTML + markdown narrative
 │   ├── cli.py                          # Typer entry point
@@ -359,3 +374,12 @@ MIT — see [LICENSE](LICENSE).
 ## Provenance
 
 Replicates work originally delivered by a technical partner on the UDICO 22 kV distribution network in KCN Nhon Trach, Vietnam. Partner materials in `ref/` remain the property of their authors and are not redistributed by this repository.
+
+Third-party models: `tests/fixtures/ieee13/` vendors the IEEE 13 Node Test
+Feeder from `dss-extensions/electricdss-tst` under its original BSD-3-Clause
+licence (MIT-compatible; copyright notice, licence text, and disclaimer
+retained verbatim in `tests/fixtures/ieee13/LICENSE-NOTICE.md`). The model
+files are committed byte-identical to upstream and unchanged by this repo;
+only `Master.dss` (a one-line redirect) and `study.yaml` (screening bounds)
+are this repo's own. The repo's own `LICENSE` (MIT) continues to cover this
+repo's own code.

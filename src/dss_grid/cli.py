@@ -230,6 +230,123 @@ def solve(master_file: Path, output_dir: Path = Path("runs/snapshot")) -> None:
     console.print(f"[green]Wrote {len(written)} CSVs to {output_dir}[/green]")
 
 
+def _read_hourly_shape(
+    console: Any, path: Path | None, kind: str, n_steps: int
+) -> list[float] | None:
+    """Read a ``--load-profile`` / ``--pv-profile`` file as an ``n_steps`` shape.
+
+    Load profiles are CSVs with a ``kw`` column (peak-normalized to per-unit);
+    PV profiles are JSON lists of per-unit AC values (a CSV with a ``kw``
+    column is also accepted). An 8760-entry profile is averaged to 24 clock
+    hours when ``n_steps == 24``; any other length mismatch exits with code 1.
+    ``None`` selects the built-in synthetic shape.
+    """
+    import json
+
+    import typer
+
+    from dss_grid.profiles import load_profile_csv, resample_8760_to_24
+
+    if path is None:
+        return None
+    if not Path(path).exists():
+        console.print(f"[red]--{kind}-profile not found: {path}[/red]")
+        raise typer.Exit(1)
+    if kind == "pv":
+        try:
+            raw = [float(v) for v in json.loads(Path(path).read_text(encoding="utf-8"))]
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+            raw = load_profile_csv(Path(path))
+    else:
+        raw = load_profile_csv(Path(path))
+        peak = max(raw) if raw else 0.0
+        if peak <= 0.0:
+            console.print(f"[red]Empty --{kind}-profile {path}: no positive values[/red]")
+            raise typer.Exit(1)
+        raw = [v / peak for v in raw]
+    if len(raw) == n_steps:
+        return raw
+    if len(raw) == 8760 and n_steps == 24:
+        return resample_8760_to_24(raw)
+    console.print(
+        f"[red]--{kind}-profile {path} has {len(raw)} entries, expected {n_steps}[/red]"
+    )
+    raise typer.Exit(1)
+
+
+def _run_hca_hourly(
+    console: Any,
+    *,
+    master_file: Path,
+    output_dir: Path,
+    penetrations: list[float],
+    screen: Any,
+    n_steps: int,
+    load_profile: Path | None,
+    pv_profile: Path | None,
+    cache: Any | None,
+    study_config_path: Path | None,
+) -> None:
+    """Sweep the hourly scenario set and report overall HC plus the binding hour."""
+    import typer
+
+    from dss_grid.hosting_capacity import hosting_capacity_hourly
+    from dss_grid.reporting.csv import write_hca_csv, write_hourly_hca_csv
+    from dss_grid.run_context import write_run_provenance
+
+    if n_steps < 1:
+        console.print("[red]--n-steps must be >= 1[/red]")
+        raise typer.Exit(1)
+    load_shape = _read_hourly_shape(console, load_profile, "load", n_steps)
+    pv_shape = _read_hourly_shape(console, pv_profile, "pv", n_steps)
+    try:
+        result = hosting_capacity_hourly(
+            master_file,
+            penetrations,
+            n_steps=n_steps,
+            load_shape=load_shape,
+            pv_shape=pv_shape,
+            screen=screen,
+            cache=cache,
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+    write_run_provenance(
+        output_dir,
+        command="hca",
+        master_file=master_file,
+        scenarios=result.scenarios,
+        config={
+            "sweep": penetrations,
+            **screen.as_cache_params(),
+            "cache_enabled": cache is not None,
+            "hourly": True,
+            "n_steps": n_steps,
+            "load_profile": str(load_profile) if load_profile else None,
+            "pv_profile": str(pv_profile) if pv_profile else None,
+            **(
+                {"study_config": str(study_config_path)} if study_config_path else {}
+            ),
+        },
+        extra_inputs=[p for p in (load_profile, pv_profile) if p is not None],
+    )
+    csv_path = write_hca_csv(output_dir, result.samples)
+    hourly_path = write_hourly_hca_csv(output_dir, result)
+    console.print(f"[green]ICA-SG HC: {result.hc_sg_pct:g}%[/green]")
+    console.print(f"[green]ICA-OF HC: {result.hc_of_pct:g}%[/green]")
+    if result.by_hour_sg:
+        breakdown = ", ".join(
+            f"{hour}: {result.by_hour_sg[hour]:g}% "
+            f"(OF {result.by_hour_of.get(hour, 0.0):g}%)"
+            for hour in sorted(result.by_hour_sg)
+        )
+        console.print(f"[cyan]Per-hour: {breakdown}[/cyan]")
+        console.print(f"[cyan]Binding hour: {result.binding_hour}[/cyan]")
+    console.print(f"[green]Wrote {csv_path}[/green]")
+    console.print(f"[green]Wrote {hourly_path}[/green]")
+
+
 @app.command()
 def hca(
     master_file: Path,
@@ -258,6 +375,17 @@ def hca(
     ),
     cache_dir: Path = typer.Option(Path("runs/.solve-cache"), "--cache-dir"),
     no_cache: bool = typer.Option(False, "--no-cache"),
+    hourly: bool = typer.Option(
+        False, "--hourly", help="Sweep hourly scenarios for a representative day "
+        "instead of the peak + min_load envelope"
+    ),
+    n_steps: int = typer.Option(24, "--n-steps", help="Hour count for --hourly (default 24)"),
+    load_profile: Path | None = typer.Option(
+        None, "--load-profile", help="CSV with a 'kw' column for --hourly (peak-normalized)"
+    ),
+    pv_profile: Path | None = typer.Option(
+        None, "--pv-profile", help="JSON list of per-unit AC values for --hourly"
+    ),
 ) -> None:
     """PV hosting-capacity sweep across operating-envelope scenarios."""
     from rich.console import Console
@@ -294,6 +422,20 @@ def hca(
         line_max_pu=line_max_pu,
         voltage_step_pct=voltage_step_pct,
     )
+    if hourly:
+        _run_hca_hourly(
+            console,
+            master_file=master_file,
+            output_dir=output_dir,
+            penetrations=penetrations,
+            screen=screen,
+            n_steps=n_steps,
+            load_profile=load_profile,
+            pv_profile=pv_profile,
+            cache=None if no_cache else SolveCache(cache_dir),
+            study_config_path=config,
+        )
+        return
 
     result = HcaRun(
         master_file=master_file,
@@ -338,13 +480,20 @@ def hca(
     of_by_scenario = result.hc_of_by_scenario
     console.print(f"[green]ICA-SG HC: {hc_sg:g}%[/green]")
     console.print(f"[green]ICA-OF HC: {hc_of:g}%[/green]")
+    from dss_grid.hosting_capacity import binding_scenario as _binding_scenario
+    from dss_grid.hosting_capacity import hosting_capacity_kw
+    from dss_grid.reporting.study import format_capacity_kw
+
+    console.print(
+        f"[green]ICA-SG capacity: {format_capacity_kw(hosting_capacity_kw(samples), hc_sg)}[/green]"
+    )
     if sg_by_scenario:
         breakdown = ", ".join(
             f"{sc}: {sg_by_scenario[sc]:g}% (OF {of_by_scenario.get(sc, 0.0):g}%)"
             for sc in sorted(sg_by_scenario)
         )
         console.print(f"[cyan]Per-scenario: {breakdown}[/cyan]")
-        binding_scenario = min(sg_by_scenario, key=lambda s: sg_by_scenario[s])
+        binding_scenario = _binding_scenario(samples)
         console.print(f"[cyan]Binding scenario: {binding_scenario}[/cyan]")
     console.print(f"[green]Binding criterion (ICA-SG): {bc_sg}[/green]")
     console.print(f"[green]Binding criterion (ICA-OF): {bc_of}[/green]")
@@ -998,6 +1147,7 @@ def stochastic(
             "n_trials": n_trials,
             "seed": seed,
             "criteria_evaluated": list(result.criteria_evaluated),
+            "scenarios": result.scenarios,
         },
         extra={"seed": seed},
     )
