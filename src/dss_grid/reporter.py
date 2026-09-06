@@ -6,6 +6,11 @@ the same public surface — plus the handful of private symbols that existing
 callers and tests import directly (``_read_run_csvs``, ``_narrative``,
 ``_binding_from_rows``, the ``_fig_*`` builders, ``_controls_val``, the
 ``_count_*`` / ``_study_executive_summary`` helpers) — so no import site changed.
+
+Legacy note (candidate 4): ``_binding_from_rows`` and the ``_count_*`` helpers
+are now fallback-only — the reports read HCA headlines from the typed
+``RunArtifacts`` bundle and reach these only for pre-bundle run directories
+(CSV, no JSON). They are slated for removal together with the CSV fallback.
 """
 
 from __future__ import annotations
