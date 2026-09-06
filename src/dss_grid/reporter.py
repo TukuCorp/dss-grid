@@ -7,10 +7,10 @@ callers and tests import directly (``_read_run_csvs``, ``_narrative``,
 ``_binding_from_rows``, the ``_fig_*`` builders, ``_controls_val``, the
 ``_count_*`` / ``_study_executive_summary`` helpers) — so no import site changed.
 
-Legacy note (candidate 4): ``_binding_from_rows`` and the ``_count_*`` helpers
-are now fallback-only — the reports read HCA headlines from the typed
-``RunArtifacts`` bundle and reach these only for pre-bundle run directories
-(CSV, no JSON). They are slated for removal together with the CSV fallback.
+Legacy note (candidate 4, done): the reports read HCA headlines from the typed
+``RunArtifacts`` bundle; the CSV row helpers (``_binding_from_rows``,
+``_count_*``) were deleted with the CSV fallback. The CSV remains a
+write-only adapter for partners and plots.
 """
 
 from __future__ import annotations
@@ -54,9 +54,6 @@ from dss_grid.reporting.meta import write_run_meta
 from dss_grid.reporting.narrative import _narrative, write_markdown_report
 from dss_grid.reporting.study import (
     CRITERIA_CITATIONS,
-    _binding_from_rows,
-    _count_col,
-    _count_rev,
     _render_smart_inverter_section,
     _study_executive_summary,
     format_capacity_kw,
@@ -68,10 +65,7 @@ __all__ = [
     "CRITERIA_CITATIONS",
     # Re-exported private helpers (imported directly by existing tests/callers).
     "_RAW_ONLY_OUTPUTS",
-    "_binding_from_rows",
     "_controls_val",
-    "_count_col",
-    "_count_rev",
     "_fig_breakeven_distance",
     "_fig_controls",
     "_fig_crosscheck",

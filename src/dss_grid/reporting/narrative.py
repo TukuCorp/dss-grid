@@ -44,9 +44,9 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
     max_v = float(pv["OpenDSS Value (p.u.)"].max()) if pv is not None and len(pv) else None
 
     # Headlines come from the typed HCA bundle, never from CSV strings (see
-    # reporting/study.py). Legacy run dirs (CSV, no JSON) keep the old
-    # recompute verbatim as a fallback. The per-level sweep table below stays
-    # CSV-rendered: it is a literal view of the adapter, not a headline.
+    # reporting/study.py). A run without a bundle reports no hosting
+    # headlines. The per-level sweep table below stays CSV-rendered: it is a
+    # literal view of the adapter, not a headline.
     bundle = RunArtifacts(run_dir).get_hca()
     hca = data.get("hca")
     hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
@@ -58,39 +58,6 @@ def write_markdown_report(run_dir: Path, *, use_llm: bool = False) -> Path:
             f"- **{sc}:** {hc:g}%\n"
             for sc, hc in sorted(bundle.summary.hc_sg_by_scenario.items())
         )
-    else:
-        if hca_rows:
-            from dss_grid import criteria as _criteria
-
-            hosting = _criteria.hosting_capacity_overall(
-                [
-                    (
-                        str(r.get("Scenario", "peak")),
-                        float(r["PV penetration (%)"]),
-                        bool(r.get("Converged", True)),
-                        _criteria.sg_violation_count(r),
-                    )
-                    for r in hca_rows
-                ]
-            )
-
-        if hca_rows and "Scenario" in hca_rows[0]:
-            # Group HC by scenario for display
-            from dss_grid import criteria as _criteria
-
-            entries = [
-                (
-                    str(r.get("Scenario", "peak")),
-                    float(r["PV penetration (%)"]),
-                    bool(r.get("Converged", True)),
-                    _criteria.sg_violation_count(r),
-                )
-                for r in hca_rows
-            ]
-            scenario_hc = _criteria.hosting_capacity_by_scenario(entries)
-            hca_scenario_block = "".join(
-                f"- **{sc}:** {hc:g}%\n" for sc, hc in sorted(scenario_hc.items())
-            )
 
     narrative = _narrative(n_under, n_over, n_xfmr, n_line, min_v, max_v, hosting, use_llm=use_llm)
 

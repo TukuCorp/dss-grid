@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [Unreleased]
+
+### Fixed
+- Report headlines (study + narrative) now read the typed
+  `hosting_capacity.json` envelope via `RunArtifacts.get_hca` instead of
+  recomputing from `hosting_capacity.csv` strings: a tampered or stale CSV
+  can no longer move the reported numbers, and deleting the JSON removes the
+  headlines while deleting the CSV only removes the detail table/curve. The
+  study/narrative CSV recompute (including its hard-coded `Converged=True`
+  overall path) and the now-orphaned `_binding_from_rows` / `_count_*`
+  helpers are deleted. Pre-bundle run directories (CSV, no JSON) report the
+  no-HCA defaults. Pinned by `test_reported_hc_equals_hcarun_hc_without_csv`,
+  `test_reported_hc_ignores_divergent_csv`, and
+  `test_deleting_json_kills_headlines`.
+
+### Changed
+- `HcaRun.execute`, `run_study`, and the hourly CLI path persist HCA through
+  the single writer `RunArtifacts.put_hca` (typed JSON + CSV adapter, written
+  atomically from one sample list); `RunResult` headlines derive from
+  `HcaBundle.from_samples`, the same derivation the report applies.
+- `write_hca_csv` is now adapter-only (partners + plots); headlines must not
+  be derived from its output, enforced by `tests/test_hca_seam.py`.
+
 ## [3.5.0] - 2026-09-06
 
 Hourly hosting capacity, validated on the first feeder this repo did not

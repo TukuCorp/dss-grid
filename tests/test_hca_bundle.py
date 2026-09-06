@@ -244,6 +244,34 @@ def test_reported_hc_ignores_divergent_csv(tmp_path: Path) -> None:
     assert f"is {run.hc_sg_pct:g}% overall" in study
 
 
+def test_deleting_json_kills_headlines(tmp_path: Path) -> None:
+    """Deletion test for the seam: JSON is the interface, CSV the adapter.
+
+    Deleting hosting_capacity.json must move the headlines (the typed seam is
+    alive); deleting the CSV must not (the CSV is dead for headlines).
+    """
+    import pytest as _pytest
+
+    _pytest.importorskip("opendssdirect")
+
+    from dss_grid.reporting.study import write_study_report
+    from dss_grid.runs import HcaRun
+
+    mini = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
+    run = HcaRun(
+        master_file=mini, output_dir=tmp_path, penetrations_pct=[0.0, 50.0]
+    ).execute()
+    assert run.hc_sg_pct > 0, "ladder must yield a nonzero HC for this test"
+    headline = f"is {run.hc_sg_pct:g}% overall"
+
+    full = write_study_report(tmp_path).read_text(encoding="utf-8")
+    assert headline in full
+
+    (tmp_path / "hosting_capacity.json").unlink()
+    without_json = write_study_report(tmp_path).read_text(encoding="utf-8")
+    assert headline not in without_json
+
+
 def test_registry_agrees_with_bundle(tmp_path: Path) -> None:
     from dss_grid.runs_registry import _hc_from_result_samples
 

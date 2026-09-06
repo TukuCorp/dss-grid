@@ -8,7 +8,6 @@ dict/list — see that module's docstring for why.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -98,12 +97,10 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         (s.get("load_mult", 1.0) for s in scenarios if s["name"] == "min_load"), 1.0
     )
 
-    hca = data.get("hca")
-    hca_rows = hca.to_dict("records") if hca is not None and len(hca) else []
     # Headlines come from the typed HCA bundle, never from CSV strings: the
     # CSV is an adapter rendering, so a tampered or stale CSV must not move
-    # the reported numbers. Legacy run dirs (CSV, no JSON) keep the old
-    # recompute verbatim as a fallback.
+    # the reported numbers. A run without a bundle reports the defaults
+    # (0.0/"none") — the same posture as a run whose analysis never ran.
     bundle = RunArtifacts(run_dir).get_hca()
     hc_sg_peak = hc_of_peak = hc_sg_min = hc_of_min = 0.0
     hc_sg_overall = hc_of_overall = 0.0
@@ -123,67 +120,6 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
         binding_of = summary.binding_of
         binding = summary.binding_of
         binding_scenario = summary.binding_scenario
-    elif hca_rows:
-        def _scenario_entries(
-            rows: list[dict[str, Any]], of: bool
-        ) -> list[tuple[str, float, bool, int]]:
-            return [
-                (
-                    str(r.get("Scenario", "peak")),
-                    float(r["PV penetration (%)"]),
-                    True,
-                    _criteria.of_violation_count(r) if of else _criteria.sg_violation_count(r),
-                )
-                for r in rows
-            ]
-
-        sg_by_scenario = _criteria.hosting_capacity_by_scenario(
-            [
-                (
-                    str(r.get("Scenario", "peak")),
-                    float(r["PV penetration (%)"]),
-                    bool(r.get("Converged", True)),
-                    _criteria.sg_violation_count(r),
-                )
-                for r in hca_rows
-            ]
-        )
-        of_by_scenario = _criteria.hosting_capacity_by_scenario(
-            [
-                (
-                    str(r.get("Scenario", "peak")),
-                    float(r["PV penetration (%)"]),
-                    bool(r.get("Converged", True)),
-                    _criteria.of_violation_count(r),
-                )
-                for r in hca_rows
-            ]
-        )
-        hc_sg_peak = sg_by_scenario.get("peak", 0.0)
-        hc_sg_min = sg_by_scenario.get("min_load", 0.0)
-        hc_of_peak = of_by_scenario.get("peak", 0.0)
-        hc_of_min = of_by_scenario.get("min_load", 0.0)
-        hc_sg_overall = _criteria.hosting_capacity_overall(
-            _scenario_entries(hca_rows, of=False)
-        )
-        hc_of_overall = _criteria.hosting_capacity_overall(
-            _scenario_entries(hca_rows, of=True)
-        )
-        if sg_by_scenario:
-            binding_scenario = min(sg_by_scenario, key=lambda s: sg_by_scenario[s])
-        # S5: the PV nameplate in kW placed at the overall ICA-SG level in the
-        # binding scenario (0.0 when no level is clean).
-        placed_kw = [
-            float(r.get("PV (kW)", 0.0))
-            for r in hca_rows
-            if str(r.get("Scenario", "peak")) == binding_scenario
-            and float(r.get("PV penetration (%)", -1.0)) == hc_sg_overall
-        ]
-        hc_sg_kw = max(placed_kw) if placed_kw else 0.0
-        sg_keys = tuple(c.key for c in _criteria.sg_criteria())
-        binding_sg = _binding_from_rows(hca_rows, keys=sg_keys)
-        binding_of = _binding_from_rows(hca_rows)
-        binding = binding_of
 
     lhca = data.get("locational_hca")
     locational_table = []
@@ -209,24 +145,15 @@ def write_study_report(run_dir: Path, *, use_llm: bool = False) -> Path:
                 "those buses."
             )
 
-    if bundle is not None:
-        typed_samples = bundle.samples
+    typed_samples = bundle.samples if bundle is not None else []
 
-        def _violations(key: str, scenario: str) -> int:
-            criterion = _criteria.criterion_by_key(key)
-            return sum(
-                _criteria.count_from(sample, criterion)
-                for sample in typed_samples
-                if sample.get("scenario", "peak") == scenario
-            )
-    else:
-
-        def _violations(key: str, scenario: str) -> int:
-            if key == "reverse_flow":
-                return _count_rev(hca_rows, scenario)
-            return _count_col(
-                hca_rows, _criteria.criterion_by_key(key).csv_column, scenario
-            )
+    def _violations(key: str, scenario: str) -> int:
+        criterion = _criteria.criterion_by_key(key)
+        return sum(
+            _criteria.count_from(sample, criterion)
+            for sample in typed_samples
+            if sample.get("scenario", "peak") == scenario
+        )
 
     criteria_results = [
         {
@@ -674,17 +601,6 @@ def _render_stochastic_section(stochastic_path: Path, run_dir: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _count_col(rows: list[dict[str, Any]], col: str, scenario: str) -> int:
-    """Sum a violation column across rows matching ``scenario``."""
-    vals = [r.get(col, 0) for r in rows if r.get("Scenario") == scenario]
-    return sum(int(v) for v in vals if v is not None)
-
-
-def _count_rev(rows: list[dict[str, Any]], scenario: str) -> int:
-    """Count reverse-flow occurrences in a scenario."""
-    return sum(1 for r in rows if r.get("Scenario") == scenario and r.get("Reverse flow", False))
-
-
 def format_capacity_kw(hc_kw: float, hc_pct: float) -> str:
     """Format a hosting capacity as ``8.40 MW (150% of connected load)`` or ``412 kW (50%)``.
 
@@ -762,28 +678,3 @@ def _study_executive_summary(
         f"The overall ICA-SG hosting capacity is {capacity} and the overall ICA-OF "
         f"hosting capacity is {hc_of_overall:g}%{scenario_note}."
     )
-
-
-def _binding_from_rows(
-    rows: list[dict[str, Any]], keys: Sequence[str] | None = None
-) -> str:
-    """Infer the binding criterion from HCA CSV rows.
-
-    Ranks by the lowest ``PV penetration (%)`` at which each criterion first
-    violates, not by raw row order — rows are written scenario-major (all of
-    one scenario, then all of the next), so row index conflates "which
-    scenario block" with "how early within it" a violation occurred. Shares
-    :func:`dss_grid.criteria.binding_criterion_from_counts` with
-    :func:`dss_grid.hosting_capacity.binding_criterion`, so both agree on tie
-    order and on which criteria (including protection and losses) exist.
-    ``keys`` restricts the considered criteria (the ICA-SG envelope passes
-    its seven).
-    """
-    entries = [
-        (
-            r["PV penetration (%)"],
-            {c.key: _criteria.count_from(r, c) for c in _criteria.CRITERIA},
-        )
-        for r in rows
-    ]
-    return _criteria.binding_criterion_from_counts(entries, keys=keys)

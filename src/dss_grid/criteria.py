@@ -3,9 +3,8 @@
 Before this module existed, "what counts as a violation" was re-implemented
 independently in ``HCSample.total_violations``, ``hosting_capacity_sg``,
 ``binding_criterion`` (``hosting_capacity.py``),
-``runs_registry._hc_from_result_samples``, and
-``reporting/study.py::_binding_from_rows`` plus its hardcoded
-``criteria_results`` list — and the copies disagreed (most notably: the
+``runs_registry._hc_from_result_samples``, and the per-criterion results
+table in ``reporting/study.py`` — and the copies disagreed (most notably: the
 losses criterion, added in v1.10.0, reached the CSV writer and
 ``HCSample.total_violations`` but not ``hosting_capacity_sg`` or
 ``binding_criterion``, so it never actually bound the headline ICA-SG

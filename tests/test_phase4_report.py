@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from dss_grid.reporter import _binding_from_rows, _narrative, write_markdown_report
+from dss_grid.reporter import _narrative, write_markdown_report
 
 
 def _make_run(tmp_path: Path) -> Path:
@@ -54,42 +54,27 @@ def test_narrative_clean() -> None:
     assert "100%" in txt
 
 
-def test_binding_from_rows_compares_by_penetration_not_row_order() -> None:
-    # Rows are scenario-major (all "peak" rows, then all "min_load" rows), as
-    # written by write_hca_csv() from a sweep(). "min_load" undervoltage at 0%
-    # penetration is the true binding criterion even though its row index (3)
-    # is later than the "peak" overvoltage's row index (2) at 100%.
-    rows = [
-        {"PV penetration (%)": 0, "Scenario": "peak", "Overvoltages": 0, "Undervoltages": 0},
-        {"PV penetration (%)": 50, "Scenario": "peak", "Overvoltages": 0, "Undervoltages": 0},
-        {"PV penetration (%)": 100, "Scenario": "peak", "Overvoltages": 2, "Undervoltages": 0},
-        {"PV penetration (%)": 0, "Scenario": "min_load", "Overvoltages": 0, "Undervoltages": 5},
-        {"PV penetration (%)": 50, "Scenario": "min_load", "Overvoltages": 0, "Undervoltages": 0},
-        {"PV penetration (%)": 100, "Scenario": "min_load", "Overvoltages": 0, "Undervoltages": 0},
-    ]
-    assert _binding_from_rows(rows) == "undervoltage"
-
-
-def test_binding_from_rows_none_when_no_violations() -> None:
-    rows = [
-        {"PV penetration (%)": 0, "Scenario": "peak"},
-        {"PV penetration (%)": 100, "Scenario": "peak"},
-    ]
-    assert _binding_from_rows(rows) == "none"
-
-
 def test_write_markdown_report(tmp_path: Path) -> None:
+    from dss_grid.hosting_capacity.sweep import HCSample
+    from dss_grid.run_artifacts import RunArtifacts
+
     run = _make_run(tmp_path)
+    # Headlines come from the typed bundle (candidate 4): the synthetic
+    # ladder's 0% sample already violates (transformer overload), so the
+    # clean-prefix walk yields HC = 0 even though the 100% sample is clean.
+    RunArtifacts(run).put_hca(
+        [
+            HCSample(0.0, "peak", 0, 0, 1, 0, False, 0.96, 1.00, True),
+            HCSample(100.0, "peak", 0, 0, 0, 0, False, 0.98, 1.00, True),
+            HCSample(400.0, "peak", 1, 0, 1, 0, False, 1.00, 1.07, True),
+        ]
+    )
     out = write_markdown_report(run, use_llm=False)
     assert out.exists()
     text = out.read_text(encoding="utf-8")
     assert "Real losses | 1687.2 kW (9.45%)" in text
     assert "Undervoltage buses | 1" in text
-    # Corrected conservative aggregation (v2.0.0): the synthetic ladder's 0%
-    # row already violates (transformer overload), so the clean-prefix walk
-    # yields HC = 0 even though the 100% row is clean (the old max(clean)
-    # formula reported 100).
-    assert "Hosting capacity: 0%" in text
+    assert "- **peak:** 0%" in text
     assert "## Interpretation" in text
 
 
