@@ -141,6 +141,47 @@ def test_hcarun_persists_typed_envelope(tmp_path: Path) -> None:
     assert run.binding_criterion_of == bundle.summary.binding_of
 
 
+def test_hourly_cli_path_persists_typed_envelope(tmp_path: Path, monkeypatch) -> None:
+    """_run_hca_hourly writes hosting_capacity.json, not just the CSV adapter."""
+    from types import SimpleNamespace
+
+    import dss_grid.hosting_capacity as hc_mod
+    from dss_grid.cli import _run_hca_hourly
+
+    fake_result = SimpleNamespace(
+        samples=_samples(),
+        scenarios=[{"name": "h00", "load_mult": 1.0, "pv_mult": 1.0}],
+        hc_sg_pct=0.0,
+        hc_of_pct=0.0,
+        by_hour_sg={},
+        by_hour_of={},
+    )
+    monkeypatch.setattr(
+        hc_mod, "hosting_capacity_hourly", lambda *_a, **_k: fake_result
+    )
+
+    console = SimpleNamespace(print=lambda *_a, **_k: None)
+    master = tmp_path / "Master.dss"
+    master.write_text("", encoding="utf-8")
+    out = tmp_path / "run"
+    _run_hca_hourly(
+        console,
+        master_file=master,
+        output_dir=out,
+        penetrations=[0.0, 50.0],
+        screen=SimpleNamespace(as_cache_params=lambda: {}),
+        n_steps=24,
+        load_profile=None,
+        pv_profile=None,
+        cache=None,
+        study_config_path=None,
+    )
+    bundle = RunArtifacts(out).get_hca()
+    assert bundle is not None, "hourly CLI path wrote no typed HCA envelope"
+    assert bundle.summary.hc_sg_pct == 0.0  # synthetic 50% sample violates
+    assert (out / "hosting_capacity.csv").exists()
+
+
 def test_registry_agrees_with_bundle(tmp_path: Path) -> None:
     from dss_grid.runs_registry import _hc_from_result_samples
 

@@ -308,8 +308,6 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
     sets ``cfg.cache_dir``, a cache is constructed on that directory.
     Returns the path to the combined study report.
     """
-    from dataclasses import asdict
-
     from dss_grid.criteria import Screen
     from dss_grid.reporter import (
         write_snapshot_csvs,
@@ -346,7 +344,6 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
         cache=cache,
         study_config_path=config_path,
     ).execute()
-    samples = hca.samples
     hc_sg = hca.hc_sg_pct
     hc_of = hca.hc_of_pct
 
@@ -415,7 +412,8 @@ def run_study(cfg: Any, config_path: Path | None = None, cache: Any | None = Non
         extra={"command": "study", "hc_sg_pct": hc_sg, "hc_of_pct": hc_of},
         extra_inputs=[config_path] if config_path is not None else None,
     )
-    dump_result_json(cfg.output_dir, "hosting_capacity", [asdict(s) for s in samples])
+    # The typed HCA envelope is already on disk: HcaRun.execute() persists it
+    # via RunArtifacts.put_hca, so a second direct dump here could only skew.
     dump_result_json(cfg.output_dir, "snapshot", {"hc_sg_pct": hc_sg, "hc_of_pct": hc_of})
 
     if cfg.private_wire is not None:

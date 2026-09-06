@@ -291,7 +291,8 @@ def _run_hca_hourly(
     import typer
 
     from dss_grid.hosting_capacity import hosting_capacity_hourly
-    from dss_grid.reporting.csv import write_hca_csv, write_hourly_hca_csv
+    from dss_grid.reporting.csv import write_hourly_hca_csv
+    from dss_grid.run_artifacts import RunArtifacts
     from dss_grid.run_context import write_run_provenance
 
     if n_steps < 1:
@@ -331,7 +332,7 @@ def _run_hca_hourly(
         },
         extra_inputs=[p for p in (load_profile, pv_profile) if p is not None],
     )
-    csv_path = write_hca_csv(output_dir, result.samples)
+    csv_path = RunArtifacts(output_dir).put_hca(result.samples)
     hourly_path = write_hourly_hca_csv(output_dir, result)
     console.print(f"[green]ICA-SG HC: {result.hc_sg_pct:g}%[/green]")
     console.print(f"[green]ICA-OF HC: {result.hc_of_pct:g}%[/green]")
