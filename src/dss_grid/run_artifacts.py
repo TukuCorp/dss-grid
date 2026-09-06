@@ -23,6 +23,7 @@ larger change to the reporting stack.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -123,6 +124,94 @@ _RAW_ONLY_OUTPUTS: dict[str, str] = {
 }
 
 
+@dataclass(frozen=True)
+class HcaSummary:
+    """Headline hosting-capacity numbers derived once from one sample list.
+
+    The values ``HcaRun.execute()`` returns and the report must quote
+    verbatim — computed here, behind the run-directory seam, instead of being
+    re-derived from CSV strings by every reader.
+    """
+
+    hc_sg_pct: float
+    hc_of_pct: float
+    hc_sg_by_scenario: dict[str, float]
+    hc_of_by_scenario: dict[str, float]
+    binding_sg: str
+    binding_of: str
+    binding_scenario: str
+    hc_sg_kw: float
+
+
+@dataclass(frozen=True)
+class HcaBundle:
+    """The typed HCA result: samples plus their precomputed summary."""
+
+    samples: list[dict[str, Any]]
+    summary: HcaSummary
+
+    @classmethod
+    def from_samples(cls, samples: list[Any]) -> HcaBundle:
+        """Build a bundle from live samples or ``asdict`` mappings.
+
+        Accepts ``HCSample`` objects (or anything exposing their fields) and
+        plain mappings such as a ``hosting_capacity.json`` envelope's
+        ``result`` list. Derivation uses the single S1 implementation in
+        ``hosting_capacity.aggregate`` — imported lazily so this module keeps
+        its no-engine-import guarantee (the aggregate module itself only
+        depends on ``criteria``).
+        """
+        import dataclasses
+
+        from dss_grid.hosting_capacity.aggregate import (
+            binding_criterion_of,
+            binding_criterion_sg,
+            binding_scenario,
+            hosting_capacity_kw,
+            hosting_capacity_of,
+            hosting_capacity_of_by_scenario,
+            hosting_capacity_sg,
+            hosting_capacity_sg_by_scenario,
+        )
+        from dss_grid.hosting_capacity.sweep import HCSample
+
+        field_names = {f.name for f in dataclasses.fields(HCSample)}
+        coerced: list[HCSample] = []
+        for s in samples:
+            if isinstance(s, HCSample):
+                coerced.append(s)
+            elif isinstance(s, Mapping):
+                coerced.append(
+                    HCSample(**{k: v for k, v in s.items() if k in field_names})
+                )
+            elif dataclasses.is_dataclass(s):
+                coerced.append(
+                    HCSample(
+                        **{
+                            k: getattr(s, k)
+                            for k in field_names
+                            if hasattr(s, k)
+                        }
+                    )
+                )
+            else:
+                raise TypeError(
+                    f"cannot build an HCA bundle from {type(s).__name__!r}"
+                )
+        dicts = [dataclasses.asdict(s) for s in coerced]
+        summary = HcaSummary(
+            hc_sg_pct=hosting_capacity_sg(coerced),
+            hc_of_pct=hosting_capacity_of(coerced),
+            hc_sg_by_scenario=hosting_capacity_sg_by_scenario(coerced),
+            hc_of_by_scenario=hosting_capacity_of_by_scenario(coerced),
+            binding_sg=binding_criterion_sg(coerced),
+            binding_of=binding_criterion_of(coerced),
+            binding_scenario=binding_scenario(coerced),
+            hc_sg_kw=hosting_capacity_kw(coerced),
+        )
+        return cls(samples=dicts, summary=summary)
+
+
 class UnknownArtifact(KeyError):
     """Raised when a caller names an artifact that no run declares."""
 
@@ -196,3 +285,45 @@ class RunArtifacts:
             if table is not None:
                 loaded[kind] = table
         return loaded
+
+    def put_hca(self, samples: list[Any]) -> Path:
+        """Persist one HCA sweep as BOTH ``hosting_capacity.json`` and CSV.
+
+        The typed envelope is the truth; the CSV is an adapter rendering of
+        the same in-memory list for partners, plots, and the legacy table
+        slot. Both are written from ``samples`` atomically (in one call), so
+        the two can never diverge the way the old dual-writer paths
+        (``runs.HcaRun`` writing CSV only, ``studies.run_study`` writing JSON
+        separately) allowed. Returns the CSV path, keeping the historical
+        ``write_hca_csv`` return contract.
+        """
+        import dataclasses
+
+        from dss_grid.reporting.csv import write_hca_csv
+        from dss_grid.results import dump_result_json
+
+        dicts: list[dict[str, Any]] = []
+        for s in samples:
+            if dataclasses.is_dataclass(s):
+                dicts.append(dataclasses.asdict(s))  # type: ignore[arg-type]
+            elif isinstance(s, Mapping):
+                dicts.append(dict(s))
+            else:
+                raise TypeError(
+                    f"cannot persist HCA sample of type {type(s).__name__!r}"
+                )
+        dump_result_json(Path(self.run_dir), "hosting_capacity", dicts)
+        return write_hca_csv(Path(self.run_dir), samples)
+
+    def get_hca(self) -> HcaBundle | None:
+        """Return the typed HCA bundle, or ``None`` when the run never ran HCA.
+
+        Reads ``hosting_capacity.json`` only — never the CSV. A missing,
+        corrupt, or empty envelope yields ``None`` (matching ``read_table``'s
+        "never ran" vs ``read_json``'s "absent or empty" posture).
+        """
+        payload = self.read_json("hca_result")
+        result = payload.get("result") if isinstance(payload, dict) else None
+        if not result:
+            return None
+        return HcaBundle.from_samples(result)

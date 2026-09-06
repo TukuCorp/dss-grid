@@ -1,0 +1,122 @@
+"""Candidate 4 step 1: typed HCA bundle behind the RunArtifacts seam.
+
+CSV becomes an adapter: put_hca writes JSON (truth) + CSV (rendering) from
+one sample list; get_hca reads JSON only. Headline logic must never derive
+numbers from a DataFrame again.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+from dss_grid.hosting_capacity.sweep import HCSample
+from dss_grid.run_artifacts import RunArtifacts
+
+
+def _samples() -> list[HCSample]:
+    return [
+        HCSample(
+            penetration_pct=0.0,
+            scenario="peak",
+            n_overvoltages=0,
+            n_undervoltages=0,
+            n_xfmr_overloads=0,
+            n_line_overloads=0,
+            reverse_flow=False,
+            min_pu_voltage=0.98,
+            max_pu_voltage=1.0,
+            converged=True,
+            pv_kw=0.0,
+        ),
+        HCSample(
+            penetration_pct=50.0,
+            scenario="peak",
+            n_overvoltages=1,
+            n_undervoltages=0,
+            n_xfmr_overloads=0,
+            n_line_overloads=0,
+            reverse_flow=False,
+            min_pu_voltage=0.98,
+            max_pu_voltage=1.06,
+            converged=True,
+            pv_kw=100.0,
+        ),
+    ]
+
+
+def test_put_hca_writes_json_and_csv(tmp_path: Path) -> None:
+    art = RunArtifacts(tmp_path)
+    csv_path = art.put_hca(_samples())
+    assert csv_path == tmp_path / "hosting_capacity.csv"
+    assert (tmp_path / "hosting_capacity.csv").exists()
+    envelope = json.loads((tmp_path / "hosting_capacity.json").read_text(encoding="utf-8"))
+    assert envelope["kind"] == "hosting_capacity"
+    assert len(envelope["result"]) == 2
+    assert envelope["result"][0]["scenario"] == "peak"
+
+
+def test_put_hca_csv_matches_legacy_writer(tmp_path: Path) -> None:
+    """Adapter neutrality: put_hca's CSV bytes equal write_hca_csv's bytes."""
+    from dss_grid.reporting.csv import write_hca_csv
+
+    samples = _samples()
+    art = RunArtifacts(tmp_path)
+    art.put_hca(samples)
+    legacy_dir = tmp_path / "legacy"
+    legacy_dir.mkdir()
+    write_hca_csv(legacy_dir, samples)
+    assert (tmp_path / "hosting_capacity.csv").read_bytes() == (
+        legacy_dir / "hosting_capacity.csv"
+    ).read_bytes()
+
+
+def test_get_hca_summary_matches_aggregate(tmp_path: Path) -> None:
+    from dss_grid.hosting_capacity.aggregate import (
+        binding_criterion_of,
+        binding_criterion_sg,
+        binding_scenario,
+        hosting_capacity_kw,
+        hosting_capacity_of,
+        hosting_capacity_of_by_scenario,
+        hosting_capacity_sg,
+        hosting_capacity_sg_by_scenario,
+    )
+
+    samples = _samples()
+    RunArtifacts(tmp_path).put_hca(samples)
+    bundle = RunArtifacts(tmp_path).get_hca()
+    assert bundle is not None
+    assert bundle.summary.hc_sg_pct == hosting_capacity_sg(samples)
+    assert bundle.summary.hc_of_pct == hosting_capacity_of(samples)
+    assert bundle.summary.hc_sg_by_scenario == hosting_capacity_sg_by_scenario(samples)
+    assert bundle.summary.hc_of_by_scenario == hosting_capacity_of_by_scenario(samples)
+    assert bundle.summary.binding_sg == binding_criterion_sg(samples)
+    assert bundle.summary.binding_of == binding_criterion_of(samples)
+    assert bundle.summary.binding_scenario == binding_scenario(samples)
+    assert bundle.summary.hc_sg_kw == hosting_capacity_kw(samples)
+
+
+def test_get_hca_none_when_never_ran(tmp_path: Path) -> None:
+    assert RunArtifacts(tmp_path).get_hca() is None
+
+
+def test_get_hca_none_on_corrupt_json(tmp_path: Path) -> None:
+    (tmp_path / "hosting_capacity.json").write_text("{not json", encoding="utf-8")
+    assert RunArtifacts(tmp_path).get_hca() is None
+
+
+def test_registry_agrees_with_bundle(tmp_path: Path) -> None:
+    from dss_grid.runs_registry import _hc_from_result_samples
+
+    samples = _samples()
+    RunArtifacts(tmp_path).put_hca(samples)
+    bundle = RunArtifacts(tmp_path).get_hca()
+    assert bundle is not None
+    envelope = json.loads((tmp_path / "hosting_capacity.json").read_text(encoding="utf-8"))
+    sg, of_ = _hc_from_result_samples(envelope["result"])
+    assert sg == bundle.summary.hc_sg_pct
+    assert of_ == bundle.summary.hc_of_pct
+    # asdict shape is what the registry reads
+    assert envelope["result"][0] == asdict(samples[0])
