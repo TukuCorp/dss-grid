@@ -57,8 +57,8 @@ class HcaRun:
     The interface is the inputs a run needs and nothing else: the feeder, where
     to write, the penetration ladder, the :class:`~dss_grid.criteria.Screen` to
     evaluate against, the operating scenarios, and an optional solve cache.
-    Everything a run *does* — sweep, provenance, CSV, headline metrics — is
-    implementation.
+    Everything a run *does* — sweep, provenance, typed + CSV results,
+    headline metrics — is implementation.
 
     ``penetrations_pct``/``scenarios``/``screen`` all default to the library
     defaults when ``None``, so a caller that has no study config still produces
@@ -76,17 +76,15 @@ class HcaRun:
     extra_config: dict[str, Any] = field(default_factory=dict)
 
     def execute(self) -> RunResult:
-        """Run the sweep, write provenance and the CSV, and return the metrics."""
-        from dss_grid.hosting_capacity import (
-            binding_criterion_of,
-            binding_criterion_sg,
-            hosting_capacity_of,
-            hosting_capacity_of_by_scenario,
-            hosting_capacity_sg,
-            hosting_capacity_sg_by_scenario,
-            sweep,
-        )
-        from dss_grid.reporting.csv import write_hca_csv
+        """Run the sweep, write provenance and the typed + CSV results.
+
+        The headline metrics returned come from ``HcaBundle.from_samples`` —
+        the same single derivation ``RunArtifacts.get_hca`` applies to the
+        persisted envelope — never from a CSV re-read, so the numbers a
+        caller sees are the numbers on disk by construction.
+        """
+        from dss_grid.hosting_capacity import sweep
+        from dss_grid.run_artifacts import HcaBundle, RunArtifacts
         from dss_grid.run_context import write_run_provenance
 
         master_file = Path(self.master_file)
@@ -129,16 +127,18 @@ class HcaRun:
                 **self.extra_config,
             },
         )
-        csv_path = write_hca_csv(output_dir, samples)
+        artifacts = RunArtifacts(output_dir)
+        csv_path = artifacts.put_hca(samples)
+        summary = HcaBundle.from_samples(samples).summary
 
         return RunResult(
             run_dir=output_dir,
             samples=samples,
-            hc_sg_pct=hosting_capacity_sg(samples),
-            hc_of_pct=hosting_capacity_of(samples),
-            binding_criterion_sg=binding_criterion_sg(samples),
-            binding_criterion_of=binding_criterion_of(samples),
-            hc_sg_by_scenario=hosting_capacity_sg_by_scenario(samples),
-            hc_of_by_scenario=hosting_capacity_of_by_scenario(samples),
+            hc_sg_pct=summary.hc_sg_pct,
+            hc_of_pct=summary.hc_of_pct,
+            binding_criterion_sg=summary.binding_sg,
+            binding_criterion_of=summary.binding_of,
+            hc_sg_by_scenario=dict(summary.hc_sg_by_scenario),
+            hc_of_by_scenario=dict(summary.hc_of_by_scenario),
             csv_path=csv_path,
         )

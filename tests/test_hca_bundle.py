@@ -102,9 +102,43 @@ def test_get_hca_none_when_never_ran(tmp_path: Path) -> None:
     assert RunArtifacts(tmp_path).get_hca() is None
 
 
+def test_bundle_from_empty_samples() -> None:
+    """An empty sweep (e.g. a monkeypatched one) still yields a zero summary."""
+    from dss_grid.run_artifacts import HcaBundle
+
+    summary = HcaBundle.from_samples([]).summary
+    assert summary.hc_sg_pct == 0.0
+    assert summary.hc_of_pct == 0.0
+    assert summary.hc_sg_by_scenario == {}
+    assert summary.binding_sg == "none"
+    assert summary.binding_of == "none"
+    assert summary.binding_scenario == "n/a"
+    assert summary.hc_sg_kw == 0.0
+
+
 def test_get_hca_none_on_corrupt_json(tmp_path: Path) -> None:
     (tmp_path / "hosting_capacity.json").write_text("{not json", encoding="utf-8")
     assert RunArtifacts(tmp_path).get_hca() is None
+
+
+def test_hcarun_persists_typed_envelope(tmp_path: Path) -> None:
+    """HcaRun.execute writes hosting_capacity.json; its numbers come from it."""
+    import pytest as _pytest
+
+    _pytest.importorskip("opendssdirect")
+
+    from dss_grid.runs import HcaRun
+
+    mini = Path(__file__).resolve().parent / "fixtures" / "mini" / "Master.dss"
+    run = HcaRun(
+        master_file=mini, output_dir=tmp_path, penetrations_pct=[0.0, 50.0]
+    ).execute()
+    bundle = RunArtifacts(tmp_path).get_hca()
+    assert bundle is not None, "HcaRun.execute wrote no typed HCA envelope"
+    assert run.hc_sg_pct == bundle.summary.hc_sg_pct
+    assert run.hc_of_pct == bundle.summary.hc_of_pct
+    assert run.binding_criterion_sg == bundle.summary.binding_sg
+    assert run.binding_criterion_of == bundle.summary.binding_of
 
 
 def test_registry_agrees_with_bundle(tmp_path: Path) -> None:
