@@ -11,6 +11,11 @@ regenerated after the ``regulated`` fixture's source ``pu`` moved 1.0 -> 1.01
 (DEC-003 of the 2026-08-26 plan) *and* the hosting-capacity aggregation was
 corrected — both changes move the controls-comparison values by design, not by
 refactor drift. The file name keeps its ``_pre_port`` suffix for history.
+
+Exception (deliberate): ``locational_branched_pre_port.json`` was regenerated
+after ``candidate_buses`` was fixed to convert OpenDSS's line-to-neutral
+``Bus.kVBase()`` to line-to-line ``kV`` for 2- and 3-phase buses (previously
+over-placing ~2.5x PV on 3-phase buses).
 """
 
 from __future__ import annotations

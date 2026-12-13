@@ -1,8 +1,8 @@
 [
   {
     "bus": "end_a",
-    "hc_kva": 2962.646484375,
-    "kv": 12.701705922171767,
+    "hc_kva": 8056.0302734375,
+    "kv": 22.0,
     "phases": 3,
     "distance_km": 0.0,
     "binding_criterion": "line_overload",
@@ -10,8 +10,8 @@
   },
   {
     "bus": "end_b",
-    "hc_kva": 890.5029296875,
-    "kv": 12.701705922171767,
+    "hc_kva": 2434.6923828125,
+    "kv": 22.0,
     "phases": 3,
     "distance_km": 0.0,
     "binding_criterion": "overvoltage",
@@ -19,8 +19,8 @@
   },
   {
     "bus": "lv_a",
-    "hc_kva": 427.8564453125,
-    "kv": 0.23094010767585033,
+    "hc_kva": 1086.42578125,
+    "kv": 0.4,
     "phases": 3,
     "distance_km": 0.0,
     "binding_criterion": "xfmr_overload",
@@ -28,8 +28,8 @@
   },
   {
     "bus": "lv_b",
-    "hc_kva": 421.142578125,
-    "kv": 0.23094010767585033,
+    "hc_kva": 1101.6845703125,
+    "kv": 0.4,
     "phases": 3,
     "distance_km": 0.0,
     "binding_criterion": "xfmr_overload",
@@ -37,17 +37,17 @@
   },
   {
     "bus": "mid",
-    "hc_kva": 5947.8759765625,
-    "kv": 12.701705922171767,
+    "hc_kva": 10000.0,
+    "kv": 22.0,
     "phases": 3,
     "distance_km": 0.0,
-    "binding_criterion": "line_overload",
+    "binding_criterion": "none",
     "feeder": ""
   },
   {
     "bus": "src",
     "hc_kva": 10000.0,
-    "kv": 12.701705922171767,
+    "kv": 22.0,
     "phases": 3,
     "distance_km": 0.0,
     "binding_criterion": "none",

@@ -40,7 +40,7 @@ Keep the order. `study` records the scenarios and limits that the report prints,
 
 ## Before you send a report
 
-- Leave out sections 7.2 and 12 for now. They place about 2.5 times the solar or storage requested ([known issue](https://github.com/TukuCorp/dss-grid#limits)).
+- In section 7.2, leave out one- and two-phase buses that do not start at phase A. Their capacity is overstated ([known issue](https://github.com/TukuCorp/dss-grid#limits)).
 - Check that section 3 names your model and both load cases.
 - If buses show `baseline_infeasible`, the feeder already breaks a limit with no solar. Fix or explain that first.
 - If the binding criterion is `none`, the sweep never hit a limit. Read the result as "at least" the top of the ladder.

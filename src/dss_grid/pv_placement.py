@@ -18,12 +18,24 @@ working.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 # Imported as a module, not as a name: ``solver._command`` is a real seam --
 # the smart-inverter tests patch it to capture the OpenDSS command stream --
 # and a ``from ... import _command`` here would early-bind past the patch.
 from dss_grid import solver
+
+
+def bus_element_kv(kv_base_ln: float, phases: int) -> float:
+    """Convert OpenDSS ``Bus.kVBase()`` (line-to-neutral) to an element ``kV=`` rating.
+
+    OpenDSS ``Bus.kVBase()`` always reports the line-to-neutral base voltage,
+    whereas ``kV=`` on a 2- or 3-phase ``PVSystem``, ``Storage``, or ``Load``
+    is line-to-line; only 1-phase elements take line-to-neutral.
+    """
+    kv_ln = abs(kv_base_ln)
+    return kv_ln * math.sqrt(3.0) if phases >= 2 else kv_ln
 
 
 def _existing_pv_names(dss: Any) -> list[str]:

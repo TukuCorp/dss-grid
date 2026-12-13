@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the study report.
 
 ### Fixed
+- Per-bus hosting capacity (`candidate_buses` / `hca-map`, report section 7.2),
+  `place_bess_at_bus`, and `private-wire` (report section 12) now convert
+  OpenDSS's line-to-neutral `Bus.kVBase()` to line-to-line `kV=` for 2- and
+  3-phase DERs (keeping 1-phase buses line-to-neutral and preserving the 22 kV
+  line-to-line fallback), and `private-wire` now passes per-km `R1`/`X1`/`C1`
+  with `length=` instead of scaling line impedance by length twice. Previously
+  these paths delivered ~2.5x the requested solar/storage on 3-phase buses (or
+  used OpenDSS's 12.47 kV Storage default in `place_bess_at_bus`). **Earlier
+  results for report sections 7.2 and 12 must be re-run.**
 - `STUDY_REPORT.md` now states the scenarios and voltage/loading limits the study ran with. `run_study`
   never recorded them, so the report printed the defaults.
 - `dss_grid.__version__` matches `pyproject.toml` again; reports were stamped 1.25.0.

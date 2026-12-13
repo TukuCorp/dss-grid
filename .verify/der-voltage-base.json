@@ -1,0 +1,22 @@
+{
+  "task": "DER placement uses the right voltage base",
+  "claims": [
+    {
+      "id": "delivers-request",
+      "claim": "per-bus and private-wire solar and storage deliver the requested kW, and wire resistance matches its length",
+      "run": "PYTHONPATH=src python -m pytest -q tests/test_der_voltage_base.py",
+      "fails_on_base": true,
+      "base_fail_pattern": "delivered 2505\\.6 kW"
+    },
+    {
+      "id": "suite-green",
+      "claim": "the full test suite passes",
+      "run": "PYTHONPATH=src python -m pytest -q"
+    },
+    {
+      "id": "lint-clean",
+      "claim": "ruff passes",
+      "run": "python -m ruff check src tests"
+    }
+  ]
+}

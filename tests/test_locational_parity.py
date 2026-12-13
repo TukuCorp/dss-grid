@@ -31,10 +31,9 @@ _BOTH = [
 def _bus_params(bus: str) -> tuple[float, int]:
     """Return ``(kv, phases)`` as ``candidate_buses`` discovers them.
 
-    Tests must use the same ``kv`` the hca-map path uses (the bus's
-    line-to-ground kVBase, e.g. 0.231 for a 0.4 kV L-L bus) — a hand-picked
-    line-to-line kv would place the trial PVSystem at a different operating
-    point and measure a different capacity.
+    ``candidate_buses`` returns the element ``kV=`` rating (line-to-line for
+    2- and 3-phase buses, e.g. 0.4 kV on ``lv_b`` and 22.0 kV on ``end_b``,
+    and line-to-neutral for 1-phase buses).
     """
     from dss_grid.hosting_capacity import candidate_buses
 
@@ -50,7 +49,7 @@ def test_exact_hc_peak_only_on_branched_lv_b() -> None:
     hc = exact_hosting_capacity(
         BRANCHED, "lv_b", kv, phases, hi=6000.0, tol_kva=10.0, scenarios=_PEAK_ONLY
     )
-    assert 480.0 <= hc <= 500.0
+    assert 1255.0 <= hc <= 1275.0
 
 
 @pytest.mark.slow
@@ -64,7 +63,7 @@ def test_exact_hc_both_scenarios_binds_lower() -> None:
     both = exact_hosting_capacity(
         BRANCHED, "lv_b", kv, phases, hi=6000.0, tol_kva=10.0, scenarios=_BOTH
     )
-    assert 405.0 <= both <= 425.0
+    assert 1090.0 <= both <= 1110.0
     assert both < peak_only
 
 

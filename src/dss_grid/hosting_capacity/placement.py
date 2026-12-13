@@ -17,6 +17,7 @@ from dss_grid.pv_placement import (
     _load_buses,
     _scale_existing_pv,
     _synthesize_pv,
+    bus_element_kv,
     place_pv_at_bus,
 )
 
@@ -52,6 +53,8 @@ def place_bess_at_bus(
     kw: float,
     kwh: float,
     *,
+    kv: float | None = None,
+    phases: int | None = None,
     state: float = 0.5,
     dispatch: str = "charging",
     suffix: str = "",
@@ -62,6 +65,9 @@ def place_bess_at_bus(
 
     ``kw`` is the rated real-power capability (kW), ``kwh`` is the energy
     capacity, and ``state`` (0-100) is the initial state-of-charge percentage.
+    ``kv`` and ``phases`` default to the active circuit's bus rating (converted
+    to line-to-line for 2-/3-phase buses and line-to-neutral for 1-phase buses)
+    so OpenDSS does not fall back to its 12.47 kV 3-phase defaults.
     ``dispatch`` is the snapshot dispatch posture: ``"charging"`` (default —
     rated power absorption, what an export-limiting battery does during a PV
     peak), ``"idling"`` (no ``State=`` token), or ``"discharging"``. Note the
@@ -75,12 +81,28 @@ def place_bess_at_bus(
     _validate_bess_dispatch(dispatch)
     if kw <= 0 or kwh <= 0:
         return
+
+    bus_base, *node_tokens = bus.split(".")
+    explicit_nodes = [n for n in node_tokens if n and n != "0"]
+    if (kv is None or phases is None) and hasattr(dss, "Circuit") and hasattr(dss, "Bus"):
+        bus_idx = dss.Circuit.SetActiveBus(bus_base)
+        if bus_idx != -1:
+            if phases is None:
+                phases = len(explicit_nodes) if explicit_nodes else (dss.Bus.NumNodes() or 3)
+            if kv is None:
+                raw_kv = abs(dss.Bus.kVBase())
+                if raw_kv > 0:
+                    kv = bus_element_kv(raw_kv, phases)
+
     name = f"bess_bus_{bus}{suffix}".replace(".", "_").replace(" ", "_")
+    phases_token = f" phases={phases}" if phases is not None else ""
+    kv_token = f" kV={kv:g}" if kv is not None else ""
     state_token = _dispatch_state_token(dispatch)
     state_suffix = f" {state_token}" if state_token else ""
     _command(
         dss,
-        f"New Storage.{name} bus1={bus} kWrated={kw:g} kWhrated={kwh:g} "
+        f"New Storage.{name} bus1={bus}{phases_token}{kv_token} "
+        f"kWrated={kw:g} kWhrated={kwh:g} "
         f"%stored={state:g} %EffCharge={charge_eff:g} %EffDischarge={discharge_eff:g}"
         f"{state_suffix}",
     )
@@ -130,9 +152,10 @@ def candidate_buses(master_file: Path) -> list[tuple[str, float, int]]:
         candidates: list[tuple[str, float, int]] = []
         for name in dss.Circuit.AllBusNames():
             dss.Circuit.SetActiveBus(name)
-            kv = abs(dss.Bus.kVBase())
             phases = dss.Bus.NumNodes()
+            kv = bus_element_kv(dss.Bus.kVBase(), phases)
             in_loads = name in load_buses
+            # Nominal line-to-line kV >= 10 identifies 3-phase MV primary buses.
             is_primary = phases >= 3 and kv >= 10.0
             if in_loads or is_primary:
                 candidates.append((name, kv, phases))
