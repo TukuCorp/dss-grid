@@ -69,7 +69,6 @@ Every hosting-capacity path uses the same two load cases (1.0 and 0.3) and the s
 ## Limits
 
 - Results are screening-level. They do not replace a utility interconnection study.
-- **Known issue:** per-bus capacity is overstated at one- and two-phase buses that do not start at phase A. The solar is connected to the wrong phases, so some or all of it is never injected. Three-phase buses are not affected.
 - The protection and loss criteria stay off until you supply interrupting ratings and a loss threshold.
 - Daily profiles are synthetic unless you supply measured ones.
 - Offline `tea` replays placeholder responses. For real economics, set `NREL_API_KEY` to call the REopt API.

@@ -66,7 +66,36 @@ def evaluate_sample(
 
     dss = session.raw()
 
-    converged = bool(dss.Solution.Converged())
+    converged = bool(dss.Solution.Converged()) and bool(dss.Solution.ControlActionsDone())
+    pv_kw = 0.0
+    for name in _existing_pv_names(dss):
+        dss.PVsystems.Name(name)
+        pv_kw += dss.PVsystems.Pmpp()
+
+    if not converged:
+        # OpenDSS rejects Mode=Faultstudy (#486) on an unconverged circuit, and
+        # voltages/losses from a failed solve are not valid. Skip the fault
+        # study and flicker re-solve, leave scenario baselines untouched, and
+        # report the sample as non-converged (which counts as a violation and
+        # stops hosting capacity).
+        return HCSample(
+            penetration_pct=penetration_pct,
+            scenario=scenario,
+            n_overvoltages=0,
+            n_undervoltages=0,
+            n_xfmr_overloads=0,
+            n_line_overloads=0,
+            reverse_flow=False,
+            min_pu_voltage=0.0,
+            max_pu_voltage=0.0,
+            converged=False,
+            n_protection_violations=0,
+            n_flicker_violations=0,
+            n_losses_violations=0,
+            losses_kw=0.0,
+            pv_kw=pv_kw,
+        )
+
     under, over = checks.check_voltage_violations(dss, screen.upper_pu, screen.lower_pu)
     xfmr, _ = checks.check_transformer_overloads(dss, screen.transformer_max_pu)
     line, _ = checks.check_line_overloads(dss, screen.line_max_pu)
@@ -75,10 +104,6 @@ def evaluate_sample(
     min_v = bus_v[0][0] if bus_v else 0.0
     max_v = bus_v[-1][0] if bus_v else 0.0
     losses_kw = dss.Circuit.Losses()[0] / 1000.0
-    pv_kw = 0.0
-    for name in _existing_pv_names(dss):
-        dss.PVsystems.Name(name)
-        pv_kw += dss.PVsystems.Pmpp()
 
     losses_base_kw = baseline.losses_kw
     if losses_base_kw is None:

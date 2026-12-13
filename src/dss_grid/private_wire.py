@@ -83,7 +83,7 @@ def _build_near_private_wire(
     — what an export-limiting battery does during a PV peak), ``"idling"``
     (legacy behavior, no ``State=`` token), or ``"discharging"``.
     """
-    from dss_grid.pv_placement import bus_element_kv
+    from dss_grid.pv_placement import bus_element_kv, bus_phase_nodes, resolve_bus_nodes
     from dss_grid.solver import _command
 
     poc = point_of_connection
@@ -93,21 +93,29 @@ def _build_near_private_wire(
     bess_name = f"pvt_bess_{_sanitize(poc)}"
     _validate_bess_dispatch(bess_dispatch)
 
-    bus_idx = dss.Circuit.SetActiveBus(poc)
+    poc_base, *poc_node_tokens = poc.split(".")
+    explicit_nodes = [n for n in poc_node_tokens if n and n != "0"]
+    bus_idx = dss.Circuit.SetActiveBus(poc_base)
     if bus_idx == -1:
         # Bus not yet in OpenDSS's bus list (e.g. far bay before Calcvoltagebases);
         # default 22.0 is already line-to-line and must not be scaled by sqrt(3).
-        phases = 3
+        phases = len(explicit_nodes) if explicit_nodes else 3
         kv_base = 22.0
     else:
-        phases = dss.Bus.NumNodes() or 3
+        live_nodes = bus_phase_nodes(dss, poc_base)
+        phases = (
+            len(explicit_nodes)
+            if explicit_nodes
+            else (len(live_nodes) or dss.Bus.NumNodes() or 3)
+        )
         raw_kv_base = abs(dss.Bus.kVBase())
         # Fallback 22.0 (when kVBase is 0) is already line-to-line.
         kv_base = bus_element_kv(raw_kv_base, phases) if raw_kv_base > 0 else 22.0
 
+    poc_bus1 = resolve_bus_nodes(dss, poc, phases=phases)
     _command(
         dss,
-        f"New Line.{line_name} bus1={poc} bus2={remote_bus} "
+        f"New Line.{line_name} bus1={poc_bus1} bus2={remote_bus} "
         f"phases={phases} R1={r1_per_km:g} X1={x1_per_km:g} C1={c1_per_km:g} "
         f"length={line_length_km:g} units=km normamps={normamps:g}",
     )

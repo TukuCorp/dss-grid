@@ -204,3 +204,168 @@ def test_private_wire_series_resistance_matches_length() -> None:
         sum_i2 = sum(i * i for i in mags)
         effective_r = loss_watts / sum_i2
         assert effective_r == pytest.approx(expected_total_r, rel=0.02)
+
+
+def test_ieee13_candidate_buses_pv_delivers_requested_kw_and_preserves_nodes() -> None:
+    """Every candidate bus on IEEE13 delivers 100 kW via place_pv_at_bus and DssSession.trial."""
+    from dss_grid.engine import DssSession
+    from dss_grid.hosting_capacity import candidate_buses, place_pv_at_bus
+
+    candidates = candidate_buses(IEEE13)
+    assert len(candidates) == 10
+    assert all("." not in bus for bus, _, _ in candidates)
+
+    requested_kw = 100.0
+    for bus, kv, phases in candidates:
+        with DssSession() as session:
+            dss = session.raw()
+            session.load(IEEE13)
+            session.solve()
+            dss.Circuit.SetActiveBus(bus)
+            nodes_before = list(dss.Bus.Nodes())
+
+            place_pv_at_bus(dss, bus, requested_kw, kv, phases)
+            res = session.solve()
+            assert res.converged
+            delivered_kw = -_terminal_kw(dss, f"PVSystem.pv_bus_{bus}")
+            assert delivered_kw == pytest.approx(requested_kw, rel=0.02), (
+                f"place_pv_at_bus at {bus} (nodes={nodes_before}, phases={phases}): "
+                f"delivered {delivered_kw:.1f} kW for {requested_kw:.1f} kW request"
+            )
+            dss.Circuit.SetActiveBus(bus)
+            assert list(dss.Bus.Nodes()) == nodes_before, (
+                f"place_pv_at_bus created phantom nodes at {bus}: "
+                f"{nodes_before} -> {list(dss.Bus.Nodes())}"
+            )
+
+        with DssSession() as session:
+            dss = session.raw()
+            session.load(IEEE13)
+            session.solve()
+            dss.Circuit.SetActiveBus(bus)
+            nodes_before = list(dss.Bus.Nodes())
+
+            with session.trial(bus=bus, kv=kv, phases=phases) as trial:
+                trial.set_kva(requested_kw)
+                assert trial.solve()
+                delivered_kw = -_terminal_kw(dss, f"PVSystem.{trial.name}")
+                assert delivered_kw == pytest.approx(requested_kw, rel=0.02), (
+                    f"session.trial at {bus} (nodes={nodes_before}, phases={phases}): "
+                    f"delivered {delivered_kw:.1f} kW for {requested_kw:.1f} kW request"
+                )
+                dss.Circuit.SetActiveBus(bus)
+                assert list(dss.Bus.Nodes()) == nodes_before, (
+                    f"session.trial created phantom nodes at {bus}: "
+                    f"{nodes_before} -> {list(dss.Bus.Nodes())}"
+                )
+
+
+def test_ieee13_bess_at_non_phase_a_bus_draws_rating_and_preserves_nodes() -> None:
+    """BESS at non-phase-A buses (611, 645) absorbs rated kW without phantom nodes."""
+    from dss_grid.engine import DssSession
+    from dss_grid.hosting_capacity import place_bess_at_bus
+
+    requested_kw = 100.0
+    for bus, expected_nodes in (("611", [3]), ("645", [2, 3])):
+        with DssSession() as session:
+            dss = session.raw()
+            session.load(IEEE13)
+            session.solve()
+            dss.Circuit.SetActiveBus(bus)
+            nodes_before = list(dss.Bus.Nodes())
+            assert nodes_before == expected_nodes
+
+            place_bess_at_bus(dss, bus, kw=requested_kw, kwh=200.0, state=50.0)
+            res = session.solve()
+            assert res.converged
+            terminal_kw = _terminal_kw(dss, f"Storage.bess_bus_{bus}")
+            assert terminal_kw == pytest.approx(requested_kw, rel=0.15), (
+                f"place_bess_at_bus at {bus}: terminal {terminal_kw:.1f} kW "
+                f"for {requested_kw:.1f} kW charging request"
+            )
+            dss.Circuit.SetActiveBus(bus)
+            assert list(dss.Bus.Nodes()) == nodes_before
+
+
+def test_ieee13_private_wire_at_non_phase_a_bus_delivers_requested_kw() -> None:
+    """Near private wire from non-phase-A POC (611, 645) delivers 100 kW without phantom nodes."""
+    from dss_grid.engine import DssSession
+    from dss_grid.private_wire import build_private_wire
+    from dss_grid.solver import _command
+
+    requested_kw = 100.0
+    for bus, expected_nodes in (("611", [3]), ("645", [2, 3])):
+        with DssSession() as session:
+            dss = session.raw()
+            session.load(IEEE13, voltage_bases_kv=[115.0, 4.16, 0.48])
+            session.solve()
+            dss.Circuit.SetActiveBus(bus)
+            nodes_before = list(dss.Bus.Nodes())
+            assert nodes_before == expected_nodes
+
+            pw = build_private_wire(
+                dss,
+                point_of_connection=bus,
+                line_length_km=1.0,
+                remote_pv_kw=requested_kw,
+                scenario="near",
+            )
+            _command(dss, "Calcvoltagebases")
+            res = session.solve()
+            assert res.converged
+            delivered_kw = -_terminal_kw(dss, f"PVSystem.{pw.pv_name}")
+            assert delivered_kw == pytest.approx(requested_kw, rel=0.02), (
+                f"private-wire at {bus}: delivered {delivered_kw:.1f} kW "
+                f"for {requested_kw:.1f} kW request"
+            )
+            dss.Circuit.SetActiveBus(bus)
+            assert list(dss.Bus.Nodes()) == nodes_before
+
+
+def test_explicit_bus_suffix_respected_on_ieee13() -> None:
+    """Caller-supplied node suffixes (e.g. Load.646's 646.2.3) are preserved unchanged."""
+    from dss_grid.engine import DssSession
+    from dss_grid.hosting_capacity import place_pv_at_bus
+
+    with DssSession() as session:
+        dss = session.raw()
+        session.load(IEEE13)
+        session.solve()
+        dss.Circuit.SetActiveBus("646")
+        nodes_before = list(dss.Bus.Nodes())
+        assert nodes_before == [2, 3]
+
+        place_pv_at_bus(dss, "646.2.3", 100.0, 4.16, 1)
+        res = session.solve()
+        assert res.converged
+        dss.Circuit.SetActiveElement("PVSystem.pv_bus_646_2_3")
+        assert dss.CktElement.BusNames() == ["646.2.3"]
+        delivered_kw = -_terminal_kw(dss, "PVSystem.pv_bus_646_2_3")
+        assert delivered_kw == pytest.approx(100.0, rel=0.02)
+        dss.Circuit.SetActiveBus("646")
+        assert list(dss.Bus.Nodes()) == nodes_before
+
+
+def test_bus_phase_nodes_ignores_node_zero() -> None:
+    """Node 0 (neutral/ground) is ignored when reading phase nodes or resolving a bus."""
+    from dss_grid.pv_placement import bus_phase_nodes, resolve_bus_nodes
+
+    class _BusWithNeutral:
+        def Nodes(self) -> list[int]:
+            return [2, 3, 0]
+
+    class _Circuit:
+        def SetActiveBus(self, name: str) -> int:
+            return 0 if name == "b_neutral" else -1
+
+    class _Dss:
+        Circuit = _Circuit()
+        Bus = _BusWithNeutral()
+
+    dss = _Dss()
+    assert bus_phase_nodes(dss, "b_neutral") == [2, 3]
+    assert resolve_bus_nodes(dss, "b_neutral") == "b_neutral.2.3"
+    assert resolve_bus_nodes(dss, "b_neutral", phases=1) == "b_neutral.2"
+    assert resolve_bus_nodes(dss, "b_neutral.2.3", phases=1) == "b_neutral.2.3"
+    assert bus_phase_nodes(dss, "missing") == []
+    assert resolve_bus_nodes(dss, "missing") == "missing"

@@ -69,6 +69,9 @@ class TrialHandle:
             # OpenDSS rejects kVA=0; a zero-kVA trial IS the base case.
             self.disable()
             return
+        from dss_grid.pv_placement import resolve_bus_nodes
+
+        bus1 = resolve_bus_nodes(self._dss, self._bus, phases=self._phases)
         if not self._created:
             # A previous trial (earlier call, same engine) may have left an
             # element of this name on the circuit — reuse it instead of
@@ -80,7 +83,7 @@ class TrialHandle:
             if not existing:
                 _command(
                     self._dss,
-                    f"New PVSystem.{self._name} bus1={self._bus} phases={self._phases} "
+                    f"New PVSystem.{self._name} bus1={bus1} phases={self._phases} "
                     f"kV={self._kv} kVA={kva} Pmpp={kva} pf=1.0 irradiance=1 Model=1 "
                     f"%Cutin=0.1 %Cutout=0.1",
                 )
@@ -90,7 +93,7 @@ class TrialHandle:
             self._created = True
         _command(
             self._dss,
-            f"Edit PVSystem.{self._name} enabled=yes bus1={self._bus} "
+            f"Edit PVSystem.{self._name} enabled=yes bus1={bus1} "
             f"phases={self._phases} kV={self._kv} kVA={kva} Pmpp={kva}",
         )
         self._enabled = True
@@ -179,6 +182,9 @@ class MultiTrialHandle:
             # OpenDSS rejects kVA=0; a zero-kVA site IS the base case.
             self.disable(site)
             return
+        from dss_grid.pv_placement import resolve_bus_nodes
+
+        bus1 = resolve_bus_nodes(self._dss, bus, phases=phases)
         if not self._created[site]:
             # A previous trial (earlier call, same engine) may have left an
             # element of this name on the circuit — reuse it instead of
@@ -190,7 +196,7 @@ class MultiTrialHandle:
             if not existing:
                 _command(
                     self._dss,
-                    f"New PVSystem.{name} bus1={bus} phases={phases} "
+                    f"New PVSystem.{name} bus1={bus1} phases={phases} "
                     f"kV={kv} kVA={kva} Pmpp={kva} pf=1.0 irradiance=1 Model=1 "
                     f"%Cutin=0.1 %Cutout=0.1",
                 )
@@ -200,7 +206,7 @@ class MultiTrialHandle:
             self._created[site] = True
         _command(
             self._dss,
-            f"Edit PVSystem.{name} enabled=yes bus1={bus} "
+            f"Edit PVSystem.{name} enabled=yes bus1={bus1} "
             f"phases={phases} kV={kv} kVA={kva} Pmpp={kva}",
         )
         self._enabled[site] = True
@@ -387,30 +393,31 @@ class DssSession:
 
 
     def solve(self, *, load_mult: float = 1.0) -> Any:
-        """Set ``LoadMult`` unconditionally, solve, and return a ``SolveResult``.
+        """Set ``Mode=SnapShot`` and ``LoadMult``, solve, and return ``SolveResult``.
 
-        ``LoadMult`` is set even when 1.0: OpenDSS options survive ``Clear``/
-        ``Redirect`` (they are not circuit elements), so resetting only on
-        non-default values lets one scenario's multiplier leak into every
-        later scenario solved on the same engine — observed as
-        schedule-dependent locational HC values when several buses shared a
-        ``ProcessPoolExecutor`` worker (v2.2.0 fix).
+        ``Mode=SnapShot`` and ``LoadMult`` are set even when at defaults:
+        OpenDSS options persist across solves on the same engine, so resetting
+        only on non-default values lets a prior non-snapshot mode (such as
+        ``Daily`` or ``Faultstudy``) or another scenario's multiplier leak into
+        subsequent solves (v2.2.0 fix). OpenDSS error ``#485`` (``Max Control
+        Iterations Exceeded``) is treated as a non-converged solve rather than
+        crashing; every other engine error propagates.
         """
         from dss_grid.solver import SolveResult
 
+        if self._dss.Solution.Mode() != 0:
+            _command(self._dss, "Set Mode=SnapShot")
         _command(self._dss, f"Set LoadMult={load_mult}")
-        _command(self._dss, "Solve")
-        converged = bool(self._dss.Solution.Converged())
-        losses_kw = self._dss.Circuit.Losses()[0] / 1000.0
-        total_power_kw = self._dss.Circuit.TotalPower()[0] * -1
-        pct_losses = 100 * losses_kw / total_power_kw if total_power_kw != 0 else 0.0
-        if total_power_kw < 0:
-            pct_losses = -pct_losses
-        return SolveResult(converged, total_power_kw, losses_kw, pct_losses)
-
-        _command(self._dss, f"Set LoadMult={load_mult}")
-        _command(self._dss, "Solve")
-        converged = bool(self._dss.Solution.Converged())
+        try:
+            _command(self._dss, "Solve")
+        except Exception as exc:
+            if not (type(exc).__name__ == "DSSException" and exc.args and exc.args[0] == 485):
+                raise
+            converged = False
+        else:
+            converged = bool(self._dss.Solution.Converged()) and bool(
+                self._dss.Solution.ControlActionsDone()
+            )
         losses_kw = self._dss.Circuit.Losses()[0] / 1000.0
         total_power_kw = self._dss.Circuit.TotalPower()[0] * -1
         pct_losses = 100 * losses_kw / total_power_kw if total_power_kw != 0 else 0.0

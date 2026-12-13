@@ -1,0 +1,29 @@
+{
+  "task": "DERs use real bus phases; non-converged solves fail safely",
+  "claims": [
+    {
+      "id": "bus-phases",
+      "claim": "solar and storage at every ieee13 candidate bus deliver the requested kW without creating phantom nodes",
+      "run": "PYTHONPATH=src python -m pytest -q tests/test_der_voltage_base.py -k ieee13",
+      "fails_on_base": true,
+      "base_fail_pattern": "delivered -?0\\.0 kW"
+    },
+    {
+      "id": "no-convergence",
+      "claim": "a non-converged sample skips the fault study and counts as a violation",
+      "run": "PYTHONPATH=src python -m pytest -q tests/test_smart_inverter.py -k \"non_converged or invcontrol_issued or restores_snapshot\"",
+      "fails_on_base": true,
+      "base_fail_pattern": "#486"
+    },
+    {
+      "id": "suite-green",
+      "claim": "the full test suite passes",
+      "run": "PYTHONPATH=src python -m pytest -q"
+    },
+    {
+      "id": "lint-clean",
+      "claim": "ruff passes",
+      "run": "python -m ruff check src tests"
+    }
+  ]
+}

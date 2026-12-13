@@ -131,7 +131,7 @@ def test_candidate_buses() -> None:
 
 @pytest.mark.slow
 def test_locational_shape() -> None:
-    """10 per-bus results spanning 0 kVA (infeasible sitings) to positive HC."""
+    """10 per-bus results spanning constrained laterals to primary-ceiling buses."""
     from dss_grid.hosting_capacity import locational_hosting_capacity
 
     started = time.perf_counter()
@@ -140,7 +140,14 @@ def test_locational_shape() -> None:
     )
     elapsed = time.perf_counter() - started
     assert len(results) == 10
-    values = [r.hc_kva for r in results]
-    assert any(v == 0.0 for v in values)
-    assert any(v > 0.0 for v in values)
+    by_bus = {r.bus: r for r in results}
+    # Every candidate bus has positive HC once non-phase-A buses (611, 645, 646)
+    # connect to their real phase nodes instead of creating a 0 p.u. phantom node 1.
+    assert all(r.hc_kva > 0.0 for r in results)
+    assert any(r.hc_kva < 2000.0 for r in results)
+    assert any(r.hc_kva == 2000.0 for r in results)
+    assert by_bus["611"].binding_criterion == "overvoltage"
+    assert by_bus["645"].binding_criterion == "overvoltage"
+    assert by_bus["646"].binding_criterion == "overvoltage"
+    assert by_bus["634"].binding_criterion == "xfmr_overload"
     assert elapsed < 30.0

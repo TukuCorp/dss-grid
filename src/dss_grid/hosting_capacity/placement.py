@@ -18,7 +18,9 @@ from dss_grid.pv_placement import (
     _scale_existing_pv,
     _synthesize_pv,
     bus_element_kv,
+    bus_phase_nodes,
     place_pv_at_bus,
+    resolve_bus_nodes,
 )
 
 __all__ = [
@@ -88,20 +90,26 @@ def place_bess_at_bus(
         bus_idx = dss.Circuit.SetActiveBus(bus_base)
         if bus_idx != -1:
             if phases is None:
-                phases = len(explicit_nodes) if explicit_nodes else (dss.Bus.NumNodes() or 3)
+                live_nodes = bus_phase_nodes(dss, bus_base)
+                phases = (
+                    len(explicit_nodes)
+                    if explicit_nodes
+                    else (len(live_nodes) or dss.Bus.NumNodes() or 3)
+                )
             if kv is None:
                 raw_kv = abs(dss.Bus.kVBase())
                 if raw_kv > 0:
                     kv = bus_element_kv(raw_kv, phases)
 
     name = f"bess_bus_{bus}{suffix}".replace(".", "_").replace(" ", "_")
+    bus1 = resolve_bus_nodes(dss, bus, phases=phases)
     phases_token = f" phases={phases}" if phases is not None else ""
     kv_token = f" kV={kv:g}" if kv is not None else ""
     state_token = _dispatch_state_token(dispatch)
     state_suffix = f" {state_token}" if state_token else ""
     _command(
         dss,
-        f"New Storage.{name} bus1={bus}{phases_token}{kv_token} "
+        f"New Storage.{name} bus1={bus1}{phases_token}{kv_token} "
         f"kWrated={kw:g} kWhrated={kwh:g} "
         f"%stored={state:g} %EffCharge={charge_eff:g} %EffDischarge={discharge_eff:g}"
         f"{state_suffix}",
@@ -152,7 +160,8 @@ def candidate_buses(master_file: Path) -> list[tuple[str, float, int]]:
         candidates: list[tuple[str, float, int]] = []
         for name in dss.Circuit.AllBusNames():
             dss.Circuit.SetActiveBus(name)
-            phases = dss.Bus.NumNodes()
+            live_nodes = bus_phase_nodes(dss, name)
+            phases = len(live_nodes) if live_nodes else dss.Bus.NumNodes()
             kv = bus_element_kv(dss.Bus.kVBase(), phases)
             in_loads = name in load_buses
             # Nominal line-to-line kV >= 10 identifies 3-phase MV primary buses.
@@ -173,7 +182,9 @@ def _synthesize_load(dss: Any, factor: float) -> None:
         if add_kva <= 0:
             continue
         load_name = f"ev_load_{name}"
+        resolved_bus = resolve_bus_nodes(dss, bus1, phases=phases)
         _command(
             dss,
-            f"New Load.{load_name} bus1={bus1} phases={phases} kV={kv} kVA={add_kva} pf=0.95",
+            f"New Load.{load_name} bus1={resolved_bus} phases={phases} "
+            f"kV={kv} kVA={add_kva} pf=0.95",
         )

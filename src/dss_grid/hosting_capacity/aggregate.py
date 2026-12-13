@@ -121,6 +121,8 @@ def binding_criterion_sg(samples: list[HCSample]) -> str:
 
     Restricted to the seven ``in_sg_envelope=True`` criteria — a sample list
     whose only violation is reverse flow therefore reports ``"none"`` here.
+    When no converged sample violates any criterion but at least one sample
+    failed to converge, returns ``"no_convergence"``.
     """
     keys = tuple(c.key for c in criteria.sg_criteria())
     entries = [
@@ -128,19 +130,29 @@ def binding_criterion_sg(samples: list[HCSample]) -> str:
         for s in samples
         if s.converged
     ]
-    return criteria.binding_criterion_from_counts(entries, keys=keys)
+    result = criteria.binding_criterion_from_counts(entries, keys=keys)
+    if result == "none" and any(not s.converged for s in samples):
+        return "no_convergence"
+    return result
 
 
 def binding_criterion_of(samples: list[HCSample]) -> str:
-    """Return the criterion that first binds the ICA-OF envelope (all eight)."""
+    """Return the criterion that first binds the ICA-OF envelope (all eight).
+
+    When no converged sample violates any criterion but at least one sample
+    failed to converge, returns ``"no_convergence"``.
+    """
     entries = [
         (s.penetration_pct, {c.key: criteria.count_from(s, c) for c in criteria.CRITERIA})
         for s in samples
         if s.converged
     ]
-    return criteria.binding_criterion_from_counts(
+    result = criteria.binding_criterion_from_counts(
         entries, keys=tuple(c.key for c in criteria.CRITERIA)
     )
+    if result == "none" and any(not s.converged for s in samples):
+        return "no_convergence"
+    return result
 
 
 def binding_criterion(samples: list[HCSample]) -> str:

@@ -182,3 +182,170 @@ def test_smart_inverter_cli_rejects_bad_mode(tmp_path) -> None:
         ["smart-inverter", str(MINI), "--mode", "bogus", "--output-dir", str(tmp_path)],
     )
     assert result.exit_code != 0
+
+
+def test_invcontrol_issued_after_synthesized_pv_in_sweep(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Synthesized PVSystems must exist before InvControl is defined.
+
+    Creating InvControl with zero PVSystems leaves its per-DER state
+    uninitialised until Solve discovers PVSystems dynamically.
+    """
+    import dss_grid.engine as engine_mod
+    from dss_grid import solver
+    from dss_grid.hosting_capacity import sweep
+
+    recorded: list[str] = []
+    real_command = solver._command
+
+    def _record(dss, cmd):  # type: ignore[no-untyped-def]
+        recorded.append(cmd)
+        return real_command(dss, cmd)
+
+    monkeypatch.setattr(solver, "_command", _record)
+    monkeypatch.setattr(engine_mod, "_command", _record)
+
+    for ladder in ([50.0], [0.0, 50.0]):
+        recorded.clear()
+        sweep(MINI, ladder, inverter_control="volt-var")
+        pv_indices = [i for i, c in enumerate(recorded) if c.startswith("New PVSystem.")]
+        inv_indices = [i for i, c in enumerate(recorded) if c.startswith("New InvControl.")]
+        assert len(pv_indices) == 2  # peak + min_load
+        assert len(inv_indices) == 2
+        for pv_i, inv_i in zip(pv_indices, inv_indices, strict=True):
+            assert pv_i < inv_i, (
+                f"ladder={ladder}: InvControl created at cmd[{inv_i}] before PVSystem at cmd[{pv_i}]"
+            )
+
+
+def test_sweep_non_converged_max_iter_skips_fault_study_and_marks_violation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A solve that fails to converge (MaxIter=1) skips fault study and fails the sample."""
+    import dss_grid.evaluation as eval_mod
+    from dss_grid.hosting_capacity import (
+        binding_criterion_of,
+        binding_criterion_sg,
+        hosting_capacity_of,
+        hosting_capacity_sg,
+        smart_inverter_comparison,
+        sweep,
+    )
+
+    master = tmp_path / "Master.dss"
+    master.write_text(
+        MINI.read_text(encoding="utf-8") + "\nSet MaxIter=1\n",
+        encoding="utf-8",
+    )
+
+    fault_calls = 0
+    real_fault = eval_mod.fault_study_in_place
+
+    def _counting_fault(dss):  # type: ignore[no-untyped-def]
+        nonlocal fault_calls
+        fault_calls += 1
+        return real_fault(dss)
+
+    monkeypatch.setattr(eval_mod, "fault_study_in_place", _counting_fault)
+
+    samples = sweep(master, [0.0, 50.0], inverter_control="volt-var")
+    assert len(samples) == 4
+    assert all(not s.converged for s in samples)
+    assert all(s.total_violations >= 1 for s in samples)
+    assert fault_calls == 0
+    assert hosting_capacity_sg(samples) == 0.0
+    assert hosting_capacity_of(samples) == 0.0
+    assert binding_criterion_sg(samples) == "no_convergence"
+    assert binding_criterion_of(samples) == "no_convergence"
+
+    cmp = smart_inverter_comparison(master, penetrations_pct=[0.0, 50.0])
+    assert cmp["hc_plain_sg"] == 0.0
+    assert cmp["hc_smart_sg"] == 0.0
+    assert cmp["delta_sg"] == 0.0
+
+
+def test_sweep_non_converged_extreme_pv_only_skips_unconverged_fault_study(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Converged levels still get fault studies; unconverged extreme-PV levels skip them."""
+    import dss_grid.evaluation as eval_mod
+    from dss_grid.hosting_capacity import (
+        binding_criterion_sg,
+        hosting_capacity_sg,
+        smart_inverter_comparison,
+        sweep,
+    )
+
+    fault_calls = 0
+    real_fault = eval_mod.fault_study_in_place
+
+    def _counting_fault(dss):  # type: ignore[no-untyped-def]
+        nonlocal fault_calls
+        fault_calls += 1
+        return real_fault(dss)
+
+    monkeypatch.setattr(eval_mod, "fault_study_in_place", _counting_fault)
+
+    samples = sweep(MINI, [0.0, 50.0, 5000.0], inverter_control="volt-var")
+    converged = [s for s in samples if s.converged]
+    unconverged = [s for s in samples if not s.converged]
+    assert len(converged) == 4  # 0% and 50% across peak + min_load
+    assert len(unconverged) == 2  # 5000% across peak + min_load
+    assert fault_calls == len(converged)
+    assert all(s.total_violations >= 1 for s in unconverged)
+    assert hosting_capacity_sg(samples) == 50.0
+    assert binding_criterion_sg(samples) == "no_convergence"
+
+    cmp = smart_inverter_comparison(MINI, penetrations_pct=[0.0, 50.0, 5000.0])
+    assert cmp["hc_smart_sg"] == 50.0
+
+
+def test_sweep_non_converged_max_control_iter_marks_violation_not_passing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Hitting MaxControlIter (#485) marks the sample non-converged and violating, never passing."""
+    import dss_grid.evaluation as eval_mod
+    from dss_grid.hosting_capacity import (
+        binding_criterion_sg,
+        hosting_capacity_sg,
+        smart_inverter_comparison,
+        sweep,
+    )
+
+    fault_calls = 0
+    real_fault = eval_mod.fault_study_in_place
+
+    def _counting_fault(dss):  # type: ignore[no-untyped-def]
+        nonlocal fault_calls
+        fault_calls += 1
+        return real_fault(dss)
+
+    monkeypatch.setattr(eval_mod, "fault_study_in_place", _counting_fault)
+
+    samples = sweep(MINI, [0.0, 50.0], inverter_control="volt-var", max_control_iter=1)
+    by_pct = {0.0: [s for s in samples if s.penetration_pct == 0.0], 50.0: [s for s in samples if s.penetration_pct == 50.0]}
+    assert all(s.converged for s in by_pct[0.0])
+    assert all(not s.converged for s in by_pct[50.0])
+    assert all(s.total_violations >= 1 for s in by_pct[50.0])
+    assert fault_calls == len(by_pct[0.0])
+    assert hosting_capacity_sg(samples) == 0.0
+    assert binding_criterion_sg(samples) == "no_convergence"
+
+    cmp = smart_inverter_comparison(MINI, penetrations_pct=[0.0, 50.0], max_control_iter=1)
+    assert cmp["hc_plain_sg"] == 50.0
+    assert cmp["hc_smart_sg"] == 0.0
+
+
+def test_session_solve_restores_snapshot_mode_from_non_snapshot() -> None:
+    """DssSession.solve must always run in SnapShot mode even if prior commands changed Mode."""
+    from dss_grid.engine import DssSession
+    from dss_grid.solver import _command
+
+    with DssSession() as session:
+        session.load(MINI)
+        dss = session.raw()
+        _command(dss, "Set Mode=Daily")
+        res = session.solve(load_mult=1.0)
+        assert res.converged is True
+        assert dss.Solution.ModeID().lower().startswith("snap")

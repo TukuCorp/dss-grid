@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the study report.
 
 ### Fixed
+- Per-bus PV, storage, load synthesis, and near private-wire connections now attach to each bus's
+  actual phase nodes instead of OpenDSS's default nodes `1..n` (ignoring node `0` and preserving
+  caller-supplied node suffixes). Previously one- and two-phase buses that do not start at phase A
+  delivered less than requested, created phantom nodes, and overstated per-bus hosting capacity.
+- `sweep` and `smart_inverter_comparison` now define `InvControl` only after synthesized
+  `PVSystem`s exist and set `Mode=SnapShot` on every `DssSession.solve`. When a solve does not
+  converge (including `MaxControlIter` #485), `evaluate_sample` skips the fault study instead of
+  crashing with OpenDSS `#486`, marks the sample as non-converged and violating, and reports
+  `no_convergence` when it binds.
 - Per-bus hosting capacity (`candidate_buses` / `hca-map`, report section 7.2),
   `place_bess_at_bus`, and `private-wire` (report section 12) now convert
   OpenDSS's line-to-neutral `Bus.kVBase()` to line-to-line `kV=` for 2- and

@@ -706,7 +706,7 @@ def _locational_hc_one(job: LocationalJob) -> LocationalHCResult:
         # The circuit is still loaded from the base-case evaluation above —
         # this job parses it exactly once. Distance is pure topology, so no
         # reload or re-solve is needed to query it.
-        dss.Circuit.SetActiveBus(job.bus)
+        dss.Circuit.SetActiveBus(job.bus.split(".", 1)[0])
         dist = dss.Bus.Distance()
     return LocationalHCResult(
         bus=job.bus,

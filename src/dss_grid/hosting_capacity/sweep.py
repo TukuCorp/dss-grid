@@ -58,8 +58,13 @@ class HCSample:
 
     @property
     def total_violations(self) -> int:
-        """Sum of every criterion in the ICA-SG envelope (see :mod:`dss_grid.criteria`)."""
-        return criteria.total_sg_violations(self)
+        """Sum of every criterion in the ICA-SG envelope (see :mod:`dss_grid.criteria`).
+
+        A non-converged sample always counts at least one violation so it never
+        appears clean to callers checking ``total_violations == 0``.
+        """
+        count = criteria.total_sg_violations(self)
+        return count if self.converged else max(count, 1)
 
 
 def sweep(
@@ -128,6 +133,12 @@ def sweep(
     from dss_grid.evaluation import SweepBaseline, evaluate_sample
     from dss_grid.solver import _command
 
+    if inverter_control not in ("none", "volt-var", "volt-watt"):
+        raise ValueError(
+            f"unknown inverter_control: {inverter_control!r} "
+            "(expected 'volt-var' or 'volt-watt')"
+        )
+
     master_file = Path(master_file)
     if screen is None:
         screen = Screen.defaults()
@@ -155,15 +166,6 @@ def sweep(
             # existing PV — so no reload is needed between levels.
             session.load(master_file, control_mode=control_mode)
             dss = session.raw()
-            if inverter_control != "none":
-                _issue_inverter_control_commands(
-                    dss,
-                    inverter_control,
-                    deltaq_factor=deltaq_factor,
-                    var_change_tolerance=var_change_tolerance,
-                    voltage_change_tolerance=voltage_change_tolerance,
-                    max_control_iter=max_control_iter,
-                )
             pre_existing = _existing_pv_names(dss)
             authored_pmpp: dict[str, float] = {}
             authored_kva: dict[str, float] = {}
@@ -177,6 +179,25 @@ def sweep(
             synth_sites = [
                 (name, bus1, float(kv), phases) for name, bus1, kv, phases, _ in synth_loads
             ]
+            # Issue InvControl only once target PVSystems exist: creating it
+            # before synthesized trial PVSystems leaves its per-DER state
+            # uninitialised until Solve discovers them dynamically. When PV
+            # already exists (or no positive synthesized level will run), issue
+            # immediately after load.
+            inv_issued = False
+            has_positive_pv = any(p / 100.0 * pv_mult > 0 for p in penetrations_pct)
+            if inverter_control != "none" and (
+                pre_existing or not synth_loads or not has_positive_pv
+            ):
+                _issue_inverter_control_commands(
+                    dss,
+                    inverter_control,
+                    deltaq_factor=deltaq_factor,
+                    var_change_tolerance=var_change_tolerance,
+                    voltage_change_tolerance=voltage_change_tolerance,
+                    max_control_iter=max_control_iter,
+                )
+                inv_issued = True
             with session.trials(sites=synth_sites) as mtrial:
                 for p in penetrations_pct:
                     factor = p / 100.0 * pv_mult
@@ -213,6 +234,16 @@ def sweep(
                     else:
                         for _name, _bus1, _kv, _ph, _kva in synth_loads:
                             mtrial.set_kva(_name, factor * _kva)
+                        if inverter_control != "none" and not inv_issued and factor > 0:
+                            _issue_inverter_control_commands(
+                                dss,
+                                inverter_control,
+                                deltaq_factor=deltaq_factor,
+                                var_change_tolerance=var_change_tolerance,
+                                voltage_change_tolerance=voltage_change_tolerance,
+                                max_control_iter=max_control_iter,
+                            )
+                            inv_issued = True
                     session.solve(load_mult=load_mult)
                     sample = evaluate_sample(
                         session,

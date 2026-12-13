@@ -38,6 +38,47 @@ def bus_element_kv(kv_base_ln: float, phases: int) -> float:
     return kv_ln * math.sqrt(3.0) if phases >= 2 else kv_ln
 
 
+def bus_phase_nodes(dss: Any, bus: str) -> list[int]:
+    """Return the active circuit's non-zero node numbers for ``bus``.
+
+    Reads ``dss.Bus.Nodes()`` before an element is attached and ignores node 0
+    (neutral/ground). Returns ``[]`` if ``dss`` has no bus interface, ``bus``
+    is not yet in the active circuit, or the bus list has not been built yet.
+    """
+    if not (hasattr(dss, "Circuit") and hasattr(dss, "Bus")):
+        return []
+    bus_base = bus.split(".", 1)[0]
+    if dss.Circuit.SetActiveBus(bus_base) == -1 or not hasattr(dss.Bus, "Nodes"):
+        return []
+    raw_nodes = dss.Bus.Nodes()
+    if not isinstance(raw_nodes, (list, tuple)):
+        return []
+    return [
+        int(n)
+        for n in raw_nodes
+        if isinstance(n, int) and not isinstance(n, bool) and n != 0
+    ]
+
+
+def resolve_bus_nodes(dss: Any, bus: str, phases: int | None = None) -> str:
+    """Resolve a bare bus name to explicit phase nodes from the active circuit.
+
+    Preserves any node suffix the caller already supplied (for example, a Load
+    ``bus1`` such as ``"645.2.3"``). For a bare bus name, reads its non-zero
+    nodes via :func:`bus_phase_nodes` and appends them (at most ``phases`` when
+    given). Returns ``bus`` unchanged when no phase nodes can be read.
+    """
+    bus_base, *node_tokens = bus.split(".")
+    if any(node_tokens):
+        return bus
+    nodes = bus_phase_nodes(dss, bus_base)
+    if not nodes:
+        return bus
+    if phases is not None and phases > 0:
+        nodes = nodes[:phases]
+    return f"{bus_base}." + ".".join(str(n) for n in nodes)
+
+
 def _existing_pv_names(dss: Any) -> list[str]:
     names = dss.PVsystems.AllNames()
     # opendssdirect returns ['NONE'] when the circuit has no PVSystems.
@@ -164,9 +205,10 @@ def place_pv_at_bus(
     if kva <= 0:
         return
     pv_name = f"pv_bus_{bus}{suffix}".replace(".", "_").replace(" ", "_")
+    bus1 = resolve_bus_nodes(dss, bus, phases=phases)
     solver._command(
         dss,
-        f"New PVSystem.{pv_name} bus1={bus} phases={phases} kV={kv} "
+        f"New PVSystem.{pv_name} bus1={bus1} phases={phases} kV={kv} "
         f"kVA={kva} Pmpp={kva} pf=1.0 irradiance=1 Model=1 "
         f"%Cutin=0.1 %Cutout=0.1",
     )
