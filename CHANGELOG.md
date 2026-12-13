@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Per-bus PV, storage, load synthesis, and near private-wire connections now attach to each bus's
   actual phase nodes instead of OpenDSS's default nodes `1..n` (ignoring node `0` and preserving
   caller-supplied node suffixes). Previously one- and two-phase buses that do not start at phase A
-  delivered less than requested, created phantom nodes, and overstated per-bus hosting capacity.
+  received less than requested and gained phantom nodes, so their per-bus capacity was wrong (buses
+  611, 645 and 646 of the IEEE 13-bus feeder reported zero). **Re-run earlier results for such buses.**
 - `sweep` and `smart_inverter_comparison` now define `InvControl` only after synthesized
   `PVSystem`s exist and set `Mode=SnapShot` on every `DssSession.solve`. When a solve does not
   converge (including `MaxControlIter` #485), `evaluate_sample` skips the fault study instead of
