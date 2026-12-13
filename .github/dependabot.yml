@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # "uv", not "pip": every dependency specifier in pyproject.toml is an
+  # unbounded >= floor, so Dependabot's pip ecosystem (which reads only
+  # pyproject.toml) found nothing to bump and opened zero PRs — it does not
+  # read uv.lock. The uv ecosystem keeps the lock file current.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

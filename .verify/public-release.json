@@ -1,0 +1,23 @@
+{
+  "task": "public release: client data out, report truthful",
+  "claims": [
+    {
+      "id": "no-client-data",
+      "claim": "no client identifiers or ignored files are tracked",
+      "run": "python .verify/checks/no_client_data.py",
+      "expect_output": "hits=0"
+    },
+    {
+      "id": "report-truthful",
+      "claim": "report finds private-wire and tea results in subfolders, prints the configured scenarios and limits, and the version matches pyproject",
+      "run": "PYTHONPATH=src python -m pytest -q tests/test_report_truthfulness.py",
+      "fails_on_base": true,
+      "base_fail_pattern": "AssertionError|assert "
+    },
+    {
+      "id": "suite-green",
+      "claim": "the full test suite passes",
+      "run": "PYTHONPATH=src python -m pytest -q"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+! Regulated 22 kV feeder — the only fixture with voltage-control devices.
+! Two devices drive the controls-on vs controls-off hosting-capacity delta:
+!   * a switched capacitor bank at `mid` (CapControl, voltage mode) that is ON
+!     at base load and switches OFF as PV export raises the voltage past its
+!     OFFsetting — with controls OFF the bank stays ON, so its Q injection
+!     pushes `mid` over 1.05 p.u. at a lower penetration; with controls active
+!     the bank gets out of the way. The source `pu=1.01` (re-tuned for the
+!     corrected conservative HC aggregation, v2.0.0) lifts base voltages just
+!     enough that the cap-bank interaction produces a strict controls delta:
+!     controls-on ICA-SG HC 50.0, controls-off 25.0, delta +25.0 pp under the
+!     default ladder 0/25/50/100/150/200 with peak(1.0)+min_load(0.3)
+!     scenarios, measured against the *binding* scenario (min_load).
+!   * a step regulator (RegControl) at a high, wide-band setpoint so it sits
+!     essentially at neutral tap and does not fight the cap — present so
+!     `dss-grid controls` reports regulator_present=True.
+! See tests/fixtures/README.md for the measured numbers.
+Clear
+Set DefaultBaseFrequency=50
+
+New Circuit.regulated basekv=22 pu=1.01 phases=3 bus1=src MVAsc3=150 MVAsc1=150 x1r1=4 x0r0=4
+
+New Transformer.reg phases=3 windings=2 buses=[src, reg_out] conns=[wye, wye] kvs=[22, 22] kvas=[5000, 5000] xhl=1 %loadloss=0.01
+New RegControl.reg1 transformer=reg winding=2 vreg=127 band=6 ptratio=100 delay=3
+
+New Line.l1 bus1=reg_out bus2=mid phases=3 R1=0.80 X1=0.60 C1=3.0 length=12 units=km normamps=1000
+New Transformer.t1 phases=3 windings=2 buses=[mid, lv] conns=[wye, wye] kvs=[22, 0.4] kvas=[5000, 5000] xhl=6 %loadloss=1
+
+New Load.load1 phases=3 bus1=lv conn=wye kv=0.4 kw=300 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+New Load.load2 phases=3 bus1=mid conn=wye kv=22 kw=500 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+
+New PVSystem.pv_mid bus1=mid phases=3 kV=22 kVA=2100 Pmpp=2100 pf=1.0 irradiance=1 Model=1 %Cutin=0.1 %Cutout=0.1
+
+! Switched capacitor bank at mid, voltage-controlled on a 127 V base
+! (22 kV L-L / sqrt(3) / PT 100 -> ~127 V at 1.0 p.u.).
+New Capacitor.cap1 bus1=mid phases=3 kvar=1400 kv=22 conn=wye
+New CapControl.capc1 element=Capacitor.cap1 capacitor=cap1 Type=Voltage ONsetting=125 OFFsetting=128.5 PTRatio=100 delay=1 delayoff=1
+
+Set Voltagebases=[22, 0.4]
+Calcvoltagebases

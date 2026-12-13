@@ -1,0 +1,1 @@
+{"status":"optimal","outputs":{"Financial":{"npv":0,"initial_capital_costs":0,"annual_cashflows":[0]},"ElectricTariff":{"year_one_bill_before_tax":100000,"year_one_bill_after_tax":100000},"PV":{"size_kw":0,"lcoe_per_kwh":0},"ElectricStorage":{"size_kw":0,"size_kwh":0}}}

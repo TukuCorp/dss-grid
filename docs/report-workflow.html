@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Feeder report workflow</title>
+<meta name="claude:search" content="Visual explainer of a six-command workflow that turns an OpenDSS feeder model into a 15-section solar hosting-capacity report. Readers tap each command to see which report sections it fills, then see charts from a synthetic demo feeder. Dark navy page with a solar slider on a single-line grid diagram.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&family=Red+Hat+Mono&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--up:#14204a;--ink:#f3f6ff;--dim:#b4c0e4;--line:#3a4a82;--blue:#6f83ff;--teal:#4fc1c6;--yel:#f7e463;--red:#ff6a4d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5.4vw,52px)}h2{font-size:clamp(26px,3.6vw,38px)}
+p{margin:.6em 0 0;max-width:62ch;color:var(--dim)}a{color:var(--teal)}
+.band{padding:clamp(32px,5vw,64px) max(5vw,16px)}.in{max-width:1180px;margin:auto}.up{background:var(--up)}
+svg{display:block;width:100%;height:auto}svg text{font-family:"Red Hat Text",system-ui,sans-serif;fill:var(--ink)}
+.hero{display:grid;gap:28px}.ctl{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:12px}.ctl label{min-width:118px}.ctl input{flex:1 1 220px;height:44px;accent-color:var(--yel)}.seg{display:flex;gap:8px}.seg button{min-height:44px}.full{grid-column:1/-1}.wide{display:block}.tall{display:none}
+.flow{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px;margin-top:28px}
+.steps{display:grid;gap:8px;align-content:start}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;min-height:52px;padding:8px 14px;text-align:left;cursor:pointer;display:flex;justify-content:space-between;gap:12px;align-items:center}
+button b{font-family:"Red Hat Mono",ui-monospace,monospace;font-weight:500}button span{color:var(--dim);font-size:14px;text-align:right}
+button[aria-pressed=true]{background:var(--yel);color:#0b1433;border-color:var(--yel)}button[aria-pressed=true] span{color:#0b1433}
+button:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.sec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.sec li{border-radius:6px;background:var(--up);padding:10px 12px;min-height:62px;font-size:14px;line-height:1.25;color:var(--dim)}
+.sec b{display:block;font:700 18px "Red Hat Display",sans-serif}
+.sec li.on{background:var(--yel);color:#0b1433}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,4vw,56px)}
+h3{font-size:18px;margin:0 0 4px}.cap{font-size:14px;margin:0 0 14px}
+.lad{display:grid;grid-template-columns:64px repeat(6,minmax(0,1fr));gap:4px;font-size:14px;align-items:center}
+.lad i{font-style:normal;height:52px;display:grid;place-items:center;border-radius:4px;font-weight:700;color:#0b1433}
+.lad .ok{background:var(--teal)}.lad .ex{background:var(--red)}.lad u{text-decoration:none;text-align:center;color:var(--dim)}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-top:12px}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.row{display:grid;grid-template-columns:132px minmax(0,1fr);gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.row div{display:flex;align-items:center;gap:8px}.row i{height:26px;border-radius:3px;flex:none}
+pre{overflow-x:auto;background:#060c22;border-radius:6px;padding:16px;font:14px/1.7 "Red Hat Mono",ui-monospace,monospace;margin:20px 0 0}
+.copy{min-height:44px;margin-top:10px}
+.chk{columns:2;column-gap:48px;padding-left:20px;margin:20px 0 0}.chk li{break-inside:avoid;margin-bottom:10px}
+footer{font-size:14px;color:var(--dim)}footer li{margin-bottom:6px;overflow-wrap:anywhere}sup a{text-decoration:none}
+@media(max-width:820px){.flow,.two{grid-template-columns:minmax(0,1fr)}.chk{columns:1}}
+@media(max-width:600px){.wide{display:none}.tall{display:block}.sec{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:104px minmax(0,1fr)}.lad{grid-template-columns:44px repeat(6,minmax(0,1fr));font-size:13px}}
+</style></head><body>
+<header class="band"><div class="in hero">
+<div><h1>One feeder model in, one hosting-capacity report out</h1>
+<p>Six commands show how much solar a grid feeder can take and what stops it taking more. Drag the solar up and watch the substation. Synthetic 22&nbsp;kV demo feeder.</p></div>
+<div><div class="ctl"><label for="pv">Solar <b id="pvv"></b></label><input id="pv" type="range" min="0" max="5" step="1" value="2"><div class="seg"><button id="pk" aria-pressed="false">Full load</button><button id="mn" aria-pressed="true">Low load</button></div></div>
+<svg class="wide" viewBox="0 0 1180 390" role="img" aria-label="Demo feeder: substation, junction and two factories with rooftop solar" id="sld"></svg>
+<svg class="tall" viewBox="0 0 360 430" role="img" aria-label="Demo feeder: substation, junction and two factories with rooftop solar" id="sldm"></svg></div>
+</div></header>
+<section class="band up"><div class="in"><h2>Each command fills part of the report</h2><p>Pick a command. Its sections light up.</p>
+<div class="flow"><div class="steps" id="steps"></div><ol class="sec" id="sec"></ol></div></div></section>
+<section class="band"><div class="in"><h2>What the report shows</h2>
+<div class="two" style="margin-top:28px">
+<div><h3>How much solar fits</h3><p class="cap">Solar as % of connected load</p><div class="lad" id="lad"></div>
+<div class="key"><span><i style="background:var(--teal)"></i>Within limits</span><span><i style="background:var(--red)"></i>Exports to the grid</span></div>
+<p>If export is banned, capacity is 25%. If export is allowed, no voltage or thermal limit is hit up to 200%.</p></div>
+<div><h3>When it exports</h3><p class="cap">Power drawn from the grid over a day, kW, solar at 100%</p><svg id="day" viewBox="0 0 560 270" role="img" aria-label="Net power by hour. The feeder exports from about 10:00 to 15:00, reaching 76 kilowatts."></svg></div>
+<div class="full"><h3>Can you trust the power flow</h3><p class="cap">Largest bus-voltage gap between OpenDSS and pandapower</p><div id="xc"></div><p>A second engine solves the same feeder. The check passes below 0.5%.</p></div>
+</div></div></section>
+<section class="band up"><div class="in"><h2>Five criteria decide the answer</h2><p>The method follows the hosting-capacity approach used by NREL, EPRI and California utilities.<sup><a href="#s">1–4</a></sup></p>
+<div style="overflow:hidden;margin-top:24px"><svg class="wide" id="crit" viewBox="0 0 1180 190" role="img" aria-label="Voltage 0.95 to 1.05 per unit, equipment loading up to 100 percent, voltage step up to 3 percent, fault current and losses off until you set a limit"></svg><svg class="tall" id="critm" viewBox="0 0 360 400" role="img" aria-label="The five criteria and their default limits"></svg></div></div></section>
+<section class="band"><div class="in"><h2>Run it on your feeder</h2><p>Copy <code>examples/study-report.yaml</code>, point it at your <code>Master.dss</code>, then run these in order.</p>
+<pre id="cmd"></pre><button class="copy" id="copy">Copy commands</button>
+<ul class="chk"><li>Run <code>study</code> after the first four. It records the scenarios and limits the report prints.</li><li>“baseline_infeasible” means the feeder breaks a limit before any solar is added.</li><li>Binding criterion “none” means at least the top of the sweep, not unlimited.</li><li>Economics need a REopt API key. Offline runs replay placeholder values.</li><li>Known issue: section 7.2 (capacity by bus) and section 12 (private wire) place about 2.5 times the solar requested. Do not quote them until that is fixed.</li><li>Daily curves are synthetic until you supply measured ones.</li><li>This is a screening study. It does not replace the utility's interconnection study.</li></ul></div></section>
+<footer class="band up" id="s"><div class="in"><h2 style="font-size:24px;color:var(--ink)">Sources</h2><ol>
+<li>Nagarajan and Zakai, Data Validation for Hosting Capacity Analyses, NREL/TP-6A40-81811, 2022. <a href="https://www.nrel.gov/docs/fy22osti/81811.pdf">nrel.gov</a></li>
+<li>EPRI, DRIVE hosting-capacity tool. <a href="https://eprijournal.com/the-host-with-the-most">eprijournal.com</a></li>
+<li>California PUC, Rule 21 Interconnection. <a href="https://www.cpuc.ca.gov/Rule21/">cpuc.ca.gov</a></li>
+<li>IEEE 1547-2018, interconnection of distributed energy resources. <a href="https://standards.ieee.org/ieee/1547/5915/">standards.ieee.org</a></li>
+</ol><p>Demo results: dss-grid 3.5.0 on tests/fixtures/branched, run 14 December 2026. <a href="https://github.com/TukuCorp/dss-grid">Code on GitHub</a>. Independent project, not affiliated with NREL or EPRI.</p></div></footer>
+<script>{
+const $=s=>document.getElementById(s),C={b:'#6f83ff',t:'#4fc1c6',y:'#f7e463',r:'#ff6a4d',d:'#b4c0e4',l:'#7f90cc'};
+const T=(x,y,s,z=15,f='',a='start',w=400)=>'<text x="'+x+'" y="'+y+'" font-size="'+z+'" text-anchor="'+a+'" font-weight="'+w+'"'+(f?' style="fill:'+f+'"':'')+'>'+s+'</text>';
+const L=(a,b,c,d,w=5,k=C.l)=>'<path d="M'+a+' '+b+'L'+c+' '+d+'" stroke="'+k+'" stroke-width="'+w+'" fill="none" stroke-linecap="round"/>';
+const O=(x,y,r,k)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+k+'"/>';
+const X=(x,y,v)=>v?'<g fill="#0b1433" stroke="'+C.d+'" stroke-width="3"><circle cx="'+x+'" cy="'+(y-8)+'" r="13"/><circle cx="'+x+'" cy="'+(y+8)+'" r="13" fill="none"/></g>':'<g fill="#0b1433" stroke="'+C.d+'" stroke-width="3"><circle cx="'+(x-8)+'" cy="'+y+'" r="13"/><circle cx="'+(x+8)+'" cy="'+y+'" r="13" fill="none"/></g>';
+const N='#0b1433';
+const W={1:[504,371,238,-26,-288,-548],0:[150,18,-113,-375,-634,-893]},PC=[0,25,50,100,150,200];let pk=0;
+const F=(x,y,n,k)=>'<path d="M'+(x-46)+' '+(y+34)+'V'+(y-14)+'l30 -20v20l30 -20v20l32 -20v54z" fill="'+C.d+'"/>'+(k?'<path d="M'+(x-40)+' '+(y-40)+'l14 -'+(8+k*5)+'h68l-14 '+(8+k*5)+'z" fill="'+C.y+'"/>':'')+T(x,y+56,n,15,'','middle',700);
+const A=(x,y,v,up)=>{const o=v<0,w=10+Math.abs(v)/40,k=o?C.r:C.t;return '<g transform="translate('+x+' '+y+') rotate('+((up?90:0)+(o?180:0))+')"><path d="M-60 '+(-w/2)+'H30V'+(-w/2-12)+'L66 0L30 '+(w/2+12)+'V'+(w/2)+'H-60z" fill="'+k+'"/></g>'};
+const hero=()=>{const i=+$('pv').value,v=W[pk][i],o=v<0,m=Math.abs(v)+' kW '+(o?'exported':'imported'),k=o?C.r:C.t,s=o?'Breaks a no-export rule':'Within every limit';$('pvv').textContent=PC[i]+'% of load';$('pk').setAttribute('aria-pressed',!!pk);$('mn').setAttribute('aria-pressed',!pk);$('pv').setAttribute('aria-valuetext',PC[i]+'% of load, '+m);
+$('sld').innerHTML='<rect x="30" y="120" width="26" height="130" fill="'+C.d+'"/>'+T(30,104,'Substation',15,C.d)+L(56,185,640,185,8)+L(640,185,730,85)+L(730,85,1010,85)+L(640,185,730,290)+L(730,290,1010,290)+O(640,185,12,C.d)+X(890,85)+X(890,290)+A(250,185,v)+T(130,310,m,42,k,'start',700)+T(130,342,s,17,'')+F(1070,90,'Factory A, 2 km',i)+F(1070,295,'Factory B, 12 km',i);
+$('sldm').innerHTML='<rect x="130" y="8" width="100" height="20" fill="'+C.d+'"/>'+T(242,24,'Substation',14,C.d)+L(180,28,180,210,8)+L(180,210,90,270)+L(180,210,270,270)+L(90,270,90,320)+L(270,270,270,320)+A(180,108,v,1)+'<rect x="4" y="60" width="130" height="80" fill="'+N+'"/>'+T(8,88,Math.abs(v)+' kW',27,k,'start',700)+T(8,110,o?'exported':'imported',16,k)+T(224,88,o?'Breaks a':'Within',15)+T(224,108,o?'no-export rule':'every limit',15)+F(90,356,'Factory A, 2 km',i)+F(270,356,'Factory B, 12 km',i)};
+$('pv').oninput=hero;$('pk').onclick=()=>{pk=1;hero()};$('mn').onclick=()=>{pk=0;hero()};hero();
+const S=['Summary','Method','Data provenance','Assumptions','Criteria','Results by criterion','Hosting capacity','Validation','Sensitivity','Time series','Voltage controls','Private wire','Limitations','Recommendations','References','Extra: protection','Extra: uncertainty','Extra: economics'];
+const G=[['crosscheck','second engine',[8]],['sensitivity','move each limit',[9]],['timeseries','24 hours',[10]],['protection','fault current',[16]],['study','the main run',[1,3,4,5,6,7,11,12,14,17,18]],['report','charts and final text',[2,13,15]]];
+const show=n=>{$('steps').innerHTML=G.map((g,i)=>'<button id="st'+i+'" aria-pressed="'+(i===n)+'"><b>'+g[0]+'</b><span>'+g[1]+'</span></button>').join('');
+$('sec').innerHTML=S.map((s,i)=>'<li class="'+(G[n][2].includes(i+1)?'on':'')+'"><b>'+(i<15?i+1:'+')+'</b>'+s+'</li>').join('');
+G.forEach((g,i)=>$('st'+i).onclick=()=>{show(i);$('st'+i).focus()})};show(4);
+const P=[0,25,50,100,150,200];
+$('lad').innerHTML='<span></span>'+P.map(p=>'<u>'+p+'%</u>').join('')+[['Full load',50],['Low load',25]].map(r=>'<span>'+r[0]+'</span>'+P.map(p=>'<i class="'+(p<=r[1]?'ok':'ex')+'">'+(p<=r[1]?'✓':'↑')+'</i>').join('')).join('');
+const D=[150,150,150,150,175,174,172,142,87,7,-47,-75,-76,-75,-47,7,87,168,222,250,251,226,201,175],x=i=>40+i*21.8,y=v=>190-v*.62;
+$('day').innerHTML='<rect x="'+x(9.6)+'" y="20" width="'+(x(14.6)-x(9.6))+'" height="222" fill="#ff6a4d" opacity=".22"/>'+L(40,190,545,190,1.5)+'<path d="M'+D.map((v,i)=>x(i)+' '+y(v)).join('L')+'" fill="none" stroke="'+C.y+'" stroke-width="4" stroke-linejoin="round"/>'
++T(34,y(200)+5,'200',13,C.d,'end')+T(34,195,'0',13,C.d,'end')+T(x(12),14,'exporting',14,C.r,'middle',700)+T(x(12),y(-76)-12,'76 out',14,'','middle',700)+T(x(19.5),y(251)-10,'251 in',14,'','middle',700)+[0,6,12,18].map(h=>T(x(h),264,h+':00',13,C.d,'middle')).join('');
+$('xc').innerHTML=[['Demo feeder',.193,C.t],['Pass limit',.5,C.l]].map(r=>'<div class="row"><span>'+r[0]+'</span><div><i style="width:'+r[1]/.5*75+'%;background:'+r[2]+'"></i><b>'+r[1]+'%</b></div></div>').join('');
+const K=[['Voltage','0.95–1.05','of nominal',C.t],['Loading','100%','lines, transformers',C.t],['Flicker','3%','voltage step',C.t],['Fault current','You set it','off by default',C.l],['Losses','You set it','off by default',C.l]];
+$('crit').innerHTML=K.map((k,i)=>{const a=i*238;return '<rect x="'+a+'" y="0" width="226" height="190" fill="'+k[3]+'"/>'+T(a+18,40,k[0],20,N,'start',700)+T(a+18,118,k[1],k[1].length>9?32:38,N,'start',700)+T(a+18,158,k[2],16,N)}).join('');
+$('critm').innerHTML=K.map((k,i)=>'<rect x="0" y="'+i*80+'" width="360" height="74" fill="'+k[3]+'"/>'+T(16,i*80+32,k[0],17,N,'start',700)+T(16,i*80+56,k[2],14,N)+T(344,i*80+47,k[1],24,N,'end',700)).join('');
+const cmd='FEEDER=path/to/Master.dss\nSTUDY=my-study.yaml   # output_dir: runs/report\n\ndss-grid crosscheck  $FEEDER --output-dir runs/report\ndss-grid sensitivity $FEEDER --config $STUDY --output-dir runs/report\ndss-grid timeseries  $FEEDER --config $STUDY --output-dir runs/report\ndss-grid protection  $FEEDER --output-dir runs/report\ndss-grid study $STUDY --deck\ndss-grid report runs/report';
+$('cmd').textContent=cmd;$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(cmd);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text above to copy'}};
+}</script></body></html>

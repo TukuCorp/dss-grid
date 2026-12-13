@@ -1,0 +1,62 @@
+[
+  {
+    "step": 0,
+    "hour": 0.5,
+    "converged": true,
+    "min_pu_voltage": 0.995120676161599,
+    "max_pu_voltage": 0.9999999752544434,
+    "total_power_kw": 90.18491591252268,
+    "losses_kw": 0.1849996992840097,
+    "pct_losses": 0.20513374926629102,
+    "n_overvoltages": 0,
+    "n_undervoltages": 0,
+    "n_xfmr_overloads": 0,
+    "n_line_overloads": 0,
+    "reverse_flow": false
+  },
+  {
+    "step": 1,
+    "hour": 1.5,
+    "converged": true,
+    "min_pu_voltage": 0.9928394221310904,
+    "max_pu_voltage": 0.999999968469135,
+    "total_power_kw": 102.89538052150849,
+    "losses_kw": 0.2684240689217913,
+    "pct_losses": 0.2608708647184428,
+    "n_overvoltages": 0,
+    "n_undervoltages": 0,
+    "n_xfmr_overloads": 0,
+    "n_line_overloads": 0,
+    "reverse_flow": false
+  },
+  {
+    "step": 2,
+    "hour": 2.5,
+    "converged": true,
+    "min_pu_voltage": 0.9919008369209861,
+    "max_pu_voltage": 0.9999999910595269,
+    "total_power_kw": -45.58268977401046,
+    "losses_kw": 0.20687112369907662,
+    "pct_losses": 0.45383702612702503,
+    "n_overvoltages": 0,
+    "n_undervoltages": 0,
+    "n_xfmr_overloads": 0,
+    "n_line_overloads": 0,
+    "reverse_flow": true
+  },
+  {
+    "step": 3,
+    "hour": 3.5,
+    "converged": true,
+    "min_pu_voltage": 0.9911760302726377,
+    "max_pu_voltage": 0.9999999600288055,
+    "total_power_kw": 133.04971546340462,
+    "losses_kw": 0.43810014900223176,
+    "pct_losses": 0.3292755249241637,
+    "n_overvoltages": 0,
+    "n_undervoltages": 0,
+    "n_xfmr_overloads": 0,
+    "n_line_overloads": 0,
+    "reverse_flow": false
+  }
+]

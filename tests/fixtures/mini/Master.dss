@@ -1,0 +1,15 @@
+! Minimal synthetic 22 kV feeder for CI — no partner data required.
+! Source -> overhead line -> 22/0.4 kV transformer -> LV load.
+Clear
+Set DefaultBaseFrequency=50
+
+New Circuit.mini basekv=22 pu=1.0 phases=3 bus1=src R1=0.0001 X1=0.0001 R0=0.0001 X0=0.0001
+
+New Line.l1 bus1=src bus2=mid phases=3 R1=0.10 X1=0.20 C1=3.0 length=2 units=km normamps=400
+
+New Transformer.t1 phases=3 windings=2 buses=[mid, lv] conns=[wye, wye] kvs=[22, 0.4] kvas=[500, 500] xhl=5 %loadloss=1
+
+New Load.load1 phases=3 bus1=lv conn=wye kv=0.4 kw=300 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+
+Set Voltagebases=[22, 0.4]
+Calcvoltagebases

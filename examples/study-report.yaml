@@ -1,0 +1,40 @@
+# Report study: fills every hosting-capacity section of STUDY_REPORT.md.
+# Full command sequence: docs/report-workflow.md
+# Synthetic 22 kV feeder with two laterals; no real network data.
+
+project_name: "Demo 22 kV feeder"
+master_file: "tests/fixtures/branched/Master.dss"
+output_dir: "runs/report"
+
+voltage:
+  upper_pu: 1.05
+  lower_pu: 0.95
+loading:
+  transformer_max_pu: 1.0
+  line_max_pu: 1.0
+
+hca_penetrations_pct: [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+
+run_locational: true
+run_controls: true
+run_smart_inverter: true
+run_stochastic: true
+stochastic_trials: 50
+stochastic_seed: 0
+
+private_wire:
+  point_of_connection: "mid"
+  line_length_km: 5.0
+  remote_pv_kw: 1000.0
+  remote_bess_kw: 500.0
+  remote_bess_kwh: 2000.0
+  scenario: "near"
+  allow_export: false
+
+# Opt-in criteria:
+# losses_max_increase_pct: 10.0
+# interrupting_ratings: {mid: 12.5}
+
+# Techno-economics for your own feeder calls the REopt API (set NREL_API_KEY):
+# tea:
+#   scenario: "all"

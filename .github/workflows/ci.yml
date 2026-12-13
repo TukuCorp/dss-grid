@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,report,mcp,deck,tea]"
+
+      - name: Lint (ruff)
+        run: ruff check src tests
+
+      - name: Type-check (mypy)
+        run: mypy
+
+      - name: Test (pytest)
+        # The partner ref/ tree is git-ignored, so its regression tests skip in
+        # CI; the bundled mini-feeder + unit tests provide engine coverage.
+        # Every optional extra is installed so pytest.importorskip-gated test
+        # files (mcp, deck, tea) actually run instead of silently vanishing
+        # from both the pass count and the coverage denominator (v1.17.0's
+        # gate was calibrated at 80% without these files running -- see
+        # CHANGELOG v1.17.1). Floor re-measured in PHASE-04 (v1.24.0) with every
+        # extra installed and the 22 CLI smoke tests: measured 88% TOTAL on
+        # 2026-08-18, rounded down to 88, minus 2 cross-platform headroom
+        # (ASM-005) => 86. Never raise the floor above a freshly measured T.
+        run: pytest -q --cov=dss_grid --cov-report=term-missing --cov-fail-under=86
+
+  test-locked:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Sync locked environment
+        run: uv sync --frozen --extra dev --extra report --extra mcp --extra deck --extra tea
+
+      - name: Lint (ruff)
+        run: uv run ruff check src tests
+
+      - name: Type-check (mypy)
+        run: uv run mypy
+
+      - name: Test (pytest)
+        run: uv run python -m pytest -q
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Sync locked environment
+        run: uv sync --frozen --extra dev
+
+      - name: Dependency vulnerability scan (pip-audit)
+        # Non-blocking: a newly-published advisory in a transitive dependency
+        # should not fail unrelated PRs. This job exists for visibility.
+        continue-on-error: true
+        run: uvx pip-audit --strict --progress-spinner=off
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install docs extra
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[docs]"
+
+      - name: Build docs (strict)
+        run: mkdocs build --strict
+
+  version-tag:
+    # PHASE-02: pyproject.toml's version must match the newest v* tag
+    # reachable from HEAD. Between a version-bump push and its tag push this
+    # job is red BY DESIGN (the bump lands on main before the tag exists);
+    # the tag is pushed as soon as the other jobs are green, and every later
+    # run is green again. Escape hatch for in-development commits:
+    # DSS_GRID_ALLOW_UNTAGGED=1. Do not add this job to any other job's needs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # git describe needs full history + tags (RISK-02-04)
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check version matches newest tag
+        run: python scripts/check_version_tag.py

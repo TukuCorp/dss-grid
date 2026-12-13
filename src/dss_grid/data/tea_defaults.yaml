@@ -1,0 +1,27 @@
+# Study defaults. Each scalar has provenance; estimates are explicitly labelled.
+analysis_years: {value: 25, source: "Study assumption"}
+discount_rate: {value: 0.10, source: "Study assumption; test in sensitivity"}
+tariff_escalation: {value: 0.03, source: "Study assumption; test in sensitivity"}
+fx_vnd_per_usd: {value: 25000.0, source: "State Bank of Vietnam central-rate portal; pinned study value: https://www.sbv.gov.vn/webcenter/portal/en/home/rm/exrate"}
+tariff_vnd_per_kwh:
+  value: {off_peak: 1190.0, standard: 1833.0, peak: 3398.0}
+  source: "EVN Decision 1279/QD-BCT, 9 May 2025, manufacturing 22-110 kV: https://en.evn.com.vn/d/en-US/news/RETAIL-ELECTRICITY-TARIFF-Decision-No-1279QD-BCT-dated-9-May-2025-of-Ministry-of-Industry-and-Trade-60-28-252"
+pv_capex_usd_per_kw: {value: 700.0, source: "IRENA Renewable Power Generation Costs 2023, regional planning estimate: https://www.irena.org/Publications/2024/Sep/Renewable-Power-Generation-Costs-in-2023"}
+pv_om_usd_per_kw_year: {value: 12.0, source: "NREL ATB utility PV O&M planning benchmark: https://atb.nrel.gov/electricity/2024/utility-scale_pv"}
+pv_degradation: {value: 0.005, source: "NREL PV lifetime literature planning assumption: https://www.nrel.gov/docs/fy12osti/51664.pdf"}
+bess_capex_usd_per_kwh: {value: 300.0, source: "NREL Annual Technology Baseline battery storage: https://atb.nrel.gov/electricity/2024/commercial_battery_storage"}
+bess_capex_usd_per_kw: {value: 200.0, source: "NREL Annual Technology Baseline battery storage: https://atb.nrel.gov/electricity/2024/commercial_battery_storage"}
+bess_om_usd_per_kw_year: {value: 8.0, source: "NREL Annual Technology Baseline battery storage: https://atb.nrel.gov/electricity/2024/commercial_battery_storage"}
+bess_replacement_year: {value: 12, source: "Study lifecycle assumption; test in sensitivity"}
+bess_replacement_fraction: {value: 0.55, source: "Study lifecycle assumption; test in sensitivity"}
+cit_standard_rate: {value: 0.20, source: "Vietnam Ministry of Finance corporate income tax overview: https://vietnam.gov.vn/corporate-income-tax-68947"}
+cit_holiday_years: {value: 4, source: "Vietnam investment incentives overview: https://investvietnam.gov.vn/en/incentives.tax.html"}
+cit_reduction_years: {value: 9, source: "Vietnam investment incentives overview: https://investvietnam.gov.vn/en/incentives.tax.html"}
+wire_usd_per_km: {value: 100000.0, source: "Engineering planning estimate; assumed and overrideable"}
+wire_termination_usd: {value: 75000.0, source: "Engineering planning estimate; assumed and overrideable"}
+substation_bay_usd: {value: 500000.0, source: "Engineering planning estimate; assumed and overrideable"}
+sweep_distances_km: {value: [1, 2, 5, 10, 15, 20, 30, 40, 50], source: "Study design"}
+sensitivity_fraction: {value: 0.20, source: "Study design"}
+scenario: {value: all, source: "Study design"}
+latitude: {value: 10.77, source: "Ho Chi Minh City reference point; replace with the study site"}
+longitude: {value: 106.70, source: "Ho Chi Minh City reference point; replace with the study site"}

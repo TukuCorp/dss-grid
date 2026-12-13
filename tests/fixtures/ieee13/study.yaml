@@ -1,0 +1,8 @@
+master_file: tests/fixtures/ieee13/Master.dss
+output_dir: runs/ieee13
+voltage:
+  upper_pu: 1.06
+  lower_pu: 0.90
+loading:
+  transformer_max_pu: 1.25
+  line_max_pu: 1.55

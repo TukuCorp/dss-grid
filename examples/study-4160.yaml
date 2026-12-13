@@ -1,0 +1,28 @@
+# Second example study — demonstrates non-22 kV voltage bases (4.16/0.48 kV, 60 Hz).
+# Run with: dss-grid study examples/study-4160.yaml
+# Fully offline: no TEA section, so no REopt fixtures are required.
+
+project_name: "4.16 kV demo study"
+master_file: "examples/feeder-4160/Master.dss"
+output_dir: "runs/study-4160"
+
+hca_penetrations_pct: [0.0, 50.0, 100.0]
+
+private_wire:
+  master_file: "examples/feeder-4160/Master.dss"
+  output_dir: "runs/study-4160/private-wire"
+  point_of_connection: "src"
+  line_length_km: 2.0
+  remote_pv_kw: 50.0
+  scenario: "near"
+  allow_export: false
+  voltage_bases_kv: [4.16, 0.48]
+
+# Optional composed analyses (opt-in, each runs with this study's bounds and
+# scenarios into the study output directory):
+# run_locational: true       # per-bus locational HC map (locational_hca.csv)
+# run_controls: true         # controls on/off comparison (controls.csv)
+# run_smart_inverter: true   # volt-var comparison (smart_inverter.csv)
+# run_stochastic: true       # Monte-Carlo HC distribution (stochastic.csv)
+# stochastic_trials: 50
+# stochastic_seed: 0

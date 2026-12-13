@@ -1,0 +1,14 @@
+! Synthetic 4.16 kV feeder — demonstrates non-22 kV voltage bases (60 Hz, 4.16/0.48 kV).
+Clear
+Set DefaultBaseFrequency=60
+
+New Circuit.demo4160 basekv=4.16 pu=1.0 phases=3 bus1=src R1=0.0001 X1=0.0001 R0=0.0001 X0=0.0001
+
+New Line.l1 bus1=src bus2=mid phases=3 R1=0.15 X1=0.25 C1=3.0 length=1.5 units=km normamps=300
+
+New Transformer.t1 phases=3 windings=2 buses=[mid, lv] conns=[wye, wye] kvs=[4.16, 0.48] kvas=[300, 300] xhl=5 %loadloss=1
+
+New Load.load1 phases=3 bus1=lv conn=wye kv=0.48 kw=150 pf=0.95 model=1 vminpu=0.8 vmaxpu=1.2
+
+Set Voltagebases=[4.16, 0.48]
+Calcvoltagebases

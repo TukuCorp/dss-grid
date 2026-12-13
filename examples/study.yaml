@@ -1,0 +1,55 @@
+# Example study configuration for dss-grid
+# Run with: dss-grid study examples/study.yaml
+
+project_name: "Mini feeder study"
+master_file: "tests/fixtures/mini/Master.dss"
+output_dir: "runs/study-mini"
+
+# Voltage bounds (p.u.)
+voltage:
+  upper_pu: 1.05
+  lower_pu: 0.95
+
+# Loading bounds (p.u.)
+loading:
+  transformer_max_pu: 1.0
+  line_max_pu: 1.0
+
+# Operating scenarios
+scenarios:
+  scenarios:
+    - name: "peak"
+      load_mult: 1.0
+    - name: "min_load"
+      load_mult: 0.3
+
+# HCA sweep penetrations (%)
+hca_penetrations_pct: [0.0, 25.0, 50.0, 100.0, 150.0, 200.0]
+
+# Private-wire study (optional)
+private_wire:
+  master_file: "tests/fixtures/mini/Master.dss"
+  output_dir: "runs/study-mini/private-wire"
+  point_of_connection: "src"
+  line_length_km: 5.0
+  remote_pv_kw: 100.0
+  remote_bess_kw: 0.0
+  remote_bess_kwh: 0.0
+  scenario: "near"
+  allow_export: false
+
+# TEA study (optional)
+tea:
+  scenario: "all"
+  analysis_years: 25
+  discount_rate: 0.10
+  fx_vnd_per_usd: 25000.0
+
+# Optional composed analyses (opt-in, each runs with this study's bounds and
+# scenarios into the study output directory):
+# run_locational: true       # per-bus locational HC map (locational_hca.csv)
+# run_controls: true         # controls on/off comparison (controls.csv)
+# run_smart_inverter: true   # volt-var comparison (smart_inverter.csv)
+# run_stochastic: true       # Monte-Carlo HC distribution (stochastic.csv)
+# stochastic_trials: 50
+# stochastic_seed: 0

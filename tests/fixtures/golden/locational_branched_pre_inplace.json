@@ -1,0 +1,38 @@
+[
+  {
+    "bus": "end_a",
+    "hc_kva": 2962.646484375,
+    "binding_criterion": "line_overload",
+    "distance_km": 0.0
+  },
+  {
+    "bus": "end_b",
+    "hc_kva": 890.5029296875,
+    "binding_criterion": "overvoltage",
+    "distance_km": 0.0
+  },
+  {
+    "bus": "lv_a",
+    "hc_kva": 427.8564453125,
+    "binding_criterion": "xfmr_overload",
+    "distance_km": 0.0
+  },
+  {
+    "bus": "lv_b",
+    "hc_kva": 421.142578125,
+    "binding_criterion": "xfmr_overload",
+    "distance_km": 0.0
+  },
+  {
+    "bus": "mid",
+    "hc_kva": 5947.8759765625,
+    "binding_criterion": "line_overload",
+    "distance_km": 0.0
+  },
+  {
+    "bus": "src",
+    "hc_kva": 10000.0,
+    "binding_criterion": "none",
+    "distance_km": 0.0
+  }
+]
